@@ -9,8 +9,8 @@
 namespace Microsoft::Terminal::Protocol
 {
     // A thread-confined scope for callers that need the elevation gate or an
-    // explicit sibling path. Destroy before CoUninitialize. Production callers
-    // use the process-wide registration instead; do not combine both owners.
+    // explicit sibling path. Destroy before CoUninitialize. Production servers
+    // own registrations in each apartment that exports these interfaces.
     class ScopedMarshaling
     {
     public:

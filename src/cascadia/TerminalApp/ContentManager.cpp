@@ -85,6 +85,18 @@ namespace winrt::TerminalApp::implementation
         return it != _content.end() ? it->second.core : ControlInteractivity{ nullptr };
     }
 
+    bool ContentManager::TrackResumeDisposal(uint64_t contentId)
+    {
+        std::lock_guard lock{ _mutex };
+        const auto found = _content.find(contentId);
+        if (found == _content.end())
+        {
+            return false;
+        }
+        found->second.trackResumeDisposal = true;
+        return true;
+    }
+
     void ContentManager::RegisterCopilotResumeReports(const ITerminalConnection& connection, const winrt::hstring& providerId, std::string token)
     {
         const auto provider = ::Microsoft::Terminal::Settings::Model::AgentRegistry::CanonicalNativeAgentProviderId(providerId);
@@ -884,10 +896,12 @@ namespace winrt::TerminalApp::implementation
             const auto& contentId{ content.Id() };
             std::optional<NativeAgentObservationIdentity> retired;
             std::optional<winrt::guid> unreadPane;
+            bool publishResumeDisposal = false;
             {
                 std::lock_guard lock{ _mutex };
                 if (const auto found = _content.find(contentId); found != _content.end())
                 {
+                    publishResumeDisposal = found->second.trackResumeDisposal;
                     if (_UsesNativeAgentFallback(found->second) && found->second.observation.modeEpoch != 0)
                     {
                         retired = found->second.observation;
@@ -898,6 +912,24 @@ namespace winrt::TerminalApp::implementation
                     }
                 }
                 _content.erase(contentId);
+            }
+            // Interactivity.Close is the final content retirement; detaching or
+            // rolling back a prepared control never raises it. Erasure above
+            // consumes the registration before publishing outside the lock.
+            if (publishResumeDisposal)
+            {
+                try
+                {
+                    Json::Value event;
+                    event["type"] = "event";
+                    event["method"] = "pane_disposed";
+                    event["params"]["resume_content_id"] = Json::UInt64{ contentId };
+                    event["params"]["receiver_generation"] = Json::UInt64{ SharedWta::Instance().MasterGeneration() };
+                    Json::StreamWriterBuilder writer;
+                    writer["indentation"] = "";
+                    DetachedSessionEvent.raise(*this, winrt::to_hstring(Json::writeString(writer, event)));
+                }
+                CATCH_LOG()
             }
             if (retired)
             {

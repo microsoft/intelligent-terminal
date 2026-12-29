@@ -1,4 +1,4 @@
-name: Intelligent Terminal Security Review
+name: 'gh-aw PR review: Security'
 run-name: Security Review after CI ${{ github.event.workflow_run.id }}
 
 on:
@@ -43,8 +43,6 @@ jobs:
       canonical_result: ${{ steps.canonical.outcome }}
       review_blocking: ${{ steps.canonical.outputs.review_blocking }}
       expected_workflow_sha: ${{ steps.worker.outputs.expected_workflow_sha }}
-      publication: ${{ steps.canonical.outputs.publication }}
-      patch_sha256: ${{ steps.canonical.outputs.patch_sha256 }}
       detector_attested: ${{ steps.canonical.outputs.detector_attested }}
     steps:
       - name: Checkout trusted workflow revision
@@ -133,11 +131,6 @@ jobs:
           NATIVE_BUILDS_SKIPPED: ${{ steps.admission.outputs.native_builds_skipped }}
         run: |
           set -euo pipefail
-          if [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
-            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
-            printf '## Security · Review\n\n**Native-backed review skipped.** Verified no-build CI; no native evidence to review.\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -150,7 +143,7 @@ jobs:
             exit 1
           }
           comparison_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
-          # Full-review fallback: native coverage and repair anchors bind the complete PR diff.
+          # Native coverage binds the complete PR diff.
           # Even with no source delta, a prior comment cannot attest this CI run/attempt's warnings.
           [ "$SAME_REPO" = true ] || {
             echo "::error::Security review requires a same-repository PR."
@@ -163,9 +156,14 @@ jobs:
             --head "$HEAD_SHA" \
             --pr "$PR_NUMBER" \
             --relation same-repo \
-            --mode repair \
+            --mode guide \
             --output "$scope_file"
           applicable="$(node -p "JSON.parse(require('fs').readFileSync('$scope_file','utf8')).applicable")"
+          if [ "$applicable" = true ] && [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
+            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
+            printf '## Security · Review\n\n**Required CI analyzer evidence not produced.** The immutable diff is applicable, but verified no-build CI did not run the required analyzers. No specialist outcome.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           {
             echo "comparison_base_sha=$comparison_base"
             echo "applicable=$applicable"
@@ -295,8 +293,8 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ steps.admission.outputs.head_sha }}
           PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
           HEAD_REF: ${{ steps.admission.outputs.head_ref }}
-          SAME_REPO: 'true'
           EXPECTED_BASE_SHA: ${{ steps.admission.outputs.base_sha }}
+          COMPARISON_BASE_SHA: ${{ steps.scope.outputs.comparison_base_sha }}
           EXPECTED_WORKFLOW_SHA: ${{ steps.worker.outputs.expected_workflow_sha }}
           CI_RUN_ID: ${{ steps.admission.outputs.ci_run_id }}
           CI_RUN_ATTEMPT: ${{ steps.admission.outputs.ci_run_attempt }}
@@ -319,24 +317,23 @@ jobs:
             --name "ghaw-pr-security-$PR_NUMBER-$EXPECTED_HEAD_SHA" \
             --dir "$report_dir"
           attempt="$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .run_attempt)"
-          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          [ "$attempt" = 1 ]
           detector_dir="$RUNNER_TEMP/security-detector"
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
             --name "ghaw-pr-security-detector-proof-$RUN_ID-$attempt-$PR_NUMBER" --dir "$detector_dir"
           canonical="$RUNNER_TEMP/security-canonical"
           mkdir "$canonical"
-          export GIT_INDEX_FILE="$RUNNER_TEMP/security-canonical.index"
-          node .github/skills/pr-security/scripts/security-review.mjs prepare-publication \
-            --scope "$RUNNER_TEMP/security-scope.json" --artifacts "$report_dir" \
-            --detector-proof "$detector_dir/security-detector-proof.json" --output "$canonical"
-          printf '## Security · Review\n\n**Full source report received — check the PR for publication and commit status.**\n\n' >> "$GITHUB_STEP_SUMMARY"
+          node .github/scripts/ghaw-pr-security/hosted-security-report.mjs canonicalize \
+            "$RUNNER_TEMP/security-scope.json" "$report_dir" \
+            "$detector_dir/security-detector-proof.json" "$canonical"
+          printf '## Security · Review\n\n**Full source report received — check the PR for published guidance.**\n\n' >> "$GITHUB_STEP_SUMMARY"
           cat "$canonical/security-summary.md" >> "$GITHUB_STEP_SUMMARY"
           printf '\n- Internal GHAW run: [%s](%s/%s/actions/runs/%s)\n' \
             "$RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload canonical publication handoff
         if: steps.canonical.outcome == 'success'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: security-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/security-canonical
@@ -348,90 +345,9 @@ jobs:
         shell: bash
         run: node .github/skills/pr-security/scripts/security-review.mjs enforce --status "$RUNNER_TEMP/security-canonical/security-status.txt"
 
-  publish-repair:
-    needs: security-review
-    if: needs.security-review.result == 'success' && needs.security-review.outputs.detector_attested == 'true' && needs.security-review.outputs.publication == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      published_head: ${{ steps.publish.outputs.published_head }}
-    permissions:
-      contents: write
-      pull-requests: read
-    steps:
-      - name: Checkout trusted workflow revision for publication
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - name: Download canonical handoff from this controller run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: security-publication-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/security-canonical
-      - name: Publish one canonical index-only proposed-fix commit per finding
-        id: publish
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_HEAD_SHA: ${{ needs.security-review.outputs.head_sha }}
-          EXPECTED_BASE_SHA: ${{ needs.security-review.outputs.base_sha }}
-          HEAD_REF: ${{ needs.security-review.outputs.head_ref }}
-          PR_NUMBER: ${{ needs.security-review.outputs.pr_number }}
-          PATCH_SHA256: ${{ needs.security-review.outputs.patch_sha256 }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$EXPECTED_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$PATCH_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          git check-ref-format "refs/heads/$HEAD_REF"
-          patch="$RUNNER_TEMP/security-canonical/security-repair.patch"
-          [ "$(sha256sum "$patch" | cut -d ' ' -f 1)" = "$PATCH_SHA256" ]
-          verify_live_pr_identity() {
-            local metadata
-            metadata="$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
-            if [ "$(printf '%s' "$metadata" | jq -r .head.sha)" != "$EXPECTED_HEAD_SHA" ] ||
-               [ "$(printf '%s' "$metadata" | jq -r .base.sha)" != "$EXPECTED_BASE_SHA" ] ||
-               [ "$(printf '%s' "$metadata" | jq -r .head.repo.full_name)" != "$GITHUB_REPOSITORY" ] ||
-               [ "$(printf '%s' "$metadata" | jq -r .head.ref)" != "$HEAD_REF" ]; then
-              echo "::error::Stale security publication identity."
-              return 1
-            fi
-          }
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-            fetch --no-tags origin "$EXPECTED_HEAD_SHA"
-          verify_live_pr_identity
-          canonical="$RUNNER_TEMP/security-canonical"
-          receipt="$RUNNER_TEMP/security-repair-commits.json"
-          node .github/skills/pr-security/scripts/security-review.mjs commit-repairs \
-            --scope "$canonical/security-scope.json" \
-            --report "$canonical/security-findings.json" \
-            --patch "$patch" --output "$receipt"
-          commit="$(node -p "JSON.parse(require('fs').readFileSync('$receipt','utf8')).publishedHeadSha")"
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$EXPECTED_HEAD_SHA" "$commit"
-          verify_live_pr_identity
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-            push --force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA" \
-              origin "$commit:refs/heads/$HEAD_REF"
-          [ "$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)" = "$commit" ] || {
-            echo "::error::Published repair head readback differs."
-            exit 1
-          }
-          printf 'published_head=%s\n' "$commit" >> "$GITHUB_OUTPUT"
-      - name: Upload published per-finding commit receipt
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: security-repair-commits-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/security-repair-commits.json
-          if-no-files-found: error
-          retention-days: 30
-
   publish-report:
-    needs: [security-review, publish-repair]
-    if: always() && !cancelled() && needs.security-review.outputs.detector_attested == 'true' && (needs.security-review.outputs.publication != 'push' || needs.publish-repair.result == 'success')
+    needs: [security-review]
+    if: always() && !cancelled() && needs.security-review.outputs.detector_attested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -449,26 +365,18 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Download canonical handoff from this controller run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: security-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/security-canonical
-      - name: Download published per-finding commit receipt
-        if: needs.security-review.outputs.publication == 'push'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: security-repair-commits-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/security-repair-commits
       - name: Publish idempotent SHA-labelled PR security report
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           EXPECTED_HEAD_SHA: ${{ needs.security-review.outputs.head_sha }}
           EXPECTED_BASE_SHA: ${{ needs.security-review.outputs.base_sha }}
           COMPARISON_BASE_SHA: ${{ needs.security-review.outputs.comparison_base_sha }}
-          PUBLISHED_HEAD_SHA: ${{ needs.publish-repair.outputs.published_head }}
-          PATCH_SHA256: ${{ needs.security-review.outputs.patch_sha256 }}
-          PUBLICATION: ${{ needs.security-review.outputs.publication }}
-          SAME_REPO: 'true'
+          HEAD_REF: ${{ needs.security-review.outputs.head_ref }}
+          BASE_REF: ${{ needs.security-review.outputs.base_ref }}
           PR_NUMBER: ${{ needs.security-review.outputs.pr_number }}
         with:
           script: |
@@ -476,69 +384,32 @@ jobs:
             const head = process.env.EXPECTED_HEAD_SHA;
             const base = process.env.EXPECTED_BASE_SHA;
             const comparisonBase = process.env.COMPARISON_BASE_SHA;
-            const published = process.env.PUBLISHED_HEAD_SHA || '';
-            const publication = process.env.PUBLICATION;
-            const sameRepo = process.env.SAME_REPO === 'true';
-            const visibleHead = publication === 'push' ? published : head;
             const number = process.env.PR_NUMBER;
             if (!/^[0-9a-f]{40}$/.test(head) || !/^[0-9a-f]{40}$/.test(base) ||
                 !/^[0-9a-f]{40}$/.test(comparisonBase) ||
                 !/^[1-9][0-9]*$/.test(number)) throw new Error('Invalid publication identity.');
-            if (!['push', 'comment', 'none'].includes(publication) ||
-                !['true', 'false'].includes(process.env.SAME_REPO) ||
-                !/^[0-9a-f]{40}$/.test(visibleHead) ||
-                (publication === 'push' && (!sameRepo || !published)) ||
-                (publication !== 'push' && published)) throw new Error('Invalid report publication state.');
             const pull_number = Number(number);
-            const current = (await github.rest.pulls.get({ ...context.repo, pull_number })).data;
-            if (current.head.sha !== visibleHead || current.base?.sha !== base ||
-                (current.head.repo.id === Number(context.payload.repository.id)) !== sameRepo) throw new Error('Stale report identity.');
+            const verifyLive = async () => {
+              const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number });
+              if (pr.state !== 'open' || pr.head.sha !== head || pr.base?.sha !== base ||
+                  pr.head.ref !== process.env.HEAD_REF || pr.base.ref !== process.env.BASE_REF ||
+                  pr.head.repo?.id !== context.payload.repository.id) throw new Error('Stale report identity.');
+            };
+            await verifyLive();
             const canonical = `${process.env.RUNNER_TEMP}/security-canonical`;
-            let summary = fs.readFileSync(`${canonical}/security-summary.md`, 'utf8');
-            const report = JSON.parse(fs.readFileSync(`${canonical}/security-findings.json`, 'utf8'));
+            const input = JSON.parse(fs.readFileSync(`${canonical}/security-findings.json`, 'utf8'));
             const scope = JSON.parse(fs.readFileSync(`${canonical}/security-scope.json`, 'utf8'));
             if (scope.headSha !== head || scope.observedBaseSha !== base || scope.baseSha !== comparisonBase ||
-                scope.prNumber !== pull_number || scope.mode !== (sameRepo ? 'repair' : 'guide') ||
-                scope.repositoryRelation !== (sameRepo ? 'same-repo' : 'fork') ||
-                report.headSha !== head || report.baseSha !== scope.baseSha ||
-                report.scopeSha256 !== scope.scopeSha256) throw new Error('Invalid canonical report identity.');
-            if (report.summaryMarkdown !== summary) throw new Error('Canonical Markdown differs from the authored report.');
-            const expectedIds = report.findings.filter(finding => finding.fixDisposition.state === 'proposed').map(finding => finding.id);
-            const tokens = [...summary.matchAll(/\{\{commit:([^}]*)\}\}/g)].map(match => match[1]);
-            if (tokens.length !== expectedIds.length ||
-                expectedIds.some((id, index) => tokens.filter(token => token === String(index + 1)).length !== 1)) throw new Error('Missing, duplicate or unknown commit placeholder.');
+                scope.prNumber !== pull_number) throw new Error('Invalid canonical report identity.');
             const repoUrl = `${context.serverUrl || 'https://github.com'}/${context.repo.owner}/${context.repo.repo}`;
-            if (publication === 'push') {
-              const receipt = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/security-repair-commits/security-repair-commits.json`, 'utf8'));
-              if (!/^[0-9a-f]{64}$/.test(process.env.PATCH_SHA256 || '') ||
-                  receipt.patchSha256 !== process.env.PATCH_SHA256 ||
-                  receipt.headSha !== head || receipt.publishedHeadSha !== published ||
-                  !Array.isArray(receipt.commits) || receipt.commits.length !== expectedIds.length ||
-                  receipt.commits.length === 0 ||
-                  new Set(receipt.commits.map(item => item.findingId)).size !== expectedIds.length ||
-                  receipt.commits.some((item, index) => item.findingId !== expectedIds[index])) throw new Error('Invalid per-finding commit receipt.');
-              let parent = head;
-              for (const item of receipt.commits) {
-                if (!/^[0-9a-f]{40}$/.test(item.commitSha)) throw new Error('Invalid finding commit SHA.');
-                const commit = (await github.rest.git.getCommit({ ...context.repo, commit_sha: item.commitSha })).data;
-                if (commit.parents.length !== 1 || commit.parents[0].sha !== parent) throw new Error('Published finding commits do not form the reviewed-head chain.');
-                parent = item.commitSha;
-              }
-              if (parent !== published) throw new Error('Published head does not match the final finding commit.');
-              receipt.commits.forEach((item, index) => {
-                summary = summary.replace(`{{commit:${index + 1}}}`, `[${item.commitSha.slice(0, 12)}](${repoUrl}/commit/${item.commitSha})`);
-              });
-            } else {
-              expectedIds.forEach((id, index) => {
-                summary = summary.replace(`{{commit:${index + 1}}}`, 'Not committed');
-              });
-            }
-            if (summary.includes('{{commit:')) throw new Error('Unbound commit placeholder.');
             const { pathToFileURL } = require('node:url');
+            const { validateHostedReport } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-security/hosted-security-report.mjs`));
+            const { report, summary } = validateHostedReport(input, scope);
+            if (fs.readFileSync(`${canonical}/security-summary.md`, 'utf8') !== summary) throw Error('Canonical Markdown differs from the authored report.');
             const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-threads.mjs`));
             const delivery = splitReviewReport(summary);
-            summary = delivery.summary;
             const findings = delivery.findings.flatMap(candidate => {
               if (candidate.side !== 'RIGHT') return [];
               const matches = report.findings.filter(finding => finding.severity?.toUpperCase() === candidate.severity &&
@@ -546,32 +417,30 @@ jobs:
               return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].id }] : [];
             });
             const marker = '<!-- ghaw-pr-security -->';
-            const outcome = publication === 'push'
-              ? '**Proposed fixes committed — validate the changes and review remaining advice.**'
-              : report.findings.length
-                ? '**⚠️ Action needed: review the findings below. No fixes committed.**'
-                : '**No source findings. Check coverage below.**';
+            const outcome = report.findings.length
+              ? '**⚠️ Action needed: review the findings below. No fixes committed.**'
+              : '**No source findings. Check coverage below.**';
             const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pull_number, per_page: 100 });
             const existing = comments.filter(comment => comment.user.login === 'github-actions[bot]' && comment.body.startsWith(marker)).at(-1);
-            const latest = (await github.rest.pulls.get({ ...context.repo, pull_number })).data;
-            if (latest.head.sha !== visibleHead || latest.base?.sha !== base ||
-                (latest.head.repo.id === Number(context.payload.repository.id)) !== sameRepo) throw new Error('Head or base changed before report publication.');
-            const body = [marker, `<!-- reviewed-head: ${head} -->`, `<!-- comparison-base: ${comparisonBase} -->`,
+            await verifyLive();
+            let body = [marker, `<!-- reviewed-head: ${head} -->`, `<!-- comparison-base: ${comparisonBase} -->`,
               '<!-- review-state: complete -->', '', '## Security · Review', '', outcome, '',
               `Full source review · [Workflow run](${repoUrl}/actions/runs/${context.runId})`, '',
-              summary, '', `Reviewed commit: \`${head}\``].join('\n');
+              delivery.summary, '', `Reviewed commit: \`${head}\``].join('\n');
+            body = await publishReviewThreads({ github, core, workflow: 'ghaw-pr-security',
+              target: { ...context.repo, pull_number }, head, base, body, findings,
+              actionable: report.findings.some(f => ['HIGH', 'MEDIUM'].includes(f.severity?.toUpperCase())) });
+            if (body === null) throw Error('PR changed before security report publication.');
+            await verifyLive();
             if (existing) {
               if (existing.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
             } else {
               await github.rest.issues.createComment({ ...context.repo, issue_number: pull_number, body });
             }
-            if (visibleHead === head)
-              await publishReviewThreads({ github, core, workflow: 'ghaw-pr-security',
-                target: { ...context.repo, pull_number }, head, base, findings });
 
   review-status:
     name: Publish security review execution status
-    needs: [security-review, publish-repair, publish-report]
+    needs: [security-review, publish-report]
     if: always() && needs.security-review.outputs.review_check_id != ''
     runs-on: ubuntu-latest
     permissions:
@@ -587,8 +456,6 @@ jobs:
           ANALYSIS_RESULT: ${{ needs.security-review.result }}
           CANONICAL_RESULT: ${{ needs.security-review.outputs.canonical_result }}
           REVIEW_BLOCKING: ${{ needs.security-review.outputs.review_blocking }}
-          PUBLICATION: ${{ needs.security-review.outputs.publication }}
-          REPAIR_RESULT: ${{ needs.publish-repair.result }}
           REPORT_RESULT: ${{ needs.publish-report.result }}
           DIAGNOSTIC_RUN_URL: ${{ needs.security-review.outputs.diagnostic_run_url }}
         with:
@@ -602,10 +469,8 @@ jobs:
             const notRequired = process.env.ANALYSIS_RESULT === 'success' && process.env.SCOPE_APPLICABLE === 'false';
             const reviewed = process.env.CANONICAL_RESULT === 'success' &&
               ['true', 'false'].includes(process.env.REVIEW_BLOCKING);
-            const completed = reviewed &&
-              process.env.REPORT_RESULT === 'success' && ['success', 'skipped'].includes(process.env.REPAIR_RESULT);
-            const blocking = reviewed && (process.env.REVIEW_BLOCKING === 'true' ||
-              (process.env.PUBLICATION === 'push' && process.env.REPAIR_RESULT !== 'success'));
+            const completed = reviewed && process.env.REPORT_RESULT === 'success';
+            const blocking = reviewed && process.env.REVIEW_BLOCKING === 'true';
             const runUrl = `${context.serverUrl || 'https://github.com'}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const diagnostics = process.env.DIAGNOSTIC_RUN_URL || runUrl;
             await github.rest.checks.update({
@@ -613,14 +478,14 @@ jobs:
               conclusion: notRequired || (completed && !blocking) ? 'success' :
                 blocking ? 'failure' : 'neutral',
               output: {
-                title: buildsSkipped ? 'Native-backed review skipped' :
+                title: buildsSkipped ? 'Required CI analyzer evidence unavailable' :
                   notRequired ? 'Review not required' : blocking ? 'Changes required' :
                   completed ? 'Review completed' : 'Security review unavailable',
                 summary: '## Security · Review\n\n' + (buildsSkipped ? 'Verified no-build CI. No security conclusion is reported; source review is still applicable.' :
                   notRequired ? 'No security-relevant surface; AI review not required.' :
-                  blocking && !completed ? `Publication incomplete. Check pending findings and proposed fixes. [Run diagnostics](${diagnostics}).` :
+                  blocking && !completed ? `Publication incomplete. Check pending guidance. [Run diagnostics](${diagnostics}).` :
                   blocking ? 'Review completed with unresolved HIGH findings; changes are required.' :
-                  completed ? 'See the published report for findings and proposals.' :
+                  completed ? 'See the published report for findings and guidance.' :
                   `The optional AI review result is unavailable. No security conclusion is reported. [Run diagnostics](${diagnostics}).`),
               },
               details_url: buildsSkipped || notRequired || reviewed ? runUrl : diagnostics,

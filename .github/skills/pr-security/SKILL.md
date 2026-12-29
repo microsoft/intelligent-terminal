@@ -7,7 +7,7 @@ description: 'Review Intelligent Terminal pull requests for C++/WinRT, COM, WTA,
 
 Use this procedure to review one immutable pull request diff against Intelligent
 Terminal's actual trust boundaries. The caller owns PR identity, immutable Git
-endpoints, checkout/fork policy, safe outputs, and publication. This skill owns
+endpoints, checkout/fork policy, report transport, and publication. This skill owns
 review reasoning and the structured report.
 
 ## Resources
@@ -16,15 +16,6 @@ review reasoning and the structured report.
   [`./scripts/security-review.mjs`](./scripts/security-review.mjs)
 - Contract tests:
   [`./scripts/security-review.test.mjs`](./scripts/security-review.test.mjs)
-- Trusted sequential native driver:
-  [`./scripts/security-review-driver.mjs`](./scripts/security-review-driver.mjs)
-- Deterministic fixed-route driver tests:
-  [`./scripts/security-review-driver.test.mjs`](./scripts/security-review-driver.test.mjs)
-- Trusted pre-inference private-log preparation:
-  [`./scripts/prepare-security-review-private-logs.mjs`](./scripts/prepare-security-review-private-logs.mjs)
-  This verifies pinned assets and normalizes noop payloads before persistence.
-- Private-log hash/path/ordering tests:
-  [`./scripts/prepare-security-review-private-logs.test.mjs`](./scripts/prepare-security-review-private-logs.test.mjs)
 
 ## Non-negotiable boundaries
 
@@ -45,8 +36,8 @@ review reasoning and the structured report.
   never edit test-only code, including inline `#[cfg(test)]` code. A production
   file containing unrelated inline tests is not excluded wholesale.
 - Use only caller-approved bounded read tools for repository inspection. Submit
-  report data through the fixed `submit-security-report` capability; filesystem
-  edits are limited to explicitly authorized repair source files.
+  report data only through the caller-approved data-only report capability.
+  Filesystem edits are limited to explicitly authorized repair source files.
 - Never execute PR-controlled Cargo, build, formatter, test, or other scripts
   in either review phase, even in repair mode. Automatic repair publishes a
   source-reviewed proposal before build/test; the original PR reviewer (human
@@ -69,8 +60,8 @@ review reasoning and the structured report.
    file's pages cannot all be reviewed, record it as unreviewed and
    continue with the remaining files. If any file remains unreviewed, finish
    as incomplete: name the unreviewed files and ask the author to split oversized
-   changes into smaller PRs. Do not submit a completed report, emit the
-   completion `noop`, or propose a repair on incomplete coverage.
+   changes into smaller PRs. Do not submit a completed report, signal successful
+   completion, or propose a repair on incomplete coverage.
    Summaries such as `--stat`, `--name-only`, and PR prose are discovery aids,
    not review evidence. Use `read-security-source` with `revision: base` or
    `head`, normalized `path`, and positive inclusive `start_line`/`end_line`
@@ -79,7 +70,8 @@ review reasoning and the structured report.
    source reads, then trace changed callers, callees, data ownership, error
    propagation, and tests far enough to prove or refute the behavior. Review
    reasoning remains model-driven; tools only provide trusted reads and contract
-   checks. A test name or green check is not proof.
+   checks. Start with the patch and affected paths even when CI is quiet.
+   A test name or green check is not proof that a control is applied.
 4. Review each applicable domain:
    - **C++/WinRT:** object/callback lifetime, weak/strong references, apartment
      and UI dispatch, integer/buffer arithmetic, HRESULT and exception
@@ -115,6 +107,17 @@ review reasoning and the structured report.
    behavior as a regression or recommend restoring silent unsafe degradation.
    Severity does not expand scope: exclude pure UX, observability, or feature
    suggestions, including notifications for correct fail-closed behavior.
+
+   For defensive control guidance, identify the control's intended scope and
+   owner, where the base and head enforce it, and which affected path, effective
+   permission or coverage changes materially. Recommend the smallest feasible
+   correction that preserves the control, and a benign check the owner can
+   use to validate it. If baseline or coverage evidence is missing, name it
+   and calibrate confidence. If the material change is not established, report
+   the gap without asserting a finding. There is no minimum finding count.
+   Do not repeat an analyzer or prior review claim as a finding unless adding
+   decision-useful evidence or action. Prior reviews are optional context;
+   do not browse for them as a prerequisite.
 7. In `repair` mode only, propose an automatic fix when all are true:
    - severity and confidence are both HIGH;
    - repository-specific source evidence is strong;
@@ -165,11 +168,13 @@ review reasoning and the structured report.
    before submission, restore the original immutable source using that same
    bounded writer and leave `patch` empty. The driver exits nonzero on reviewer
    rejection, timeout, incomplete reads, or changed bindings; it never publishes
-   a pending or rejected repair. Only the primary emits one `noop`; the fixed
-   reviewer cannot delegate, write, submit a report, or emit safe outputs.
-8. Submit one completed report through `submit-security-report` using the output
+   a pending or rejected repair. Only the primary can signal successful
+   completion to the caller; the fixed reviewer cannot delegate, write,
+   submit a report, or publish.
+8. Submit one completed report through the approved capability using the output
    contract below. In repair mode, list exact modified paths in `patch`; in guide
-   mode use an empty array. Correct rejected JSON and resubmit before `noop`.
+   mode use an empty array. Correct rejected JSON and resubmit before
+   signaling completion.
 
 ## CI warning proposals
 
@@ -188,8 +193,14 @@ warnings.
    Accepted CI baseline suppressions are counted separately and retained in
    the CI artifact. Report active and suppressed counts distinctly; zero
    active warnings does not mean the analyzer emitted no results.
-   Scanned-file counts also do not prove complete semantic extraction;
-   missing alerts are not proof that the source is secure.
+   In Checks/Validation, name each verified analyzed language, tool version,
+   matching CI run and attempt, and the known analyzer scope or limit. Label
+   `rulesInSarif` as rule descriptors present in SARIF, not rules executed or
+   passed. This CI receipt does not provide extracted files, eligible changed
+   files or analyzed line coverage: state that these are not provided unless
+   independent, approved evidence actually establishes them. A warning's
+   location is evidence of that alert, never a file/line pass map. Zero active
+   warnings on an applicable diff still requires the source review above.
 2. For each warning, compare immutable base/head code and relevant product
    contracts. Trace the input, ownership/policy check and affected operation.
    `onChangedLines` is only a navigation hint: unchanged lines can be affected
@@ -214,17 +225,15 @@ procedure. Keep only source-proven introduced security regressions in the
 normal `findings` array; ignored or unrelated warnings are not discoveries.
 
 Add a **CI warning proposals** section to the agent-authored Markdown: group
-by priority and PR relevance, state fix/ignore with reasons and owner actions,
-and clearly distinguish these from your own security findings. Include a
+by priority, PR relevance and disposition. Surface evidence and actions that
+help the owner decide what to do, not a copy of the analyzer messages.
+Keep this section distinct from source findings. Include a
 handoff asking the owner/coding agent to review the proposals before acting.
 Link the native `ciRunUrl` and name the built head and CI attempt; those tests
 covered the original PR revision, not any subsequently proposed fix.
-The complete per-warning proposals are retained as
-`security-ci-warning-dispositions.json` in the review run's artifacts; use the
-native tool's `reviewRunUrl` when linking them. If the warning list exceeds
-the Markdown limit, summarize groups and highest-priority actions there while
-retaining every individual decision in that artifact. No script builds the
-summary.
+Use the native tool's `proposalArtifact` and `reviewRunUrl` when linking the
+complete per-warning proposals; individual decisions belong in that artifact
+even when the Markdown has room to repeat them. No script builds the summary.
 
 ## Severity and confidence
 
@@ -241,31 +250,26 @@ summary.
 
 ## Output contract
 
-The native setup initializes the report from the immutable scope. Preserve
+The caller initializes the report from the immutable scope. Preserve
 `version`, `prNumber`, `baseSha`, `headSha`, `scopeSha256`,
 `repositoryRelation`, and `mode`; do not reconstruct or guess them. Complete
-`summary` and review content, and submit complete JSON as the `report_json`
-string to `submit-security-report`. Author the public Markdown from the
-template below and pass it separately as the required `summary_markdown`
-string; do not add it to model-submitted `report_json`. The native tool stores
-the accepted text in `summaryMarkdown` afterward. That field may be absent in
+`summary` and review content, and submit the complete JSON separately from the
+public Markdown authored from the template below. Do not include
+`summaryMarkdown` in the submitted JSON; the receiving capability stores the
+accepted Markdown there afterward. That field may be absent in
 the initial empty template, but candidate/final submissions require Markdown.
-The complete JSON string must fit 10 KiB, matching the native MCP input limit.
+The complete JSON string must fit 10 KiB.
 The separate Markdown string must also fit 10 KiB of UTF-8.
 An unchanged template with an empty summary is rejected.
 
-The shared data-only MCP tools load trusted validator code and immutable scope
-from the protected native `$RUNNER_TEMP/gh-aw` directory outside the agent
-container. Native preparation copies validated scope to
-`security-report-scope.json` there; `/tmp/gh-aw/security-scope.json` is advisory
-context only. `submit-security-report` validates against the protected scope
-before writing its fixed destination `/tmp/gh-aw/agent/security-findings.json`.
-The native prepared report is a template, not permission to write files.
-Never write the report through filesystem/edit tools, PowerShell, shell
-redirects, or a caller-run validator CLI, and never overwrite runtime-owned
-`/tmp/gh-aw/agent_output.json`. No shared tool accepts general shell input or
-executes PR code. After rejection, correct report data and resubmit through the
-same capability; do not probe denied tools or invent another report harness.
+The caller supplies immutable scope and a prepared report identity; copies
+visible to the reviewer are context, not permission to write files. The
+data-only report capability validates against the caller's
+protected scope before writing the caller's report destination. Never write the
+report through filesystem/edit tools, shell redirects, or a validator CLI, and
+never overwrite caller-owned output. After rejection, correct report data and
+resubmit through the same capability; do not probe denied tools or invent
+another report harness.
 
 The completed JSON has this shape:
 
@@ -352,16 +356,15 @@ Maintainer implementation reference:
 
 ### Required public report presentation
 
-Submit structured `findings`/`checks` and agent-authored `summary_markdown`
-together through `submit-security-report`. **No script builds the summary.**
-Canonical publication writes accepted `summaryMarkdown` directly to
-`security-summary.md`; it does not construct rows from JSON or extract prose
-from logs. JSON remains authoritative for immutable identity, source approval,
+Submit structured `findings`/`checks` and agent-authored Markdown together
+through the caller-approved report capability. **No script builds the summary.**
+The caller publishes the accepted Markdown, not prose reconstructed from JSON
+or logs. JSON remains authoritative for immutable identity, source approval,
 detector proof, and disposition. Author Markdown consistent with that JSON.
 
 For standalone Markdown, lead with `## Security · Review` and a bold
-outcome, action and scope. In the hosted handoff the controller supplies
-these from the report and publication receipt; submit only the template below.
+outcome, action and scope. If the caller adds that wrapper from the report
+and publication receipt, submit only the template below.
 Keep material coverage limits in the opening sentence.
 The summary is a sentence, not another table. Add one finding row per finding
 and one check row per check; include an explicit No findings row when empty.
@@ -424,7 +427,8 @@ Accepted finding categories are `cpp-lifetime`, `memory-safety`,
 category. HIGH guide findings use `blocked`; **medium/low always use
 `advice-only`**, even though the worker is read-only.
 
-Require an accepted result from `submit-security-report` before calling `noop`.
+Require acceptance from the caller-approved report capability before signaling
+completion to the caller.
 Its trusted contract validation replaces model-run file writes and validator
 commands; a JSON parse alone is not a contract check.
 
@@ -456,30 +460,22 @@ existing WTA Rust source. Additions, copies, deletions, renames, and type change
 are never automatically repaired. External run URLs are context only and cannot
 authorize automatic repair.
 
-## Publication constraint
+## Result handoff
 
-gh-aw PR safe output cannot combine branch commit/push and PR comment output in
-one worker. Emit exactly one `noop` after accepted report submission; never
-push commits or post comments yourself. A model report, green job, or `noop`
-does not authorize publication.
-
-The controller separately checks source approval, exact report/patch inputs,
-actual detector execution and live PR identity. It publishes only eligible
-same-repository proposals, one commit per HIGH finding, using the reviewed
-head and an expected-head lease. A separate comment-only job posts the
-agent-authored report, including no-finding results. Runtime implementation
-details belong to the maintainer reference above, not the model's task.
+After report acceptance, follow the caller's completion protocol. Never push
+commits or post comments yourself. Report acceptance and completion do not
+authorize publication. The caller owns publication and independently checks
+source approval, exact report and patch inputs, detector evidence, and live
+PR identity. Use the maintainer reference for hosted implementation details.
 
 ## Local validation
 
 ```powershell
 node --test .github\skills\pr-security\scripts\security-review.test.mjs
-node --test .github\skills\pr-security\scripts\security-review-driver.test.mjs
-node --test .github\skills\pr-security\scripts\prepare-security-review-private-logs.test.mjs
 ```
 
-Driver tests inject fake child processes to verify contracts, routing, evidence,
-and fail-closed behavior. They do not prove real-model or hosted execution.
+For hosted workflow tooling and its tests, see the
+[maintainer guide](../../../doc/ghaw/ghaw-pr-security.md#local-contract-checks).
 For the pinned machine schema, versioned native pages and credential-free
 released-producer integration check, see
 [the diff evidence contract](references/diff-evidence-contract.md).

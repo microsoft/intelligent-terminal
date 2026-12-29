@@ -596,6 +596,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabStripCollapsedItemsPreserveSelection);
         TEST_METHOD(VerticalTabKeyboardFocusPreservesSelection);
         TEST_METHOD(VerticalTabAutomationSelectionOwner);
+        TEST_METHOD(VerticalTabSelectionAfterActiveTabRemoval);
         TEST_METHOD(VerticalTabPaneAutomationNames);
         TEST_METHOD(VerticalTabStripHostsPaneGroups);
         TEST_METHOD(PaneContextMenuOmitsDirectClose);
@@ -3402,9 +3403,29 @@ namespace TerminalAppLocalTests
         const auto connection = winrt::make_self<TestConnection>(id, State::Connected);
         const auto page = _commonSetup(*connection);
         TestOnUIThread([&]() {
+            using Manager = winrt::TerminalApp::implementation::ContentManager;
+            const auto manager = winrt::get_self<Manager>(page->_manager);
+            const auto control = page->_GetFocusedTabImpl()->GetActiveTerminalControl();
+            const auto contentId = control.ContentId();
+            VERIFY_IS_TRUE(manager->TrackResumeDisposal(contentId));
+            std::vector<uint64_t> disposals;
+            const auto token = manager->DetachedSessionEvent([&](auto&&, const auto& text) {
+                Json::Value event;
+                Json::CharReaderBuilder reader;
+                std::istringstream input{ winrt::to_string(text) };
+                std::string errors;
+                if (Json::parseFromStream(reader, input, &event, &errors) && event["method"] == "pane_disposed")
+                {
+                    disposals.push_back(event["params"]["resume_content_id"].asUInt64());
+                }
+            });
+            const auto revoke = wil::scope_exit([&]() noexcept { manager->DetachedSessionEvent(token); });
             page->OnPaneAgentSessionChanged(_keepRunningHook(id, "agent.session.start"));
             page->SetTabKeepRunning(winrt::guid{ page->_GetFocusedTabImpl()->StableId() }, true);
             page->_HandleClosePaneRequested(page->_GetFocusedTabImpl()->GetRootPane());
+            control.Close();
+            VERIFY_ARE_EQUAL(size_t{ 1 }, disposals.size());
+            VERIFY_ARE_EQUAL(contentId, disposals.empty() ? uint64_t{} : disposals.front());
         });
         VERIFY_IS_TRUE(connection->WaitForClose());
         TestOnUIThread([&]() { VERIFY_IS_FALSE(page->_manager.HasKeptSessions()); });
@@ -23778,6 +23799,54 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::VerticalTabSelectionAfterActiveTabRemoval()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            NewTerminalArgs args;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            const auto previous = page->_GetFocusedTab();
+            VERIFY_IS_TRUE(page->_SelectTab(1));
+            page->UpdateLayout();
+
+            const auto strip = page->_tabStrip;
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(strip);
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->_viewportItems.GetAt(1));
+            {
+                std::wstring events;
+                const auto changed = strip.SelectionChanged(winrt::auto_revoke, [&](auto&&, auto&& e) {
+                    events += e.AddedItem() ? L"select " : L"clear ";
+                });
+                const auto items = strip.TabItemsChanged(winrt::auto_revoke, [&](auto&&, auto&&) {
+                    events += L"remove ";
+                });
+                page->_RemoveTab(page->_tabs.GetAt(1), true);
+                VERIFY_IS_TRUE(events == L"clear remove select ");
+                VERIFY_IS_TRUE(page->_GetFocusedTab() == previous);
+                VERIFY_IS_TRUE(impl->SidebarTree().SelectedNode() == impl->SidebarTree().RootNodes().GetAt(1));
+            }
+
+            // A returning tab gets a fresh row. Obtain the automation peers only after layout.
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            page->_MoveTabToIndex(2, 0, true);
+            // SelectedItem alone can look correct while SelectedNode still points at the detached root.
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedNode() == impl->SidebarTree().RootNodes().GetAt(0));
+            page->UpdateLayout();
+            const auto provider = [&](uint32_t index) {
+                const auto row = strip.ContainerFromIndex(index).as<Control>();
+                const auto peer = Automation::Peers::FrameworkElementAutomationPeer::CreatePeerForElement(row);
+                return peer.GetPattern(Automation::Peers::PatternInterface::SelectionItem).as<Automation::Provider::ISelectionItemProvider>();
+            };
+            VERIFY_IS_TRUE(provider(0).IsSelected());
+            provider(2).Select();
+            VERIFY_IS_FALSE(provider(0).IsSelected());
+            VERIFY_IS_TRUE(provider(2).IsSelected());
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == previous);
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(previous.TabViewItem()));
+        });
+    }
+
     void TabTests::VerticalTabPaneAutomationNames()
     {
         HistoryTestView view;
@@ -30642,6 +30711,7 @@ namespace TerminalAppLocalTests
             winrt::com_ptr<TestConnection> connection;
             winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
             std::vector<Json::Value> removals;
+            std::vector<uint64_t> resumeDisposals;
             winrt::event_token pageToken{}, managerToken{};
             const auto cleanup = wil::scope_exit([&]() {
                 RunOnUIThread([&]() {
@@ -30662,11 +30732,17 @@ namespace TerminalAppLocalTests
                     Json::CharReaderBuilder reader;
                     std::istringstream input{ winrt::to_string(text) };
                     std::string errors;
-                    if (Json::parseFromStream(reader, input, &event, &errors) &&
-                        event["method"] == "native_agent_observation" &&
-                        event["params"]["kind"] == "removed")
+                    if (!Json::parseFromStream(reader, input, &event, &errors))
+                    {
+                        return;
+                    }
+                    if (event["method"] == "native_agent_observation" && event["params"]["kind"] == "removed")
                     {
                         removals.push_back(event["params"]);
+                    }
+                    else if (event["method"] == "pane_disposed")
+                    {
+                        resumeDisposals.push_back(event["params"]["resume_content_id"].asUInt64());
                     }
                 };
                 pageToken = page->ProtocolVtSequenceReceived(capture);
@@ -30679,6 +30755,7 @@ namespace TerminalAppLocalTests
                 page->_settings.GetProfileForArgs(args).CloseOnExit(CloseOnExitMode::Graceful);
                 const auto pane = page->_MakePane(args, nullptr, *connection);
                 control = pane->GetTerminalControl();
+                VERIFY_IS_TRUE(winrt::get_self<Manager>(page->_manager)->TrackResumeDisposal(control.ContentId()));
                 control.Initialized([initialized](auto&&, auto&&) { initialized->Set(); });
                 if (split)
                 {
@@ -30702,6 +30779,8 @@ namespace TerminalAppLocalTests
             });
             TestOnUIThread([&]() {
                 VERIFY_ARE_EQUAL(size_t{ 1 }, removals.size());
+                VERIFY_ARE_EQUAL(size_t{ 1 }, resumeDisposals.size());
+                VERIFY_ARE_EQUAL(control.ContentId(), resumeDisposals.empty() ? uint64_t{} : resumeDisposals.front());
                 VERIFY_ARE_EQUAL(connection->SessionId(), winrt::guid{ winrt::to_hstring(removals[0]["pane_id"].asString()) });
                 VERIFY_ARE_EQUAL(std::string{ "copilot" }, removals[0]["provider_id"].asString());
                 VERIFY_IS_TRUE(removals[0]["mode_epoch"].isUInt64());

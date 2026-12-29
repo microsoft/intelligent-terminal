@@ -328,13 +328,26 @@ async fn delegate_with_context(
     delegate_agent_id: Option<&str>,
     master: Option<&str>,
 ) -> Result<()> {
-    let runtime = crate::coordinator::resolve_delegate_runtime_with_provider(
+    let mut resolved_runtime = crate::coordinator::resolve_delegate_runtime_with_provider(
         delegate_agent_cmd,
         Some(agent_cmd),
         delegate_model,
         delegate_agent_id,
     )?;
-    let runtime = &runtime;
+    use crate::coordinator::WslDelegateResolution;
+    let wsl_resolution = crate::coordinator::resolve_delegate_runtime_for_source(
+        &mut resolved_runtime,
+        requested_source,
+    )
+    .await?;
+    let runtime = &resolved_runtime;
+    if let AgentSource::Wsl { distro } = requested_source {
+        anyhow::ensure!(
+            wsl_resolution != WslDelegateResolution::MissingAlias,
+            "the native {} CLI is not installed in WSL distro '{distro}'",
+            crate::agent_registry::lookup_profile_by_id(&runtime.id).display_name
+        );
+    }
 
     // A non-launchable command still gets a tab with the bare command so the
     // real shell error remains visible. It stays out of prompt enrichment,
@@ -360,8 +373,10 @@ async fn delegate_with_context(
         AgentSource::Host => None,
         AgentSource::Wsl { distro } => Some(distro.as_str()),
     };
-    let wsl_agent_available = match candidate_wsl_distro {
-        Some(distro) => {
+    let wsl_agent_available = match (candidate_wsl_distro, wsl_resolution) {
+        (_, WslDelegateResolution::Installed) => true,
+        (_, WslDelegateResolution::MissingAlias) | (None, _) => false,
+        (Some(distro), WslDelegateResolution::NotApplicable) => {
             let agent_exe =
                 crate::coordinator::split_windows_commandline(runtime.commandline.trim())
                     .into_iter()
@@ -378,7 +393,6 @@ async fn delegate_with_context(
             }
             available
         }
-        None => false,
     };
 
     let launchable_for_target =
@@ -397,7 +411,7 @@ async fn delegate_with_context(
         tracing::warn!(
             target: "delegate",
             agent = %exe,
-            "delegate agent not launchable — opening its tab with the bare command so the real error stays visible",
+            "delegate agent not launchable — opening its tab so the source error stays visible",
         );
     }
 
@@ -453,18 +467,9 @@ async fn delegate_with_context(
         _ => None,
     };
 
-    let commandline = crate::coordinator::build_delegate_launch_commandline_with_session(
-        runtime,
-        enriched_prompt.as_deref(),
-        pinned_session_id.as_deref(),
-    )?;
-
     // ── WSL delegate path ────────────────────────────────────────────────
     // An explicit `--delegate-source wsl` selection always stays in its
-    // configured distro. When the CLI is missing there, launch the selected
-    // command there anyway, without a prompt, so the new tab reports the
-    // real command-not-found error rather than silently switching to the
-    // host.
+    // configured distro and keeps ordinary command-not-found errors visible.
     if let AgentSource::Wsl { distro } = requested_source {
         let wsl_agent_cmd = crate::coordinator::build_wsl_delegate_commandline(
             runtime,
@@ -541,6 +546,11 @@ async fn delegate_with_context(
     }
 
     // ── Windows (existing) path ──────────────────────────────────────────
+    let commandline = crate::coordinator::build_delegate_launch_commandline_with_session(
+        runtime,
+        enriched_prompt.as_deref(),
+        pinned_session_id.as_deref(),
+    )?;
     tracing::debug!("delegate_with_context: launching");
     tracing::trace!(target: "delegate.content", commandline, "delegate_with_context commandline");
 
@@ -702,6 +712,40 @@ mod tests {
 
         fn is_available(&self) -> bool {
             true
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_wsl_antigravity_alias_returns_error_without_creating_a_target() {
+        let _missing = crate::coordinator::mock_wsl_delegate_executable(None);
+        let source = crate::agent_source::AgentSource::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        for split in [None, Some("source-pane")] {
+            let channel = std::sync::Arc::new(RecordingChannel {
+                requests: Default::default(),
+                response: serde_json::json!({"session_id":"created-pane"}),
+                fail_focus: false,
+            });
+            let shell = crate::shell::ShellManager::new().with_wt_channel(channel.clone());
+            let result = super::delegate_with_context(
+                &shell,
+                Some("not delivered to a missing executable"),
+                "agy",
+                Some("agy"),
+                None,
+                &source,
+                Some("/home/u/project"),
+                false,
+                split,
+                "right",
+                0.5,
+                Some("antigravity"),
+                None,
+            )
+            .await;
+            assert!(result.unwrap_err().to_string().contains("not installed in WSL distro 'Ubuntu'"));
+            assert!(channel.requests.lock().unwrap().is_empty());
         }
     }
 

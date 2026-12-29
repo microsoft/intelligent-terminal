@@ -1,17 +1,28 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-#include "pch.h"
+#include <windows.h>
+#include <mutex>
+#include <shared_mutex>
+#include <wrl/module.h>
+#include <wil/result.h>
+#include <TraceLoggingProvider.h>
+#include <telemetry/ProjectTelemetry.h>
+
+TRACELOGGING_DECLARE_PROVIDER(g_hTerminalConnectionProvider);
 
 #include "CTerminalHandoff.h"
+#include "../inc/TerminalProtocolProxyRegistration.h"
 
 using namespace Microsoft::WRL;
 
 // The callback function when a connection is received
 static NewHandoffFunction _pfnHandoff = nullptr;
-// The registration ID of the class object for clean up later
+// Both registrations live until process exit, on the listener's apartment.
 static DWORD g_cTerminalHandoffRegistration = 0;
-// Mutex so we only do start/stop/establish one at a time.
+static DWORD g_handoffOwnerThread = 0;
+static Microsoft::Terminal::Protocol::details::ProxyRegistration g_handoffProxy;
+static bool g_proxyNeedsCleanup = false;
 static std::shared_mutex _mtx;
 
 // This is the callback that will be called when a connection is received.
@@ -24,46 +35,53 @@ void CTerminalHandoff::s_setCallback(NewHandoffFunction callback) noexcept
 // Routine Description:
 // - Starts listening for TerminalHandoff requests by registering
 //   our class and interface with COM.
-// Arguments:
-// - pfnHandoff - Function to callback when a handoff is received
 // Return Value:
-// - S_OK, E_NOT_VALID_STATE (start called when already started) or relevant COM registration error.
+// - S_OK, RPC_E_WRONG_THREAD, or a proxy/listener registration error.
 HRESULT CTerminalHandoff::s_StartListening()
 try
 {
     std::unique_lock lock{ _mtx };
 
+    const auto thread = GetCurrentThreadId();
+    RETURN_HR_IF(RPC_E_WRONG_THREAD, g_handoffOwnerThread && g_handoffOwnerThread != thread);
+    g_handoffOwnerThread = thread;
+    if (g_cTerminalHandoffRegistration)
+    {
+        return S_OK;
+    }
+    if (g_proxyNeedsCleanup)
+    {
+        RETURN_IF_FAILED(g_handoffProxy.Unregister());
+        g_proxyNeedsCleanup = false;
+    }
+
     const auto classFactory = Make<SimpleClassFactory<CTerminalHandoff>>();
-    RETURN_LAST_ERROR_IF_NULL(classFactory);
+    RETURN_HR_IF_NULL(E_OUTOFMEMORY, classFactory);
 
     ComPtr<IUnknown> unk;
     RETURN_IF_FAILED(classFactory.As(&unk));
 
-    RETURN_IF_FAILED(CoRegisterClassObject(__uuidof(CTerminalHandoff), unk.Get(), CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &g_cTerminalHandoffRegistration));
+    // The protocol server's MTA factory is not available in this STA, even
+    // though its IID mappings are process-wide. Own a separate registration.
+    wil::unique_hmodule proxyDll;
+    RETURN_IF_FAILED(Microsoft::Terminal::Protocol::LoadAndVerifyLocalProxyDll(proxyDll));
+    RETURN_IF_FAILED(g_handoffProxy.Register(proxyDll.get()));
+    g_proxyNeedsCleanup = true;
+    auto rollback = wil::scope_exit([]() noexcept {
+        const auto hr = g_handoffProxy.Unregister();
+        LOG_IF_FAILED(hr);
+        g_proxyNeedsCleanup = FAILED(hr);
+    });
+
+    DWORD registration = 0;
+    RETURN_IF_FAILED(CoRegisterClassObject(__uuidof(CTerminalHandoff), unk.Get(), CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &registration));
+    g_cTerminalHandoffRegistration = registration;
+    g_proxyNeedsCleanup = false;
+    rollback.release();
 
     return S_OK;
 }
 CATCH_RETURN()
-
-// Routine Description:
-// - Stops listening for TerminalHandoff requests by revoking the registration
-//   our class and interface with COM
-// Arguments:
-// - <none>
-// Return Value:
-// - S_OK, E_NOT_VALID_STATE (stop called when not started), or relevant COM class revoke error
-HRESULT CTerminalHandoff::s_StopListening()
-{
-    std::unique_lock lock{ _mtx };
-
-    if (g_cTerminalHandoffRegistration)
-    {
-        RETURN_IF_FAILED(CoRevokeClassObject(g_cTerminalHandoffRegistration));
-        g_cTerminalHandoffRegistration = 0;
-    }
-
-    return S_OK;
-}
 
 // Routine Description:
 // - Receives the terminal handoff via COM from the other process,

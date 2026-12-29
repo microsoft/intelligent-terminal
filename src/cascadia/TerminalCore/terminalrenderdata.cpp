@@ -26,6 +26,11 @@ TextBuffer& Terminal::GetTextBuffer() const noexcept
     return _activeBuffer();
 }
 
+bool Terminal::IsAlternateBuffer() const noexcept
+{
+    return _inAltBuffer();
+}
+
 const FontInfo& Terminal::GetFontInfo() const noexcept
 {
     _assertLocked();

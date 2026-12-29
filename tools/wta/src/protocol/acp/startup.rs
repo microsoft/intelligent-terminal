@@ -5,7 +5,7 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 use super::conn;
 use super::process::AgentProcess;
 use super::spawn::{AgentStderrLog, ChildEnvironmentPolicy, SharedProviderSelection};
-use crate::agent_lifecycle::{providers, StartupLease, StartupPhase};
+use crate::agent_lifecycle::{providers, providers::CommandIntent, StartupLease, StartupPhase};
 use crate::agent_source::AgentSource;
 
 pub(crate) struct InitializedProbe {
@@ -50,12 +50,33 @@ pub(crate) async fn start_probe_with_provider(
     provider: SharedProviderSelection<'_>,
     startup: &mut StartupLease,
 ) -> Result<InitializedProbe> {
-    let preparation = providers::prepare(command, agent_id, source)
+    let preparation = providers::prepare(command, agent_id, source, CommandIntent::Literal)
         .await
         .context(StartupPhase::Preparation)?;
+    start_prepared_probe(
+        command,
+        agent_id,
+        source,
+        environment,
+        provider,
+        &preparation,
+        startup,
+    )
+    .await
+}
+
+pub(super) async fn start_prepared_probe(
+    command: &str,
+    agent_id: Option<&str>,
+    source: &AgentSource,
+    environment: ChildEnvironmentPolicy,
+    provider: SharedProviderSelection<'_>,
+    preparation: &providers::PreparedArtifact,
+    startup: &mut StartupLease,
+) -> Result<InitializedProbe> {
     startup.prepared(preparation);
     let mut spawned = super::spawn::spawn_agent_process_for_source_with_provider(
-        command,
+        preparation.launch_command.as_deref().unwrap_or(command),
         None,
         agent_id,
         source,

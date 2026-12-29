@@ -45,16 +45,16 @@ mcp-scripts:
       return validator.proposeWarningDecisions(`${directory}/ci-security`, scope, decisions_json);
 
   submit-security-report:
-    description: 'Validate and write one guidance report or pending source-fix proposal before build/test to its fixed native destination; accepts data, never commands.'
+    description: 'Validate and write one report-only guidance result to its fixed native destination; accepts data, never commands.'
     inputs:
       report_json:
         type: string
         required: true
-        description: 'Complete report JSON preserving immutable identity; repair candidates await trusted independent review and cannot submit source approval.'
+        description: 'Complete guide-mode report JSON preserving immutable identity, with an empty patch array and no proposed fix or source approval.'
       summary_markdown:
         type: string
         required: true
-        description: 'Agent-authored Markdown using the skill template, maximum 10 KiB UTF-8. One {{commit:N}} token per proposed finding in report order; never claim built, tested, or Fixed.'
+        description: 'Agent-authored Markdown using the skill template, maximum 10 KiB UTF-8. No commit placeholders or claims of built, tested, or Fixed.'
     env:
       SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
     script: |
@@ -63,6 +63,7 @@ mcp-scripts:
       const directory = process.env.SECURITY_NATIVE_DIR;
       const validator = await import(pathToFileURL(`${directory}/security-review-check.mjs`).href);
       const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
+      if (scope.mode !== "guide") throw new Error("Hosted Security is report-only.");
       return validator.submitSecurityReport(report_json, scope, "/tmp/gh-aw/agent/security-findings.json", summary_markdown);
 
   read-security-diff:
@@ -114,37 +115,4 @@ mcp-scripts:
       const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
       return { revision, path, source: validator.readSecuritySource(scope, revision, path, start_line, end_line, process.env.SECURITY_WORKSPACE) };
 
-  inspect-security-repair:
-    description: 'Read the current repair patch and its native SHA-256 against the immutable original head; no execution or mutation.'
-    env:
-      SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
-      SECURITY_WORKSPACE: ${{ github.workspace }}
-    script: |
-      const { readFileSync } = await import("node:fs");
-      const { pathToFileURL } = await import("node:url");
-      const directory = process.env.SECURITY_NATIVE_DIR;
-      const validator = await import(pathToFileURL(`${directory}/security-review-check.mjs`).href);
-      const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
-      return validator.inspectSecurityRepair(scope, process.env.SECURITY_WORKSPACE);
-
-  write-security-repair:
-    description: 'Replace text only in an existing modified WTA Rust file from authorized same-repository repair scope; guide mode always rejects.'
-    inputs:
-      path:
-        type: string
-        required: true
-      edits_json:
-        type: string
-        required: true
-        description: 'JSON array of 1 to 8 exact oldText/newText replacements, maximum 8 KiB. Each oldText must match once; no commands or new-file paths.'
-    env:
-      SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
-      SECURITY_WORKSPACE: ${{ github.workspace }}
-    script: |
-      const { readFileSync } = await import("node:fs");
-      const { pathToFileURL } = await import("node:url");
-      const directory = process.env.SECURITY_NATIVE_DIR;
-      const validator = await import(pathToFileURL(`${directory}/security-review-check.mjs`).href);
-      const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
-      return validator.replaceSecurityRepairText(scope, process.env.SECURITY_WORKSPACE, path, edits_json);
 ---

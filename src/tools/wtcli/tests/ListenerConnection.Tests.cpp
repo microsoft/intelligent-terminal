@@ -364,7 +364,7 @@ namespace NativeMock
         return result;
     }
 
-    int NativeProfileResume()
+    int NativeProfileResume(bool wsl = false)
     {
         wchar_t executable[] = L"wtcli";
         wchar_t json[] = L"--json";
@@ -372,7 +372,8 @@ namespace NativeMock
         wchar_t windowOption[] = L"--window-id";
         wchar_t windowId[] = L"42";
         wchar_t payload[] = L"{\"method\":\"resume_in_new_agent_tab\",\"params\":{\"request_id\":\"owned\",\"window_id\":\"42\",\"resume_target\":\"native\",\"agent_source\":\"host\",\"session_id\":\"external\",\"agent_id\":\"custom:hookless\"}}";
-        wchar_t* argv[]{ executable, json, command, windowOption, windowId, payload };
+        wchar_t wslPayload[] = L"{\"method\":\"resume_in_new_agent_tab\",\"params\":{\"request_id\":\"owned\",\"window_id\":\"42\",\"resume_target\":\"wsl_cli_v1\",\"agent_source\":\"wsl\",\"session_id\":\"external\",\"agent_id\":\"antigravity\",\"commandline\":\"wsl.exe\"}}";
+        wchar_t* argv[]{ executable, json, command, windowOption, windowId, wsl ? wslPayload : payload };
         const auto result = WtcliMain(6, argv);
         winrt::uninit_apartment();
         return result;
@@ -565,6 +566,17 @@ int wmain()
                     "native resume capability checks must use only the existing Terminal");
             Require(server.nativeInterfaceQueries == 0 && server.nativeResumeCalls == 0,
                     "native resume capability gate must run before native interface QI and the appended method");
+        }
+
+        {
+            Reset();
+            ProfileServer server;
+            server.capabilities = R"(["create_native_profile_resume_tab","create_agent_cli_tab"])";
+            queryServer = &server;
+            const auto resetServer = wil::scope_exit([]() noexcept { queryServer = nullptr; });
+            Require(NativeProfileResume(true) != 0, "WSL resume requires its own versioned server capability");
+            Require(activationCalls == 0 && server.nativeInterfaceQueries == 0 && server.nativeResumeCalls == 0,
+                    "WSL resume must reject an older server without activating Terminal or dispatching creation");
         }
 
         puts("Listener/publisher connection tests passed (no real COM server or agent).");

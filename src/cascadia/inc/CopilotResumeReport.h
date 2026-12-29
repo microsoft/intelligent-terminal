@@ -9,6 +9,7 @@
 #include <charconv>
 #include <chrono>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -113,7 +114,7 @@ namespace Microsoft::Terminal::ProgramResume
             }
             const auto time = _number(fields["time"]);
             const auto pid = _number(fields["pid"]);
-            if (!time || *time > now + 60 || *time < now - 60 || !pid || *pid > MAXDWORD)
+            if (!time || *time > now + 60 || *time < now - 60 || !pid || *pid > (std::numeric_limits<DWORD>::max)())
             {
                 return std::nullopt;
             }

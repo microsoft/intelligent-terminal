@@ -43,6 +43,7 @@
     <ClCompile Include="ProgressPresentationTests.cpp" />
     <ClCompile Include="RtlHelperTests.cpp" />
     <ClCompile Include="SharedWtaTests.cpp" />
+    <ClCompile Include="ShellIntegrationSaveTests.cpp" />
     <ClCompile Include="WtaProcessTests.cpp" />
     <ClCompile Include="precomp.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>

@@ -51,6 +51,7 @@ namespace Microsoft::Console::Render
         virtual Microsoft::Console::Types::Viewport GetViewport() noexcept = 0;
         virtual til::point GetTextBufferEndPosition() const noexcept = 0;
         virtual TextBuffer& GetTextBuffer() const noexcept = 0;
+        virtual bool IsAlternateBuffer() const noexcept = 0;
         virtual const FontInfo& GetFontInfo() const noexcept = 0;
         virtual std::span<const til::point_span> GetSearchHighlights() const noexcept = 0;
         virtual const til::point_span* GetSearchHighlightFocused() const noexcept = 0;

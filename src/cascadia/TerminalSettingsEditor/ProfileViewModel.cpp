@@ -19,6 +19,7 @@
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
 
 #include <json/json.h>
+#include <shellapi.h>
 
 using namespace winrt::Windows::UI::Text;
 using namespace winrt::Windows::UI::Xaml;
@@ -163,11 +164,68 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 true));
         }
 
-        list.Clear();
-        for (const auto& entry : entries)
+        list.ReplaceAll(entries);
+    }
+
+    static std::wstring _ResolveWslAgentDiscoveryDistro(const std::wstring& commandline)
+    {
+        namespace Shell = ::Microsoft::Terminal::ShellIntegration;
+        if (Shell::details::IsSystem32BashLauncher(commandline))
         {
-            list.Append(entry);
+            return Shell::Wsl::ResolveDistroName(L"wsl.exe");
         }
+        // Discovery may address a distro, but must never forward a profile's
+        // command, launcher path or management switches (e.g. --install).
+        const auto trimmed = commandline.substr(commandline.find_first_not_of(L" \t"));
+        int argc{};
+        const wil::unique_hlocal_ptr<PWSTR[]> argv{ CommandLineToArgvW(trimmed.c_str(), &argc) };
+        THROW_LAST_ERROR_IF_NULL(argv.get());
+        std::wstring_view selector;
+        std::wstring_view distro;
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::wstring_view arg{ argv.get()[i] };
+            if (arg == L"-e" || arg == L"--exec" || arg == L"--")
+            {
+                break;
+            }
+            if (arg == L"~")
+            {
+                continue;
+            }
+            if (!arg.starts_with(L'-'))
+            {
+                break;
+            }
+            if (arg == L"-d" || arg == L"--distribution" || arg == L"--distribution-id")
+            {
+                if (!selector.empty() || ++i == argc)
+                {
+                    return {};
+                }
+                selector = arg;
+                distro = argv.get()[i];
+            }
+            else if ((arg != L"--cd" && arg != L"-u" && arg != L"--user" && arg != L"--shell-type") ||
+                     ++i == argc || std::wstring_view{ argv.get()[i] }.starts_with(L'-'))
+            {
+                return {};
+            }
+        }
+        if (selector.empty())
+        {
+            return Shell::Wsl::ResolveDistroName(L"wsl.exe");
+        }
+        if (selector != L"--distribution-id")
+        {
+            return ::Microsoft::Terminal::WslDistroName::IsSafe(distro) ? std::wstring{ distro } : std::wstring{};
+        }
+        GUID id{};
+        if (distro.size() == 38 && distro.front() == L'{' && SUCCEEDED(CLSIDFromString(distro.data(), &id)))
+        {
+            return Shell::Wsl::ResolveDistroName(L"wsl.exe --distribution-id " + std::wstring{ distro });
+        }
+        return {};
     }
 
     ProfileViewModel::ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Windows::UI::Core::CoreDispatcher& dispatcher) :
@@ -187,7 +245,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _agentPaneBackendList = winrt::single_threaded_observable_vector<Editor::AgentEntry>();
         _commandPaletteAgentList = winrt::single_threaded_observable_vector<Editor::AgentEntry>();
-        _RefreshAgentPaneBackendList();
+        _RebuildAgentBackendLists();
 
         // Add a property changed handler to our own property changed event.
         // This propagates changes from the settings model to anybody listening to our
@@ -219,7 +277,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             else if (viewModelProperty == L"Commandline")
             {
-                _RefreshAgentPaneBackendList();
+                ++_wslAgentProbeGeneration;
+                _wslAgentProbeRequested = false;
+                _wslAgentProbeComplete = false;
+                _availableWslDistro.clear();
+                _availableWslAcpAgents.clear();
+                _availableWslDelegates.clear();
+                _RebuildAgentBackendLists();
                 _NotifyChanges(L"IsManagedAgentProfile", L"LaunchCommandline");
             }
             else if (viewModelProperty == L"AntialiasingMode")
@@ -337,7 +401,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ProfileViewModel::CurrentAgentPaneBackend(const Editor::AgentEntry& value)
     {
-        if (value && AgentPaneBackend() != value.Id())
+        if (!_rebuildingAgentBackendLists && value && AgentPaneBackend() != value.Id())
         {
             AgentPaneBackend(value.Id());
             _NotifyChanges(L"CurrentAgentPaneBackend");
@@ -360,38 +424,44 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ProfileViewModel::CurrentCommandPaletteAgent(const Editor::AgentEntry& value)
     {
-        if (value && CommandPaletteAgent() != value.Id())
+        if (!_rebuildingAgentBackendLists && value && CommandPaletteAgent() != value.Id())
         {
             CommandPaletteAgent(value.Id());
             _NotifyChanges(L"CurrentCommandPaletteAgent");
         }
     }
 
-    void ProfileViewModel::SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableHostAgents)
+    void ProfileViewModel::SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableAcpAgents,
+                                                  const std::unordered_set<std::wstring>& availableDelegates)
     {
-        _availableHostAgents = availableHostAgents;
+        _availableHostAcpAgents = availableAcpAgents;
+        _availableHostDelegates = availableDelegates;
         _RebuildAgentBackendLists();
     }
 
     void ProfileViewModel::_RebuildAgentBackendLists()
     {
         namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        _rebuildingAgentBackendLists = true;
+        const auto finish = wil::scope_exit([&]() noexcept {
+            _rebuildingAgentBackendLists = false;
+        });
         const auto& globals = _appSettings.GlobalSettings();
         _RebuildAgentBackendList(
             _agentPaneBackendList,
             std::wstring_view{ globals.EffectiveAcpAgent() },
             std::wstring_view{ AgentPaneBackend() },
-            _availableHostAgents,
+            _availableHostAcpAgents,
             _availableWslDistro,
-            _availableWslAgents,
+            _availableWslAcpAgents,
             Registry::FilteredAcpAgents());
         _RebuildAgentBackendList(
             _commandPaletteAgentList,
             std::wstring_view{ globals.EffectiveDelegateAgent() },
             std::wstring_view{ CommandPaletteAgent() },
-            _availableHostAgents,
+            _availableHostDelegates,
             _availableWslDistro,
-            _availableWslAgents,
+            _availableWslDelegates,
             Registry::FilteredDelegateAgents());
         _NotifyChanges(
             L"AgentPaneBackendList",
@@ -400,46 +470,50 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             L"CurrentCommandPaletteAgent");
     }
 
-    void ProfileViewModel::_RefreshAgentPaneBackendList()
+    void ProfileViewModel::RequestWslAgentSourceDiscovery()
     {
-        const auto generation = ++_agentPaneBackendProbeGeneration;
-        const auto commandline = std::wstring{ Commandline() };
-        if (::Microsoft::Terminal::ShellIntegration::IsWslProfile(commandline))
+        const auto commandline = Commandline();
+        if (!_wslAgentProbeComplete && std::wstring_view{ commandline }.find(L'\0') == std::wstring_view::npos &&
+            ::Microsoft::Terminal::ShellIntegration::IsWslProfile(commandline))
         {
-            _availableWslDistro = L"WSL";
-            _availableWslAgents.clear();
-            _RebuildAgentBackendLists();
-            _ProbeWslAgentPaneBackendsAsync(commandline, generation);
-        }
-        else
-        {
-            _availableWslDistro.clear();
-            _availableWslAgents.clear();
-            _RebuildAgentBackendLists();
+            _wslAgentProbeRequested = true;
+            _StartRequestedWslAgentSourceDiscovery();
         }
     }
 
-    winrt::fire_and_forget ProfileViewModel::_ProbeWslAgentPaneBackendsAsync(
+    void ProfileViewModel::_StartRequestedWslAgentSourceDiscovery()
+    {
+        if (_wslAgentProbeRequested && !_wslAgentProbeRunning)
+        {
+            auto commandline = std::wstring{ Commandline() };
+            _wslAgentProbeRequested = false;
+            _wslAgentProbeRunning = true;
+            _ProbeWslAgentSourcesAsync(std::move(commandline), _wslAgentProbeGeneration);
+        }
+    }
+
+    winrt::fire_and_forget ProfileViewModel::_ProbeWslAgentSourcesAsync(
         std::wstring commandline,
         const uint64_t generation)
     {
-        auto strongThis = get_strong();
+        auto weakThis = get_weak();
         const auto dispatcher = _dispatcher;
         co_await winrt::resume_background();
 
-        const auto distro = ::Microsoft::Terminal::ShellIntegration::Wsl::ResolveDistroName(commandline);
-        std::vector<std::wstring> availableAgents;
-        if (!distro.empty())
+        std::wstring distro;
+        std::vector<std::wstring> availableAcpAgents;
+        std::vector<std::wstring> availableDelegates;
+        bool complete = false;
+        try
         {
             const auto wtaPath = ::Microsoft::Terminal::WtaProcess::ResolveWtaExePath();
             if (!wtaPath.empty())
             {
-                std::wstring escapedDistro{ distro };
-                for (size_t pos = 0; (pos = escapedDistro.find(L'"', pos)) != std::wstring::npos; pos += 2)
-                {
-                    escapedDistro.replace(pos, 1, L"\"\"");
-                }
-                const auto args = L"probe-agent-sources --wsl-distro \"" + escapedDistro + L"\"";
+                distro = _ResolveWslAgentDiscoveryDistro(commandline);
+            }
+            if (!distro.empty())
+            {
+                const auto args = L"probe-agent-sources --wsl-distro=" + distro;
                 const auto stdoutText =
                     ::Microsoft::Terminal::WtaProcess::RunWtaCaptureStdout(wtaPath, args, 35'000);
                 if (!stdoutText.empty())
@@ -456,25 +530,68 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                         root.isObject() &&
                         root["agents"].isArray())
                     {
-                        for (const auto& agent : root["agents"])
+                        const auto& availability = root["availability"];
+                        if (availability.isArray())
                         {
-                            if (agent.isObject() && agent["id"].isString())
+                            for (const auto& agent : availability)
                             {
-                                availableAgents.emplace_back(
-                                    std::wstring_view{ winrt::to_hstring(agent["id"].asString()) });
+                                if (agent.isObject() && agent["id"].isString())
+                                {
+                                    const auto id = winrt::to_hstring(agent["id"].asString());
+                                    if (agent["launch_ready"].isBool() && agent["launch_ready"].asBool())
+                                    {
+                                        availableAcpAgents.emplace_back(std::wstring_view{ id });
+                                    }
+                                    if (agent["native_cli_found"].isBool() && agent["native_cli_found"].asBool())
+                                    {
+                                        availableDelegates.emplace_back(std::wstring_view{ id });
+                                    }
+                                }
                             }
                         }
+                        else
+                        {
+                            // Older WTA builds only report ACP-ready agents.
+                            for (const auto& agent : root["agents"])
+                            {
+                                if (agent.isObject() && agent["id"].isString())
+                                {
+                                    const auto id = winrt::to_hstring(agent["id"].asString());
+                                    availableAcpAgents.emplace_back(std::wstring_view{ id });
+                                    if (!agent.isMember("delegate_available") ||
+                                        (agent["delegate_available"].isBool() && agent["delegate_available"].asBool()))
+                                    {
+                                        availableDelegates.emplace_back(std::wstring_view{ id });
+                                    }
+                                }
+                            }
+                        }
+                        complete = true;
                     }
                 }
             }
         }
+        CATCH_LOG();
 
         co_await wil::resume_foreground(dispatcher);
-        if (generation == _agentPaneBackendProbeGeneration)
+        if (auto strongThis = weakThis.get())
         {
-            _availableWslDistro = std::move(distro);
-            _availableWslAgents = std::move(availableAgents);
-            _RebuildAgentBackendLists();
+            strongThis->_wslAgentProbeRunning = false;
+            if (generation == strongThis->_wslAgentProbeGeneration)
+            {
+                strongThis->_wslAgentProbeRequested = false;
+                if (complete)
+                {
+                    strongThis->_wslAgentProbeComplete = true;
+                    strongThis->_availableWslDistro = std::move(distro);
+                    strongThis->_availableWslAcpAgents = std::move(availableAcpAgents);
+                    strongThis->_availableWslDelegates = std::move(availableDelegates);
+                    strongThis->_RebuildAgentBackendLists();
+                }
+            }
+            // An edit may have superseded the running probe. Only run its
+            // replacement if the user opened an agent picker after that edit.
+            strongThis->_StartRequestedWslAgentSourceDiscovery();
         }
     }
 

@@ -4,9 +4,25 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 ## Evidence and reporting
 
+- Hosted reviewers check and report. Never edit candidate source, stage, commit,
+  push, or emit patches or repair commits. Bounded temporary report output and
+  trusted publication are allowed. A proposed change is advice in the report,
+  not an authorization or a claim that the change was made.
+- Calibrate severity to the demonstrated consequence, scope, and likelihood.
+  Separate confidence and missing evidence from impact. Cite the immutable
+  source and explain how it causes the issue; neither a label nor a tool
+  diagnostic is sufficient by itself.
 - Start with the workflow's immutable inputs. Use bounded reads and follow
   continuation guidance; a path, preview, or successful tool call is not proof
   that the required content was read.
+- After successful exact-head CI admission, a PR-scoped diagnostic (including
+  LOW) or a changed domain boundary that needs judgment can warrant one
+  read-only source review. Zero warnings alone never establishes that a
+  change is unrelated. Proven unrelated or entirely mechanical scope skips
+  and retains any valid earlier checkpoint. An inconclusive scope goes to
+  review; missing optional evidence is a coverage gap, not a skip or pass.
+  Missing required admission or evidence does not authorize inference.
+  Domain-specific CI requirements and opt-ins still apply.
 - Apply this workflow's coverage policy. Name gaps in advisory reviews; for
   required evidence that is unavailable, report the native incomplete outcome.
   Do not turn missing evidence into a clean finding or approval.
@@ -32,12 +48,11 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 For a public report, after any publisher-owned metadata:
 
-1. Start with `## <domain> · <stage>` (Review, Triage, Deep review or Repair).
+1. Start with `## <domain> · Review`.
    Use the reviewer's domain, not the bot or workflow ID.
-2. Give the outcome and next action immediately. Triage routes work; it
-   cannot clear a change or claim deep review ran. Failed, cancelled or
+2. Give the outcome and next action immediately. Failed, cancelled or
    incomplete work needs follow-up, never a clean verdict. Delivery is not
-   completion. Committed proposals still need validation.
+   completion. Recommendations still need independent validation.
 3. Identify Full or Delta scope, material limits and the evidence link.
    Keep findings and actions visible. Collapse supporting checks, snapshot
    details and tradeoffs in `<details>`; do not hide a decision or blocker.
@@ -54,22 +69,24 @@ with the table directly below, using the review's severity labels.
 
 ## PR finding delivery
 
-This applies to Architecture, Security, Performance, deep Accessibility and
-Localization, not the accessibility classifier. Keep **all** findings in the
-existing PR summary. Use a `⚠️ Action needed` verdict or findings heading and
+This applies to Architecture, Security, Performance, Accessibility and
+Localization. Keep **all** findings in the
+PR overview. Use a `⚠️ Action needed` verdict or findings heading and
 table for unresolved actionable findings, preserving the workflow's other
 required fields. LOW findings and clean runs are summary-only.
 
-When there are eligible findings, nominate up to five actionable HIGH/MEDIUM
-findings (HIGH first) in this machine-readable block at the end of the existing
-Markdown handoff. Do not request a separate safe output. Omit the block when
-there are no eligible findings. The trusted publisher removes it from the PR
-summary.
+For actionable HIGH/MEDIUM findings, nominate up to five (HIGH first) in
+this machine-readable block at the end of the existing Markdown handoff.
+Do not request a separate safe output. Omit the block when there are no
+actionable HIGH/MEDIUM findings. The trusted publisher removes it from the
+overview. This block does not apply to the separately opted-in Globalization
+review, which has a body-only `COMMENT` safe output.
 
 ````markdown
 ```gh-aw-review-threads
 [
-  {"id":"settings-apply-stale-draft","severity":"MEDIUM","path":"src/SettingsPanel.cpp","side":"RIGHT","line":84,"message":"After Reset, Apply saves the original value. Read the current draft when Apply runs."}
+  {"id":"settings-apply-stale-draft","severity":"MEDIUM","path":"src/SettingsPanel.cpp","side":"RIGHT","line":84,"message":"After Reset, Apply saves the original value. Read the current draft when Apply runs."},
+  {"id":"settings-cross-panel-state","severity":"MEDIUM","message":"Two panels overwrite the same state. Give the preference a single owner."}
 ]
 ```
 ````
@@ -82,10 +99,9 @@ summary.
   comparison base) line, not unchanged context. Security and Accessibility
   can only use `RIGHT` because their validated findings use head-side source
   coordinates. The inline nomination must match that finding's file, line
-  and severity. Never guess an anchor. Keep
-  cross-cutting, uncertain, already repaired, or unanchorable findings in the
-  summary only. If repairs have advanced the reviewed head, the publisher
-  cannot reuse old line coordinates and keeps the findings summary-only.
+  and severity. Never guess an anchor. Omit `path`, `side` and `line` for
+  actionable findings without one. Keep uncertain findings in the overview
+  only. If the head has advanced, do not publish against stale coordinates.
 - Use a stable lowercase kebab-case ID based on the affected symbol or
   behavior and root cause, not the revision, line number or severity. Reuse
   the prior ID when carrying a finding forward, even if the line moves or the
@@ -95,10 +111,13 @@ summary.
   bot-authored thread roots across all pages, including resolved threads.
   Security and Accessibility also deduplicate matching canonical findings
   if the model changes its nomination ID. Other reviews depend on ID reuse.
-- The existing trusted publisher posts the summary first, then at most five
-  native inline comments, using its existing PR write permission. No agent
-  write access or admission changes. Invalid metadata, missing patch lines,
-  stale heads or bases, and API failures leave the summary as the fallback.
+- The trusted publisher submits one non-blocking `COMMENT` with the overview
+  and up to five verified anchors on the reviewed commit. It links verified
+  threads after reading back the review, and keeps the cumulative checkpoint
+  in Conversation. GitHub owns live thread state; a link does not assert
+  open, resolved, outdated, or fixed. Invalid or missing anchors stay in the
+  overview. If publication cannot be verified, the uncropped checkpoint
+  remains the fallback. Stale snapshots do not advance it.
 
 Clean review:
 

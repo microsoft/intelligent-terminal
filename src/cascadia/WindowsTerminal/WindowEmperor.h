@@ -67,6 +67,12 @@ public:
     void TrackPaneAgentSession(const winrt::hstring& eventJson);
 
 private:
+    enum class ActivationIntent
+    {
+        Ordinary,
+        ConsoleHandoff,
+    };
+
     struct SummonWindowSelectionArgs
     {
         uint64_t WindowID = 0;
@@ -78,13 +84,14 @@ private:
     [[nodiscard]] static LRESULT __stdcall _wndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) noexcept;
 
     AppHost* _mostRecentWindow() const noexcept;
-    void _createWindowMaybeRestoringWorkspace(uint64_t windowId, const winrt::hstring& windowName, winrt::TerminalApp::CommandlineArgs args);
+    void CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs args, ActivationIntent intent);
+    void _createWindowMaybeRestoringWorkspace(uint64_t windowId, const winrt::hstring& windowName, winrt::TerminalApp::CommandlineArgs args, ActivationIntent intent = ActivationIntent::Ordinary);
     bool _summonWindow(const SummonWindowSelectionArgs& args) const;
     void _summonAllWindows() const;
     void _dispatchSpecialKey(const MSG& msg) const;
-    void _dispatchCommandline(winrt::TerminalApp::CommandlineArgs args);
+    void _dispatchCommandline(winrt::TerminalApp::CommandlineArgs args, ActivationIntent intent = ActivationIntent::Ordinary);
     void _dispatchCommandlineCommon(winrt::array_view<const winrt::hstring> args, wil::zwstring_view currentDirectory, wil::zwstring_view envString, uint32_t showWindowCommand);
-    safe_void_coroutine _dispatchCommandlineCurrentDesktop(winrt::TerminalApp::CommandlineArgs args);
+    safe_void_coroutine _dispatchCommandlineCurrentDesktop(winrt::TerminalApp::CommandlineArgs args, ActivationIntent intent);
     LRESULT _messageHandler(HWND window, UINT message, WPARAM wParam, LPARAM lParam) noexcept;
     void _createMessageWindow(const wchar_t* className);
     void _postQuitMessageIfNeeded() const;
@@ -131,6 +138,8 @@ private:
     std::unordered_map<HMENU, winrt::guid> _keptSessionMenus;
     bool _skipPersistence = false;
     bool _needsPersistenceCleanup = false;
+    // COM-started sessions leave history untouched until an ordinary activation,
+    // even when console handoff has already created windows.
     bool _deferPersistedLayoutRestore = false;
     bool _restoringPersistedLayouts = false;
     SafeDispatcherTimer _persistStateTimer;

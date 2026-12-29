@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { validatePerformanceFiles, validatePerformanceResult } from '../../.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs';
+import { validatePerformanceFiles, validatePerformanceResult } from '../../.github/scripts/ghaw-pr-performance/performance-ci.mjs';
 
 const script = fileURLToPath(new URL('./Invoke-CiPerformanceAnalysis.ps1', import.meta.url));
 

@@ -1974,6 +1974,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             til::append_quoted_argument(args, agentCmdline);
             args.append(L" --agent-id ");
             til::append_quoted_argument(args, probeAgentId);
+            if (!canonicalProbeId.empty())
+            {
+                args.append(L" --builtin-command");
+            }
             if (retryStartup)
             {
                 args.append(L" --retry-startup");

@@ -269,7 +269,7 @@ update the state. A pane transfer retains this content; a
 replacement connection starts Unknown with a new token. Reports are consumed
 privately, not forwarded to protocol clients.
 
-One read-only save resolver prefers Exact state, otherwise existing confirmed
+One read-only save resolver prefers Exact state, then existing confirmed
 bindings or previously qualified canonical snapshots for managed Host Copilot,
 then saved explicit launch intent. Saving never qualifies an identity. Withdrawn
 blocks all older identity fallbacks, including saved launch IDs;

@@ -57,6 +57,9 @@
     <ClCompile Include="AliasTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="AtlasGutterTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="SearchTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

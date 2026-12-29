@@ -39,10 +39,8 @@ CTerminalHandoff : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeCl
 #pragma endregion
 
     static void s_setCallback(NewHandoffFunction callback) noexcept;
+    // Idempotent on its owner thread; a successful listener lives until exit.
     static HRESULT s_StartListening();
-
-private:
-    static HRESULT s_StopListening();
 };
 
 // Disable warnings from the CoCreatableClass macro as the value it provides for

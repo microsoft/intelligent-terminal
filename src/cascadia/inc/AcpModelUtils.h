@@ -175,7 +175,7 @@ namespace Microsoft::Terminal::AcpModels
     {
         if (::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(agentId, L"antigravity"))
         {
-            return runsInWsl ? L"agy_acp_server.par --uid=" : L"agy_acp_server.exe";
+            return runsInWsl ? L"antigravity acp --process-per-session" : L"agy.exe acp --process-per-session";
         }
         if (agentId == L"claude")
         {

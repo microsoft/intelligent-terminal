@@ -18,6 +18,7 @@ public:
     Microsoft::Console::Types::Viewport GetViewport() noexcept override;
     til::point GetTextBufferEndPosition() const noexcept override;
     TextBuffer& GetTextBuffer() const noexcept override;
+    bool IsAlternateBuffer() const noexcept override;
     const FontInfo& GetFontInfo() const noexcept override;
     std::span<const til::point_span> GetSearchHighlights() const noexcept override;
     const til::point_span* GetSearchHighlightFocused() const noexcept override;

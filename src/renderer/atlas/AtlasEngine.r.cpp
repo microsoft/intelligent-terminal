@@ -6,6 +6,7 @@
 
 #include "BackendD2D.h"
 #include "BackendD3D.h"
+#include "BottomGutter.h"
 
 // #### NOTE ####
 // If you see any code in here that contains "_api." you might be seeing a race condition.
@@ -47,6 +48,7 @@ try
         _handleSwapChainUpdate();
     }
 
+    _p.refreshBottomGutter = false;
     _b->Render(_p);
     _present();
     return S_OK;
@@ -457,7 +459,9 @@ void AtlasEngine::_present()
     POINT scrollOffset{};
 
     // Since rows might be taller than their cells, they might have drawn outside of the viewport.
-    RECT dirtyRect{
+    RECT dirtyRects[2]{};
+    auto& dirtyRect = dirtyRects[0];
+    dirtyRect = {
         .left = std::max(_p.dirtyRectInPx.left, 0),
         .top = std::max(_p.dirtyRectInPx.top, 0),
         .right = std::min<LONG>(_p.dirtyRectInPx.right, fullRect.right),
@@ -470,11 +474,14 @@ void AtlasEngine::_present()
         return;
     }
 
+    const auto gridHeight = _p.s->viewportCellCount.y * _p.s->font->cellSize.y;
+    const auto dirtyCount = _p.refreshBottomGutter ? IncludeBottomGutter(dirtyRects, gridHeight, fullRect.right, fullRect.bottom) : 1u;
+
 #pragma warning(suppress : 4127) // conditional expression is constant
     if (!ATLAS_DEBUG_SHOW_DIRTY && !_p.s->target->disablePresent1 && memcmp(&dirtyRect, &fullRect, sizeof(RECT)) != 0)
     {
-        params.DirtyRectsCount = 1;
-        params.pDirtyRects = &dirtyRect;
+        params.DirtyRectsCount = dirtyCount;
+        params.pDirtyRects = dirtyRects;
 
         if (_p.scrollDeltaY)
         {
@@ -483,9 +490,8 @@ void AtlasEngine::_present()
             // We don't use targetSize.y here, because "height" refers to the bottom coordinate of the last text row
             // in the buffer. We then add the "offsetInPx" (which is negative when scrolling text upwards) and thus
             // end up with a "bottom" value that is the bottom of the last row of text that we haven't invalidated.
-            const auto height = _p.s->viewportCellCount.y * _p.s->font->cellSize.y;
             const auto top = std::max(0, offsetInPx);
-            const auto bottom = height + std::min(0, offsetInPx);
+            const auto bottom = gridHeight + std::min(0, offsetInPx);
 
             scrollRect = { 0, top, width, bottom };
             scrollOffset = { 0, offsetInPx };

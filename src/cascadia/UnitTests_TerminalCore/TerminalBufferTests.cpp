@@ -34,6 +34,16 @@ class TerminalCoreUnitTests::TerminalBufferTests final
 
     TEST_CLASS(TerminalBufferTests);
 
+    TEST_METHOD(RenderDataTracksAlternateBuffer)
+    {
+        const Microsoft::Console::Render::IRenderData& data = *term;
+        VERIFY_IS_FALSE(data.IsAlternateBuffer());
+        term->GetStateMachine().ProcessString(L"\x1b[?1049h");
+        VERIFY_IS_TRUE(data.IsAlternateBuffer());
+        term->GetStateMachine().ProcessString(L"\x1b[?1049l");
+        VERIFY_IS_FALSE(data.IsAlternateBuffer());
+    }
+
     TEST_METHOD(TestSimpleBufferWriting);
 
     TEST_METHOD(TestWrappingCharByChar);

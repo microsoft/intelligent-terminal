@@ -647,7 +647,7 @@ try
 }
 CATCH_RETURN()
 
-[[nodiscard]] HRESULT AtlasEngine::UpdateDrawingBrushes(const TextAttribute& textAttributes, const RenderSettings& renderSettings, const gsl::not_null<IRenderData*> /*pData*/, const bool usingSoftFont, const bool isSettingDefaultBrushes) noexcept
+[[nodiscard]] HRESULT AtlasEngine::UpdateDrawingBrushes(const TextAttribute& textAttributes, const RenderSettings& renderSettings, const gsl::not_null<IRenderData*> pData, const bool usingSoftFont, const bool isSettingDefaultBrushes) noexcept
 try
 {
     auto [fg, bg] = renderSettings.GetAttributeColorsWithAlpha(textAttributes);
@@ -674,6 +674,7 @@ try
     }
     else
     {
+        _p.isAlternateBuffer = pData->IsAlternateBuffer();
         if (textAttributes.BackgroundIsDefault() && bg != _api.s->misc->backgroundColor)
         {
             _api.s.write()->misc.write()->backgroundColor = bg;

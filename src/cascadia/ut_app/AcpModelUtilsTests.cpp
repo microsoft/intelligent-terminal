@@ -18,8 +18,8 @@ namespace TerminalAppUnitTests
         TEST_CLASS(AcpModelUtilsTests);
 
         TEST_METHOD(MapsAgentIdsToAcpCommands);
-        TEST_METHOD(AntigravityUsesStandaloneAcpWithProtocolModels);
-        TEST_METHOD(AntigravityCliOnlyIsBootstrapCandidate);
+        TEST_METHOD(AntigravityUsesNativeAcpWithProtocolModels);
+        TEST_METHOD(AntigravityOnboardingRequiresAnInstalledCli);
         TEST_METHOD(AppendsSupportedModelFlags);
         TEST_METHOD(SuppressesCustomSelectionModelFlags);
         TEST_METHOD(CustomProvidersSupportOnlyChatCompletionsAgents);
@@ -89,43 +89,39 @@ namespace TerminalAppUnitTests
         VERIFY_IS_FALSE(advertised.customModelSelection);
     }
 
-    void AcpModelUtilsTests::AntigravityCliOnlyIsBootstrapCandidate()
+    void AcpModelUtilsTests::AntigravityOnboardingRequiresAnInstalledCli()
     {
         namespace Registry = Microsoft::Terminal::Settings::Model::AgentRegistry;
         namespace Availability = Microsoft::Terminal::AgentAvailability;
-        Json::Value payload{ Json::objectValue };
-        payload["npx_found"] = false;
-        payload["availability"] = Json::Value{ Json::arrayValue };
-        for (const auto& agent : Registry::BuiltinAcpAgents)
-        {
-            Json::Value entry{ Json::objectValue };
-            entry["id"] = winrt::to_string(agent.id);
-            entry["native_cli_found"] = false;
-            entry["launch_ready"] = false;
-            entry["requires_npx"] = false;
-            entry["acp_bootstrap_available"] = agent.id == L"antigravity";
-            payload["availability"].append(std::move(entry));
-        }
-        const auto snapshot = Availability::ParseHostAgentSnapshot(
-            Json::writeString(Json::StreamWriterBuilder{}, payload));
-        VERIFY_IS_TRUE(snapshot.has_value());
-        const auto& status = snapshot->availability.at(L"antigravity");
-        VERIFY_IS_FALSE(status.nativeCliFound);
-        VERIFY_IS_FALSE(status.launchReady);
-        VERIFY_IS_TRUE(status.acpBootstrapAvailable);
-        VERIFY_IS_FALSE(Availability::NeedsFreNodeBootstrap(snapshot, L"antigravity"));
         const std::vector<Registry::BuiltinAgent> allowed{
             Registry::BuiltinAcpAgents.begin(), Registry::BuiltinAcpAgents.end()
         };
-        const auto choices = Availability::BuildFreAgentCandidates(allowed, snapshot, {}, {});
-        VERIFY_ARE_EQUAL(size_t{ 2 }, choices.size());
-        VERIFY_ARE_EQUAL(std::wstring{ L"antigravity" }, std::wstring{ choices.back().id });
-        const std::vector<Registry::BuiltinAgent> policyAllowed{ Registry::BuiltinAcpAgents.front() };
-        VERIFY_ARE_EQUAL(size_t{ 1 }, Availability::BuildFreAgentCandidates(policyAllowed, snapshot, {}, {}).size());
-        payload["availability"][0]["acp_bootstrap_available"] = true;
-        VERIFY_IS_FALSE(Availability::ParseHostAgentSnapshot(
-                            Json::writeString(Json::StreamWriterBuilder{}, payload))
-                            .has_value());
+        for (const auto installed : { false, true })
+        {
+            Json::Value payload{ Json::objectValue };
+            payload["npx_found"] = false;
+            payload["availability"] = Json::Value{ Json::arrayValue };
+            for (const auto& agent : Registry::BuiltinAcpAgents)
+            {
+                Json::Value entry{ Json::objectValue };
+                const auto found = installed && agent.id == L"antigravity";
+                entry["id"] = winrt::to_string(agent.id);
+                entry["native_cli_found"] = found;
+                entry["launch_ready"] = found;
+                entry["requires_npx"] = false;
+                entry["acp_bootstrap_available"] = !installed && agent.id == L"antigravity";
+                payload["availability"].append(std::move(entry));
+            }
+            const auto snapshot = Availability::ParseHostAgentSnapshot(
+                Json::writeString(Json::StreamWriterBuilder{}, payload));
+            VERIFY_IS_TRUE(snapshot.has_value());
+            const auto choices = Availability::BuildFreAgentCandidates(allowed, snapshot, L"antigravity", L"antigravity");
+            const auto offered = std::any_of(choices.begin(), choices.end(), [](const auto& agent) {
+                return agent.id == L"antigravity";
+            });
+            VERIFY_ARE_EQUAL(installed, offered);
+            VERIFY_IS_FALSE(Availability::NeedsFreNodeBootstrap(snapshot, L"antigravity"));
+        }
     }
 
     void AcpModelUtilsTests::MapsAgentIdsToAcpCommands()
@@ -247,14 +243,14 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(std::wstring{ L"other-agent" }, BuildAgentCommandLine(L"other-agent", model));
     }
 
-    void AcpModelUtilsTests::AntigravityUsesStandaloneAcpWithProtocolModels()
+    void AcpModelUtilsTests::AntigravityUsesNativeAcpWithProtocolModels()
     {
         namespace Registry = Microsoft::Terminal::Settings::Model::AgentRegistry;
-        VERIFY_ARE_EQUAL(std::wstring{ L"agy_acp_server.exe" }, BuildAgentCommandLine(L"antigravity"));
-        VERIFY_ARE_EQUAL(std::wstring{ L"agy_acp_server.exe" }, BuildAgentCommandLine(L"ANTIGRAVITY"));
-        VERIFY_ARE_EQUAL(std::wstring{ L"agy_acp_server.par --uid=" }, BuildAgentCommandLine(L"Antigravity", L"provider-model", true));
-        VERIFY_ARE_EQUAL(std::wstring{ L"agy_acp_server.exe" }, BuildAgentCommandLine(L"antigravity", L"provider-model"));
-        VERIFY_ARE_EQUAL(std::wstring{ L"agy_acp_server.par --uid=" }, BuildAgentCommandLine(L"antigravity", L"provider-model", true));
+        VERIFY_ARE_EQUAL(std::wstring{ L"agy.exe acp --process-per-session" }, BuildAgentCommandLine(L"antigravity"));
+        VERIFY_ARE_EQUAL(std::wstring{ L"agy.exe acp --process-per-session" }, BuildAgentCommandLine(L"ANTIGRAVITY"));
+        VERIFY_ARE_EQUAL(std::wstring{ L"antigravity acp --process-per-session" }, BuildAgentCommandLine(L"Antigravity", L"provider-model", true));
+        VERIFY_ARE_EQUAL(std::wstring{ L"agy.exe acp --process-per-session" }, BuildAgentCommandLine(L"antigravity", L"provider-model"));
+        VERIFY_ARE_EQUAL(std::wstring{ L"antigravity acp --process-per-session" }, BuildAgentCommandLine(L"antigravity", L"provider-model", true));
         VERIFY_IS_TRUE(std::ranges::any_of(Registry::BuiltinAcpAgents, [](const auto& agent) {
             return agent.id == L"antigravity";
         }));

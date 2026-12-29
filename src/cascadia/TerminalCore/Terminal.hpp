@@ -218,6 +218,7 @@ public:
     Microsoft::Console::Types::Viewport GetViewport() noexcept override;
     til::point GetTextBufferEndPosition() const noexcept override;
     TextBuffer& GetTextBuffer() const noexcept override;
+    bool IsAlternateBuffer() const noexcept override;
     const FontInfo& GetFontInfo() const noexcept override;
 
     void LockConsole() noexcept override;

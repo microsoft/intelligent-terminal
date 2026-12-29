@@ -93,7 +93,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> CommandPaletteAgentList() const noexcept { return _commandPaletteAgentList; }
         Editor::AgentEntry CurrentCommandPaletteAgent();
         void CurrentCommandPaletteAgent(const Editor::AgentEntry& value);
-        void SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableHostAgents);
+        void SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableAcpAgents,
+                                    const std::unordered_set<std::wstring>& availableDelegates);
+        void RequestWslAgentSourceDiscovery();
         bool IsAgentProfile() const { return !_profile.AgentProfileId().empty(); }
         bool IsManagedAgentProfile() const;
         bool IsAgentProfilePolicyBlocked() const;
@@ -185,10 +187,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::UI::Core::CoreDispatcher _dispatcher;
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> _agentPaneBackendList;
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> _commandPaletteAgentList;
-        std::unordered_set<std::wstring> _availableHostAgents;
+        std::unordered_set<std::wstring> _availableHostAcpAgents;
+        std::unordered_set<std::wstring> _availableHostDelegates;
         std::wstring _availableWslDistro;
-        std::vector<std::wstring> _availableWslAgents;
-        uint64_t _agentPaneBackendProbeGeneration{ 0 };
+        std::vector<std::wstring> _availableWslAcpAgents;
+        std::vector<std::wstring> _availableWslDelegates;
+        bool _rebuildingAgentBackendLists{ false };
+        uint64_t _wslAgentProbeGeneration{ 0 };
+        bool _wslAgentProbeRequested{ false };
+        bool _wslAgentProbeRunning{ false };
+        bool _wslAgentProbeComplete{ false };
 
         winrt::Windows::UI::Xaml::Thickness _parsedPadding;
 
@@ -196,9 +204,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void _PrepareModelForBellSoundModification();
         void _MarkDuplicateBellSoundDirectories();
         void _RebuildAgentBackendLists();
-        void _RefreshAgentPaneBackendList();
-        winrt::fire_and_forget _ProbeWslAgentPaneBackendsAsync(std::wstring commandline,
-                                                               uint64_t generation);
+        void _StartRequestedWslAgentSourceDiscovery();
+        winrt::fire_and_forget _ProbeWslAgentSourcesAsync(std::wstring commandline,
+                                                        uint64_t generation);
         static Windows::Foundation::Collections::IObservableVector<Editor::Font> _MonospaceFontList;
         static Windows::Foundation::Collections::IObservableVector<Editor::Font> _FontList;
 

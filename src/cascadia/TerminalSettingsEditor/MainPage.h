@@ -4,6 +4,7 @@
 #pragma once
 
 #include "MainPage.g.h"
+#include "ShellIntegrationSaveState.h"
 #include "Breadcrumb.g.h"
 #include "NavigateToPageArgs.g.h"
 #include "Utils.h"
@@ -92,6 +93,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
+        ::Microsoft::Terminal::Settings::Editor::ShellIntegrationSaveState _shellIntegrationSaveState;
         bool _sessionsToggleEdited = false;
         bool _saveRetryPending = false;
 
@@ -145,7 +147,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _ntmViewModelChangedRevoker;
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _extensionsViewModelChangedRevoker;
 
-        std::unordered_set<std::wstring> _availableHostAgents;
+        std::unordered_set<std::wstring> _availableHostAcpAgents;
+        std::unordered_set<std::wstring> _availableHostDelegates;
         Windows::UI::Xaml::DispatcherTimer _agentProfilesIntroductionTimer{ nullptr };
         Windows::UI::Xaml::FrameworkElement::LayoutUpdated_revoker _agentProfilesIntroductionLayoutRevoker;
         Windows::UI::Xaml::Media::CompositionTarget::Rendering_revoker _agentProfilesIntroductionRenderingRevoker;

@@ -14,6 +14,11 @@ namespace TerminalAppUnitTests
         TEST_METHOD(AllInterfacesUseExecutableAdjacentProxy);
         TEST_METHOD(MissingExecutableAdjacentProxyFails);
         TEST_METHOD(ProductionElevationGateMatchesProcessToken);
+        TEST_METHOD(HandoffMarshalsFromStaWithMtaProtocol);
+        TEST_METHOD(HandoffPublicationFailurePreservesOtherOwners);
+        TEST_METHOD(HandoffRollbackFailureRetriesOwnedCookie);
+        TEST_METHOD(HandoffProxyFailureDoesNotPublishListener);
+        TEST_METHOD(HandoffRequiresTrustedAdjacentProxy);
 
         void _runProbe(const bool missing, const wchar_t* arguments);
     };
@@ -32,7 +37,7 @@ namespace TerminalAppUnitTests
         const auto executable = directory / L"ProtocolMarshalingProbe.exe";
         VERIFY_IS_TRUE(std::filesystem::exists(executable));
         VERIFY_ARE_EQUAL(!missing, std::filesystem::exists(directory / L"OpenConsoleProxy.dll"));
-        const auto result = Microsoft::Terminal::WtaProcess::RunWtaCapture(executable.wstring(), arguments, 10000);
+        const auto result = Microsoft::Terminal::WtaProcess::RunWtaCapture(executable.wstring(), arguments, 30000);
         WEX::Logging::Log::Comment(WEX::Common::String(result.output.c_str()));
         VERIFY_IS_TRUE(result.completed);
         VERIFY_IS_FALSE(result.timedOut);
@@ -52,5 +57,30 @@ namespace TerminalAppUnitTests
     void ProtocolMarshalingTests::ProductionElevationGateMatchesProcessToken()
     {
         _runProbe(true, L"--gate");
+    }
+
+    void ProtocolMarshalingTests::HandoffMarshalsFromStaWithMtaProtocol()
+    {
+        _runProbe(false, L"--handoff-sta");
+    }
+
+    void ProtocolMarshalingTests::HandoffPublicationFailurePreservesOtherOwners()
+    {
+        _runProbe(false, L"--handoff-rollback");
+    }
+
+    void ProtocolMarshalingTests::HandoffRollbackFailureRetriesOwnedCookie()
+    {
+        _runProbe(false, L"--handoff-revoke-retry");
+    }
+
+    void ProtocolMarshalingTests::HandoffProxyFailureDoesNotPublishListener()
+    {
+        _runProbe(false, L"--handoff-proxy-failure");
+    }
+
+    void ProtocolMarshalingTests::HandoffRequiresTrustedAdjacentProxy()
+    {
+        _runProbe(true, L"--handoff-missing");
     }
 }

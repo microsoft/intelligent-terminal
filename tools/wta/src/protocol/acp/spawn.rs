@@ -324,19 +324,19 @@ fn spawn_host_agent_process(
     environment_policy: ChildEnvironmentPolicy,
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
-    let parts: Vec<&str> = agent_cmd.split_whitespace().collect();
+    let mut parts = crate::coordinator::split_windows_commandline(agent_cmd).into_iter();
     let raw_program = parts
-        .first()
-        .copied()
+        .next()
+        .filter(|program| !program.is_empty())
         .ok_or_else(|| anyhow!("empty agent command"))?;
-    let args: Vec<&str> = parts[1..].to_vec();
+    let args = parts.as_slice();
     let base_path = crate::agent_check::spawn_path()
         .map(std::ffi::OsString::from)
         .or_else(|| std::env::var_os("PATH"));
     let resolution_cwd =
         std::env::current_dir().context("failed to capture agent resolution directory")?;
     let (mut cmd, resolved_program) = host_agent_command(
-        raw_program,
+        &raw_program,
         resolve_spawn_profile(agent_cmd, agent_id),
         base_path.as_deref().unwrap_or_default(),
         &resolution_cwd,
@@ -346,9 +346,7 @@ fn spawn_host_agent_process(
         || resolved_program.eq_ignore_ascii_case("npx.cmd")
         || resolved_program.eq_ignore_ascii_case("npx.exe");
     let adapter_package = if is_npx {
-        args.iter()
-            .find(|a| a.starts_with('@'))
-            .map(|s| s.to_string())
+        args.iter().find(|a| a.starts_with('@')).cloned()
     } else {
         None
     };
@@ -439,7 +437,7 @@ fn spawn_host_agent_process(
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
-    cmd.args(&args)
+    cmd.args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -449,7 +447,7 @@ fn spawn_host_agent_process(
 
     Ok(AgentSpawn {
         child,
-        raw_program: raw_program.to_string(),
+        raw_program,
         resolved_program,
         adapter_package,
     })
@@ -468,17 +466,12 @@ fn host_agent_command(
             .context("OpenCode executable is unavailable on the effective PATH")?
             .to_string_lossy()
             .into_owned()
-    } else if profile.id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program.eq_ignore_ascii_case("agy_acp_server.exe")
-    {
-        crate::agent_check::find_acp_exe(crate::agent_registry::ANTIGRAVITY_AGENT_ID)
-            .context("Antigravity ACP is not ready after dependency preparation")?
     } else {
         crate::agent_registry::resolve_bare_agent_name(raw_program)
     };
     // Rust's Windows batch launcher quotes a pinned .cmd path and its argv.
     // Do not feed an already-tokenized full path to a command-line parser.
-    let command = if !pinned_opencode && crate::coordinator::needs_shell_launch(&resolved_program) {
+    let command = if !pinned_opencode && crate::coordinator::needs_cmd_wrapper(&resolved_program) {
         let mut command = tokio::process::Command::new("cmd");
         command.arg("/c").arg(&resolved_program);
         command
@@ -620,7 +613,7 @@ pub(crate) fn spawn_agent_process_for_source_with_provider(
             provider_selection,
         ),
         crate::agent_source::AgentSource::Wsl { distro } => {
-            spawn_wsl_agent_process(agent_cmd, distro, agent_id, environment_policy)
+            spawn_wsl_agent_process(agent_cmd, distro, environment_policy)
         }
     }
 }
@@ -644,12 +637,12 @@ pub(crate) fn spawn_history_agent_process(
 fn spawn_wsl_agent_process(
     agent_cmd: &str,
     distro: &str,
-    agent_id: Option<&str>,
     environment_policy: ChildEnvironmentPolicy,
 ) -> Result<AgentSpawn> {
     let parts = crate::coordinator::split_windows_commandline(agent_cmd);
     let raw_program = parts
         .first()
+        .filter(|program| !program.is_empty())
         .cloned()
         .ok_or_else(|| anyhow!("empty agent command"))?;
     let is_npx = ["npx", "npx.cmd", "npx.exe"]
@@ -658,14 +651,11 @@ fn spawn_wsl_agent_process(
     let adapter_package = is_npx
         .then(|| parts.iter().find(|arg| arg.starts_with('@')).cloned())
         .flatten();
-    let mut script = wsl_agent_launch_script(&parts, environment_policy);
-    if resolve_spawn_profile(agent_cmd, agent_id).id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program == "agy_acp_server.par"
-    {
-        script = antigravity_wsl_launch_script(&parts, environment_policy);
-    }
     let marker = format!("wta-acp-{}", uuid::Uuid::new_v4());
-    script = super::process::wsl_process_script(&script, &marker);
+    let script = super::process::wsl_process_script(
+        &wsl_agent_launch_script(&parts, environment_policy),
+        &marker,
+    );
 
     let mut command = wsl_agent_command(distro, &script);
     command
@@ -678,8 +668,7 @@ fn spawn_wsl_agent_process(
     // leaving the distro's own environment untouched for normal launches.
     // Clean probes additionally unset provider keys inside the Linux shell via
     // `wsl_agent_launch_script`.
-    crate::custom_model_provider::scrub_child_for_cloud_discovery(&mut command);
-    scrub_provider_environment_from_wslenv(&mut command);
+    scrub_wsl_provider_environment(&mut command);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -711,7 +700,8 @@ fn wsl_agent_command(distro: &str, script: &str) -> tokio::process::Command {
     command
 }
 
-fn scrub_provider_environment_from_wslenv(command: &mut tokio::process::Command) {
+pub(crate) fn scrub_wsl_provider_environment(command: &mut tokio::process::Command) {
+    crate::custom_model_provider::scrub_child_for_cloud_discovery(command);
     let wslenv = remove_wslenv_names(
         &std::env::var("WSLENV").unwrap_or_default(),
         crate::custom_model_provider::cloud_discovery_environment_keys(),
@@ -752,25 +742,10 @@ fn wsl_agent_launch_script(parts: &[String], environment_policy: ChildEnvironmen
     wsl_login_script(&format!("exec {invocation}"), environment_policy)
 }
 
-fn antigravity_wsl_launch_script(
-    parts: &[String],
+pub(crate) fn wsl_login_script(
+    invocation: &str,
     environment_policy: ChildEnvironmentPolicy,
 ) -> String {
-    let args = parts[1..]
-        .iter()
-        .map(|part| crate::coordinator::sh_quote(part))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let invocation = format!(
-        "{}; if [ -z \"$resolved\" ]; then \
-         printf '%s\\n' 'Antigravity ACP installation is incomplete.' >&2; exit 127; fi; \
-         exec \"$resolved\" {args}",
-        crate::antigravity_acp::wsl_server_resolution_script()
-    );
-    wsl_login_script(&invocation, environment_policy)
-}
-
-fn wsl_login_script(invocation: &str, environment_policy: ChildEnvironmentPolicy) -> String {
     let mut unset_names = vec!["CLAUDECODE"];
     if environment_policy == ChildEnvironmentPolicy::CleanCloudDiscovery {
         unset_names
@@ -825,6 +800,99 @@ fn canonicalize_posix_locale(tag: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_acp_argv_fixture() {
+        let args = std::env::args()
+            .skip_while(|arg| arg != "--")
+            .skip(1)
+            .collect::<Vec<_>>();
+        if !args.is_empty() {
+            println!(
+                "HOST_ACP_ARGV_FIXTURE:{}",
+                serde_json::json!({
+                    "exe": std::env::current_exe().unwrap(),
+                    "argv": args,
+                })
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn windows_commandline_host_acp_runs_quoted_executable_with_atomic_arguments() {
+        use tokio::io::AsyncReadExt;
+
+        struct Fixture(PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                if let Err(error) = std::fs::remove_dir_all(&self.0) {
+                    eprintln!("failed to remove host ACP fixture: {error}");
+                }
+            }
+        }
+        let test_exe = std::env::current_exe().unwrap();
+        let fixture = Fixture(
+            test_exe
+                .parent()
+                .unwrap()
+                .join(format!("host ACP argv fixture {}", uuid::Uuid::new_v4())),
+        );
+        std::fs::create_dir(&fixture.0).unwrap();
+        let exe = fixture.0.join("acp fixture.exe");
+        std::fs::hard_link(&test_exe, &exe).unwrap();
+        let args = [
+            "--acp",
+            "--label",
+            "two words",
+            "--token",
+            "",
+            "--quoted",
+            r#"two "quoted" words"#,
+            "--path",
+            r"C:\path with spaces\",
+            "--operator",
+            "a & b | c",
+        ];
+        let mut command_args = vec![
+            exe.to_str().unwrap(),
+            "--exact",
+            "protocol::acp::spawn::tests::host_acp_argv_fixture",
+            "--nocapture",
+            "--",
+        ];
+        command_args.extend(args);
+        let command = crate::coordinator::join_windows_commandline(&command_args);
+        let mut spawned = spawn_agent_process_with_provider(
+            &command,
+            None,
+            Some("custom:argv-fixture"),
+            ChildEnvironmentPolicy::CleanCloudDiscovery,
+            SharedProviderSelection::Inherit,
+        )
+        .unwrap();
+        let mut stdout = String::new();
+        let mut stderr = String::new();
+        let mut err_pipe = spawned.child.stderr.take().unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(10), async {
+            let mut out_pipe = spawned.child.take_stdout().await.unwrap();
+            tokio::try_join!(
+                out_pipe.read_to_string(&mut stdout),
+                err_pipe.read_to_string(&mut stderr),
+            )
+            .unwrap();
+            spawned.child.wait().await.unwrap()
+        })
+        .await
+        .unwrap();
+        assert!(status.success(), "{status}: {stdout}\n{stderr}");
+        let payload = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("HOST_ACP_ARGV_FIXTURE:"))
+            .unwrap_or_else(|| panic!("missing fixture output: {stdout}"));
+        let value: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(value["exe"], serde_json::json!(exe));
+        assert_eq!(value["argv"], serde_json::json!(args));
+    }
 
     #[test]
     fn opencode_host_command_fixture() {
@@ -1094,8 +1162,12 @@ mod tests {
 
     #[test]
     fn wsl_acp_command_executes_bash_directly_without_default_shell_expansion() {
-        let script = antigravity_wsl_launch_script(
-            &["agy_acp_server.par".into(), "--uid=".into()],
+        let script = wsl_agent_launch_script(
+            &[
+                "/opt/agent tools/agy".into(),
+                "acp".into(),
+                "--process-per-session".into(),
+            ],
             ChildEnvironmentPolicy::ApplySharedProvider,
         );
         for history_only in [false, true] {
@@ -1122,23 +1194,25 @@ mod tests {
                     "-c",
                     &script,
                 ],
-                "an extra default shell must not expand ACP cache variables or quotes"
+                "an extra default shell must not expand quoted ACP arguments"
             );
         }
     }
 
     #[test]
-    fn antigravity_wsl_managed_launch_preserves_uid_and_cloud_environment_policy() {
-        let parts = vec!["agy_acp_server.par".into(), "--uid=".into()];
+    fn wsl_launch_preserves_installed_cli_path_and_cloud_environment_policy() {
+        let parts = vec![
+            "/opt/agent tools/agy".into(),
+            "acp".into(),
+            "--process-per-session".into(),
+        ];
         for policy in [
             ChildEnvironmentPolicy::ApplySharedProvider,
             ChildEnvironmentPolicy::CleanCloudDiscovery,
         ] {
-            let script = antigravity_wsl_launch_script(&parts, policy);
-            assert!(script.contains("--uid="));
-            assert!(script.contains("localharness_external"));
-            assert!(script.contains("readlink -f"));
-            assert!(script.contains(".intelligent-terminal-acp.json"));
+            let script = wsl_agent_launch_script(&parts, policy);
+            assert!(script.contains("/opt/agent tools/agy"));
+            assert!(script.contains("--process-per-session"));
             assert!(script.contains("unset CLAUDECODE"));
             for key in crate::custom_model_provider::cloud_discovery_environment_keys() {
                 assert_eq!(
@@ -1298,16 +1372,18 @@ mod tests {
     }
 
     #[test]
-    fn wsl_launch_script_quotes_every_agent_argument() {
-        let parts = vec![
-            "copilot".to_string(),
-            "--model".to_string(),
-            "model; touch /tmp/nope".to_string(),
-        ];
+    fn windows_commandline_wsl_launch_quotes_every_agent_argument() {
+        let command = crate::coordinator::join_windows_commandline(&[
+            r#"/home/user/Tools "AI"/agy"#,
+            "acp",
+            "",
+            "model; echo literal",
+        ]);
+        let parts = crate::coordinator::split_windows_commandline(&command);
         assert_eq!(
             wsl_agent_launch_script(&parts, ChildEnvironmentPolicy::ApplySharedProvider),
-            "bash -lc 'exec 1>&3 3>&-; unset CLAUDECODE; exec '\\''copilot'\\'' \
-             '\\''--model'\\'' '\\''model; touch /tmp/nope'\\''' 3>&1 >/dev/null"
+            "bash -lc 'exec 1>&3 3>&-; unset CLAUDECODE; exec '\\''/home/user/Tools \"AI\"/agy'\\'' \
+             '\\''acp'\\'' '\\'''\\'' '\\''model; echo literal'\\''' 3>&1 >/dev/null"
         );
     }
 

@@ -1,6 +1,6 @@
 # OSC 7501 program status
 
-Dev builds recognize revision 0.4 of the
+Intelligent Terminal recognizes revision 0.4 of the
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status).
 
 Programs report `idle`, `working`, `blocked`, `done` or `error`. `clear` removes
@@ -39,6 +39,9 @@ It is exposed as `message` in internal snapshots and events. The status line
 appends the current task's message when present; otherwise, it uses the title. Tooltips
 retain both.
 
+[See live agent updates](osc-7501-quickstart.md#see-what-your-agents-are-doing)
+or [show live status from your own tools](osc-7501-quickstart.md#show-live-status-from-your-own-tools).
+
 ## Display and attention
 
 Each pane retains its task hierarchy. Tab metadata counts **panes**, not jobs;
@@ -47,7 +50,7 @@ hides an active descendant. Progress appears only when it describes one
 unambiguous working task; unrelated percentages are not averaged.
 
 In open sidebar tabs and panes, program activity occupies the existing
-**Agent status** metadata field, not an additional metadata row. Conversation/tab
+**Status** metadata field, not an additional metadata row. Conversation/tab
 titles and working directories are unchanged. Turning that field off hides the
 program-status line in those entries. Recent agent-session rows retain their
 independent status/age visibility and are not controlled by the tab metadata
@@ -87,7 +90,7 @@ These examples use the English native UI and illustrative producer messages.
 Unless stated otherwise, no other canonical activity or unread result takes
 precedence. The previous column compares the same compatible activity value
 before OSC support; it does not imply the previous terminal parsed OSC.
-Ordinary CLIs could previously have no Agent status field at all.
+Ordinary CLIs could previously have no status field at all.
 
 | OSC report / result situation | Compatible activity | Previous complete text | Current complete text |
 |---|---|---|---|
@@ -240,13 +243,7 @@ arbitration and completion versus liveness.
 Core, Control events and UI metadata. It requires explicitly selected Dev and
 exact-source App/Control build hashes. Discovery or a fixture-based run is not
 proof that a real agent implements the protocol: adoption must also be checked
-with an authenticated supporting CLI, such as Codex 0.163.0 or Claude Code
-2.1.295 or newer. Codex 0.163.0's
-[upstream TUI](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/tui/src/terminal_program_status.rs)
-emits Idle, Working, Blocked and Clear when stdout is a terminal. That version
-does not emit `msg`. Its detailed iTerm2 notifications use a different protocol,
-not OSC 7501. It cannot demonstrate Done, Error, blocking-kind or message
-adoption; those contracts require other producers and dedicated terminal tests.
+with an authenticated supporting CLI.
 
 `test\e2e\tests\Feature.ProgramStatusPromptLifecycle.Tests.ps1` keeps OSC 133
 out of the test command and verifies that the installed PowerShell integration
@@ -262,6 +259,7 @@ runs against this terminal build. A producer need not use every optional field.
 
 | Agent | Version checked | Verified behavior |
 | --- | --- | --- |
+| [Codex](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/tui/src/terminal_program_status.rs) | 0.163.0 | Idle, Working, Blocked and Clear when stdout is a terminal. No Done, Error, blocking kinds or `msg`; detailed iTerm2 notifications are a separate protocol. |
 | [Pi](https://github.com/earendil-works/pi/releases/tag/v1.1.0) | 1.1.0 | All five states and Clear; blocking kinds and `msg` for session names, dialogs, compaction and errors. |
 | [Crush](https://github.com/charmbracelet/crush/releases/tag/v0.98.0) | 0.98.0 | All five states; permission, question and authentication blocking kinds with explanatory `msg`. |
 | [Claude Code](https://github.com/anthropics/claude-code/releases/tag/v2.1.295) | 2.1.295 | Release notes confirm working, waiting for the user and completion reporting. They do not establish `msg`, blocking kinds or all five states. |

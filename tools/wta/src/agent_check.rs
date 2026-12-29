@@ -10,7 +10,8 @@
 //! Composite functions (combine basics):
 //!   - `check_agent`       — find_exe → AgentStatus
 
-use crate::agent_registry;
+use crate::agent_lifecycle::providers::{self, AgentAvailability, DependencyKind, InstallerKind};
+use crate::{agent_registry, agent_source::AgentSource};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -47,10 +48,6 @@ impl AgentStatus {
     pub fn can_auto_install(&self) -> bool {
         self.auto_installable
     }
-
-    pub fn acp_bootstrap_available(&self) -> bool {
-        self.id == agent_registry::ANTIGRAVITY_AGENT_ID && self.auto_installable && !self.cli_found
-    }
 }
 
 // ─── Basic functions ────────────────────────────────────────────────────────
@@ -58,41 +55,19 @@ impl AgentStatus {
 /// Find the executable used by an agent. Claude's ACP adapter needs the native
 /// binary rather than the npm shim used to launch the interactive CLI.
 pub fn find_exe(agent_id: &str) -> Option<String> {
-    let profile = agent_registry::lookup_profile_by_id(agent_id);
     let path_var = spawn_path()
         .map(std::ffi::OsString::from)
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default();
 
-    if profile.id == agent_registry::OPENCODE_AGENT_ID {
-        return match std::env::current_dir().and_then(|cwd| {
-            find_opencode_in_path(&path_var, &cwd, |candidate| Ok(candidate.is_file()))
-        }) {
-            Ok(path) => path.map(|path| path.to_string_lossy().into_owned()),
-            Err(error) => {
-                tracing::warn!(target: "agent_check", %error, "cannot resolve OpenCode executable");
-                None
-            }
-        };
+    match providers::lookup_exact(agent_id) {
+        Some(provider) => provider.find_host_cli(&path_var),
+        None => find_host_path_cli(agent_id, &path_var),
     }
+}
 
-    if profile.id == agent_registry::CLAUDE_AGENT_ID {
-        return find_claude_executable_in_path(
-            &path_var,
-            std::env::var_os(CLAUDE_CODE_EXECUTABLE).as_deref(),
-            claude_sdk_platform_package(std::env::consts::ARCH),
-            Path::is_file,
-        )
-        .map(|path| path.to_string_lossy().into_owned());
-    }
-    if profile.id == agent_registry::CODEX_AGENT_ID {
-        if let Some(path) =
-            find_configured_executable(std::env::var_os(CODEX_PATH).as_deref(), Path::is_file)
-        {
-            return Some(path.to_string_lossy().into_owned());
-        }
-    }
-
+pub(crate) fn find_host_path_cli(agent_id: &str, path_var: &OsStr) -> Option<String> {
+    let profile = agent_registry::lookup_profile_by_id(agent_id);
     let executable = if profile.cli_executable.is_empty() {
         agent_id
     } else {
@@ -101,7 +76,7 @@ pub fn find_exe(agent_id: &str) -> Option<String> {
     let resolved = agent_registry::resolve_bare_agent_name(executable);
 
     // Try resolved name first (e.g. "copilot.exe")
-    for dir in std::env::split_paths(&path_var) {
+    for dir in std::env::split_paths(path_var) {
         let candidate = dir.join(&resolved);
         if candidate.is_file() {
             return Some(candidate.to_string_lossy().to_string());
@@ -116,7 +91,7 @@ pub fn find_exe(agent_id: &str) -> Option<String> {
 
     for ext in profile.exe_search_order {
         let name = format!("{}{}", base, ext);
-        for dir in std::env::split_paths(&path_var) {
+        for dir in std::env::split_paths(path_var) {
             let candidate = dir.join(&name);
             if candidate.is_file() {
                 return Some(candidate.to_string_lossy().to_string());
@@ -125,6 +100,34 @@ pub fn find_exe(agent_id: &str) -> Option<String> {
     }
 
     None
+}
+
+pub(crate) fn find_host_opencode_cli(path: &OsStr) -> Option<String> {
+    match std::env::current_dir()
+        .and_then(|cwd| find_opencode_in_path(path, &cwd, |candidate| Ok(candidate.is_file())))
+    {
+        Ok(path) => path.map(|path| path.to_string_lossy().into_owned()),
+        Err(error) => {
+            tracing::warn!(target: "agent_check", %error, "cannot resolve OpenCode executable");
+            None
+        }
+    }
+}
+
+pub(crate) fn find_host_claude_cli(path: &OsStr) -> Option<String> {
+    find_claude_executable_in_path(
+        path,
+        std::env::var_os(CLAUDE_CODE_EXECUTABLE).as_deref(),
+        claude_sdk_platform_package(std::env::consts::ARCH),
+        Path::is_file,
+    )
+    .map(|path| path.to_string_lossy().into_owned())
+}
+
+pub(crate) fn find_host_codex_cli(path: &OsStr) -> Option<String> {
+    find_configured_executable(std::env::var_os(CODEX_PATH).as_deref(), Path::is_file)
+        .map(|path| path.to_string_lossy().into_owned())
+        .or_else(|| find_host_path_cli(agent_registry::CODEX_AGENT_ID, path))
 }
 
 /// OpenCode's hook API depends on the selected CLI major. Keep the first PATH
@@ -146,31 +149,6 @@ pub(crate) fn find_opencode_in_path(
         }
     }
     Ok(None)
-}
-
-/// Find the native executable required by the ACP entry point, independently
-/// of an optional interactive CLI distributed by the same provider.
-pub fn find_acp_exe(agent_id: &str) -> Option<String> {
-    match crate::agent_lifecycle::providers::lookup(agent_id) {
-        Some(provider) => provider.find_host_acp(),
-        None => find_exe(agent_id),
-    }
-}
-
-pub(crate) fn find_standalone_acp_executable_in_path(
-    profile: &agent_registry::AgentProfile,
-    path: &OsStr,
-    is_file: impl Fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    let executable = profile.acp_executable(&crate::agent_source::AgentSource::Host);
-    std::env::split_paths(path)
-        .map(|directory| directory.join(executable))
-        .find(|candidate| is_file(candidate))
-        .filter(|candidate| {
-            profile
-                .acp_companion_executable
-                .is_none_or(|companion| is_file(&candidate.with_file_name(companion)))
-        })
 }
 
 fn find_claude_executable_in_path(
@@ -364,63 +342,54 @@ fn parse_wsl_agent_probe_output(
     Err("WSL login-shell probe did not complete; availability is indeterminate")
 }
 
-/// Whether a known ACP agent can start inside `distro`.
-pub async fn wsl_agent_available(distro: &str, agent_id: &str) -> bool {
-    let profile = agent_registry::lookup_profile_by_id(agent_id);
-    let source = crate::agent_source::AgentSource::Wsl {
-        distro: distro.to_string(),
-    };
-    let executable = profile.acp_executable(&source);
-    let executable = if executable.is_empty() {
-        agent_id
-    } else {
-        executable
-    };
-    if find_wsl_exe(distro, executable).await.is_none() {
-        return profile.id == agent_registry::ANTIGRAVITY_AGENT_ID
-            && find_wsl_exe(distro, profile.cli_executable).await.is_some();
-    }
+/// Read-only ACP selection eligibility for the picker, Settings and preflight.
+pub(crate) async fn check_wsl_agent_availability(
+    agent_id: &str,
+    distro: &str,
+) -> AgentAvailability {
+    check_wsl_agent_availability_with(
+        agent_id,
+        &AgentSource::Wsl {
+            distro: distro.to_string(),
+        },
+        |provider| async move {
+            let Some(provider) = provider else {
+                return find_wsl_exe(distro, agent_id).await;
+            };
+            match provider.find_wsl_cli(distro).await {
+                Ok(path) => path,
+                Err(error) => {
+                    tracing::warn!(target: "agent_source", distro, agent_id, %error, "CLI availability is indeterminate");
+                    None
+                }
+            }
+        },
+        |executable| find_wsl_exe(distro, executable),
+    )
+    .await
+}
 
-    if profile.acp_command_override(&source).starts_with("npx ") {
-        return find_wsl_exe(distro, "npx").await.is_some();
-    }
-    true
+async fn check_wsl_agent_availability_with<CliProbe, PrerequisiteProbe>(
+    agent_id: &str,
+    source: &AgentSource,
+    find_cli: impl FnOnce(Option<&'static dyn providers::ProviderLifecycleAdapter>) -> CliProbe,
+    find_prerequisite: impl FnOnce(&'static str) -> PrerequisiteProbe,
+) -> AgentAvailability
+where
+    CliProbe: std::future::Future<Output = Option<String>>,
+    PrerequisiteProbe: std::future::Future<Output = Option<String>>,
+{
+    let provider = providers::lookup_exact(agent_id);
+    let dependency = provider.map_or(DependencyKind::NativeCli, |p| p.dependency_kind(source));
+    let cli_path = find_cli(provider).await;
+    let prerequisite_found = match dependency.prerequisite() {
+        Some(executable) if cli_path.is_some() => find_prerequisite(executable).await.is_some(),
+        _ => false,
+    };
+    dependency.availability(cli_path, prerequisite_found)
 }
 
 pub(crate) fn wsl_agent_probe_script(executable: &str) -> String {
-    let profile = agent_registry::lookup_profile(executable);
-    let basename = executable.rsplit(['/', '\\']).next().unwrap_or(executable);
-    if profile.id == agent_registry::ANTIGRAVITY_AGENT_ID && basename == "agy_acp_server.par" {
-        return format!(
-            "printf '__WTA_PROBE_BEGIN__\\n'; {}; \
-             if [ -n \"$resolved\" ]; then printf '%s\\n' \"$resolved\"; fi; \
-             printf '__WTA_PROBE_END__\\n'",
-            crate::antigravity_acp::wsl_server_resolution_script()
-        );
-    }
-    if profile
-        .wsl_acp_launch_command
-        .split_ascii_whitespace()
-        .next()
-        == Some(basename)
-    {
-        if let Some(companion) = profile.wsl_acp_companion_executable {
-            return format!(
-                "printf '__WTA_PROBE_BEGIN__\\n'; \
-                 resolved=$(command -v {} 2>/dev/null); \
-                 native=$(readlink -f -- \"$resolved\" 2>/dev/null); \
-                 companion=$(readlink -f -- \"${{native%/*}}/\"{} 2>/dev/null); \
-                 case \"$native\" in /mnt/*|'') ;; *) \
-                 case \"$companion\" in /mnt/*|'') ;; *) \
-                 if [ -f \"$native\" ] && [ -x \"$native\" ] && \
-                 [ -f \"$companion\" ] && [ -x \"$companion\" ]; then \
-                 printf '%s\\n' \"$resolved\"; fi ;; esac ;; esac; \
-                 printf '__WTA_PROBE_END__\\n'",
-                crate::coordinator::sh_quote(executable),
-                crate::coordinator::sh_quote(companion)
-            );
-        }
-    }
     format!(
         "printf '__WTA_PROBE_BEGIN__\\n'; command -v {} 2>/dev/null; \
          printf '__WTA_PROBE_END__\\n'",
@@ -609,36 +578,23 @@ pub enum AgentInstallOutcome {
 
 pub async fn install_in_source(
     agent_id: &str,
-    source: &crate::agent_source::AgentSource,
+    source: &AgentSource,
     on_line: impl FnMut(String) + Send + 'static,
 ) -> AgentInstallOutcome {
-    use crate::agent_lifecycle::providers::{lookup, InstallerKind};
-    let Some(provider) = lookup(agent_id) else {
-        return AgentInstallOutcome::Failed(
-            t!("agent.install.unsupported", agent = agent_id).into_owned(),
-        );
-    };
-    match (provider.installer_kind(), source) {
-        (InstallerKind::CopilotCli, crate::agent_source::AgentSource::Host) => {
-            install_copilot(on_line).await
-        }
-        (InstallerKind::StandaloneAcp, _) => {
-            let command =
-                agent_registry::build_acp_command_for_source(provider.family_id(), None, source);
-            match provider.prepare(&command, source).await {
-                Ok(_) => AgentInstallOutcome::Installed,
-                Err(error) => AgentInstallOutcome::Failed(
-                    t!(
-                        "agent.install.acp_failed",
-                        agent =
-                            agent_registry::lookup_profile_by_id(provider.family_id()).display_name,
-                        error = error.to_string()
-                    )
-                    .into_owned(),
-                ),
-            }
-        }
-        _ => AgentInstallOutcome::Failed(
+    install_in_source_with(agent_id, source, || install_copilot(on_line)).await
+}
+
+async fn install_in_source_with<F>(
+    agent_id: &str,
+    source: &AgentSource,
+    run_winget: impl FnOnce() -> F,
+) -> AgentInstallOutcome
+where
+    F: std::future::Future<Output = AgentInstallOutcome>,
+{
+    match providers::installer_for(agent_id, source) {
+        InstallerKind::CopilotCli => run_winget().await,
+        InstallerKind::Manual => AgentInstallOutcome::Failed(
             t!("agent.install.unsupported", agent = agent_id).into_owned(),
         ),
     }
@@ -697,8 +653,6 @@ fn merge_paths(fresh: &str, current: &str) -> String {
 pub fn check_agent(agent_id: &str) -> AgentStatus {
     let profile = agent_registry::lookup_profile_by_id(agent_id);
     let availability = check_host_agent_availability(agent_id, host_npx_available());
-    let ordinary_cli_found =
-        profile.id == agent_registry::ANTIGRAVITY_AGENT_ID && find_exe(agent_id).is_some();
 
     AgentStatus {
         id: agent_id.to_string(),
@@ -707,20 +661,12 @@ pub fn check_agent(agent_id: &str) -> AgentStatus {
         cli_path: availability.cli_path,
         install_hint: profile.install_hint.to_string(),
         auth_hint: profile.auth_hint.to_string(),
-        auto_installable: can_install_host_agent(
-            agent_id,
-            ordinary_cli_found && availability.acp_bootstrap_available,
-        ),
+        auto_installable: can_install_host_agent(agent_id),
     }
 }
 
-fn can_install_host_agent(agent_id: &str, ordinary_cli_found: bool) -> bool {
-    use crate::agent_lifecycle::providers::{lookup, InstallerKind};
-    match lookup(agent_id).map(|provider| provider.installer_kind()) {
-        Some(InstallerKind::CopilotCli) => true,
-        Some(InstallerKind::StandaloneAcp) => ordinary_cli_found,
-        _ => false,
-    }
+pub(crate) fn can_install_host_agent(agent_id: &str) -> bool {
+    providers::installer_for(agent_id, &AgentSource::Host) != InstallerKind::Manual
 }
 
 pub fn recheck_agent(agent_id: &str) -> AgentStatus {
@@ -752,46 +698,27 @@ pub fn is_install_uncertain(agent_id: &str) -> bool {
     still_active
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostAgentAvailability {
-    pub cli_path: Option<String>,
-    pub native_cli_found: bool,
-    pub launch_ready: bool,
-    pub requires_npx: bool,
-    pub acp_bootstrap_available: bool,
-}
-
 pub fn host_npx_available() -> bool {
     find_exe("npx").is_some()
 }
 
-pub fn check_host_agent_availability(agent_id: &str, npx_found: bool) -> HostAgentAvailability {
-    let provider = crate::agent_lifecycle::providers::lookup(agent_id);
-    let profile = agent_registry::lookup_profile_by_id(
-        provider.map_or(agent_id, |provider| provider.family_id()),
-    );
-    let cli_path = find_acp_exe(agent_id);
-    let native_cli_found = cli_path.is_some();
-    let requires_npx = profile.acp_launch_command.starts_with("npx ");
-    let launch_ready = host_requirements_available(profile, native_cli_found, || npx_found);
-    let acp_bootstrap_available =
-        provider.is_some_and(|provider| provider.host_bootstrap_available(launch_ready));
-
-    HostAgentAvailability {
-        cli_path,
-        native_cli_found,
-        launch_ready,
-        requires_npx,
-        acp_bootstrap_available,
-    }
+pub(crate) fn check_host_agent_availability(agent_id: &str, npx_found: bool) -> AgentAvailability {
+    check_host_agent_availability_with(agent_id, npx_found, find_exe)
 }
 
-fn host_requirements_available(
-    profile: &agent_registry::AgentProfile,
-    cli_found: bool,
-    find_npx: impl FnOnce() -> bool,
-) -> bool {
-    cli_found && (!profile.acp_launch_command.starts_with("npx ") || find_npx())
+fn check_host_agent_availability_with(
+    agent_id: &str,
+    npx_found: bool,
+    find_cli: impl FnOnce(&str) -> Option<String>,
+) -> AgentAvailability {
+    let (agent_id, dependency) =
+        providers::lookup(agent_id).map_or((agent_id, DependencyKind::NativeCli), |provider| {
+            (
+                provider.family_id(),
+                provider.dependency_kind(&AgentSource::Host),
+            )
+        });
+    dependency.availability(find_cli(agent_id), npx_found)
 }
 
 pub async fn check_agent_in_source(
@@ -802,26 +729,16 @@ pub async fn check_agent_in_source(
         crate::agent_source::AgentSource::Host => check_agent(agent_id),
         crate::agent_source::AgentSource::Wsl { distro } => {
             let profile = agent_registry::lookup_profile_by_id(agent_id);
-            let executable = profile.acp_executable(source);
-            let executable = if executable.is_empty() {
-                agent_id
-            } else {
-                executable
-            };
-            let cli_path = find_wsl_exe(distro, executable).await;
-            let acp_bootstrap_available = profile.id == agent_registry::ANTIGRAVITY_AGENT_ID
-                && cli_path.is_none()
-                && find_wsl_exe(distro, profile.cli_executable).await.is_some();
+            let availability = check_wsl_agent_availability(agent_id, distro).await;
             AgentStatus {
                 id: agent_id.to_string(),
                 display_name: format!("{} — {} (WSL)", profile.display_name, distro),
-                cli_found: cli_path.is_some()
-                    && (!profile.acp_command_override(source).starts_with("npx ")
-                        || find_wsl_exe(distro, "npx").await.is_some()),
-                cli_path,
+                cli_found: availability.launch_ready,
+                cli_path: availability.cli_path,
                 install_hint: profile.install_hint.to_string(),
                 auth_hint: profile.auth_hint.to_string(),
-                auto_installable: acp_bootstrap_available,
+                auto_installable: providers::installer_for(agent_id, source)
+                    != InstallerKind::Manual,
             }
         }
     }
@@ -1181,24 +1098,6 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_cli_present_acp_missing_is_installable() {
-        assert!(
-            can_install_host_agent(agent_registry::ANTIGRAVITY_AGENT_ID, true),
-            "an installed ordinary Antigravity CLI must allow bootstrapping its missing ACP server"
-        );
-        assert!(!can_install_host_agent(
-            agent_registry::ANTIGRAVITY_AGENT_ID,
-            false
-        ));
-        assert!(!can_install_host_agent("custom:antigravity", true));
-        assert!(can_install_host_agent(
-            agent_registry::COPILOT_AGENT_ID,
-            false
-        ));
-        assert!(can_install_host_agent("ANTIGRAVITY", true));
-    }
-
-    #[test]
     fn login_invocation_wsl_uses_selected_distro_without_host_resolution() {
         let source = crate::agent_source::AgentSource::Wsl {
             distro: "Ubuntu-24.04".to_string(),
@@ -1387,51 +1286,6 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_host_discovery_requires_the_server_and_its_sibling() {
-        let profile = agent_registry::lookup_profile_by_id("antigravity");
-        let root = Path::new(r"C:\Agent Tools");
-        let server = root.join("agy_acp_server.exe");
-        let companion = root.join("localharness_external.exe");
-        assert_eq!(
-            find_standalone_acp_executable_in_path(profile, root.as_os_str(), |path| path
-                == server),
-            None
-        );
-        assert_eq!(
-            find_standalone_acp_executable_in_path(profile, root.as_os_str(), |path| {
-                path == server || path == companion
-            }),
-            Some(server)
-        );
-    }
-
-    #[test]
-    fn antigravity_host_discovery_rejects_a_shadowing_partial_install() {
-        let profile = agent_registry::lookup_profile_by_id("antigravity");
-        let first = Path::new(r"C:\Partial\agy_acp_server.exe");
-        let later = Path::new(r"C:\Complete\agy_acp_server.exe");
-        let companion = Path::new(r"C:\Complete\localharness_external.exe");
-        assert_eq!(
-            find_standalone_acp_executable_in_path(
-                profile,
-                OsStr::new(r"C:\Partial;C:\Complete"),
-                |path| path == first || path == later || path == companion,
-            ),
-            None,
-            "launch resolves the first PATH match, not a later complete installation"
-        );
-    }
-
-    #[test]
-    fn antigravity_wsl_discovery_requires_a_native_companion() {
-        let script = wsl_agent_probe_script("agy_acp_server.par");
-        assert!(script.contains("localharness_external"));
-        assert!(script.contains("readlink -f"));
-        assert!(!wsl_agent_probe_script("agy").contains("localharness_external"));
-        println!("__ANTIGRAVITY_PROBE_SCRIPT_BEGIN__\n{script}\n__ANTIGRAVITY_PROBE_SCRIPT_END__");
-    }
-
-    #[test]
     fn claude_resolution_prefers_configured_native_executable() {
         let configured = Path::new(r"C:\Claude\claude.exe");
         let resolved = find_claude_executable_in_path(
@@ -1507,17 +1361,6 @@ mod tests {
     }
 
     #[test]
-    fn host_adapter_requires_both_native_cli_and_npx() {
-        let claude = agent_registry::lookup_profile_by_id("claude");
-        assert!(host_requirements_available(claude, true, || true));
-        assert!(!host_requirements_available(claude, true, || false));
-        assert!(!host_requirements_available(claude, false, || true));
-
-        let copilot = agent_registry::lookup_profile_by_id("copilot");
-        assert!(host_requirements_available(copilot, true, || false));
-    }
-
-    #[test]
     fn merge_paths_prefers_fresh_and_removes_duplicates_case_insensitively() {
         let fresh = r"C:\WinGet\Links;C:\Windows\System32";
         let current = r"C:\windows\system32\;C:\Runtime\Only";
@@ -1526,6 +1369,106 @@ mod tests {
             merged,
             r"C:\WinGet\Links;C:\Windows\System32;C:\Runtime\Only"
         );
+    }
+
+    #[tokio::test]
+    async fn acp_availability_requires_the_native_cli_and_only_probes_npx_for_adapters() {
+        let wsl_source = AgentSource::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        for (id, requires_npx) in [
+            ("copilot", false),
+            ("claude", true),
+            ("codex", true),
+            ("gemini", false),
+            ("opencode", false),
+            ("antigravity", false),
+            ("custom:claude", false),
+            ("unknown", false),
+        ] {
+            for cli_found in [false, true] {
+                for npx_found in [false, true] {
+                    let host_path = cli_found.then(|| format!(r"C:\tools\{id}.exe"));
+                    let wsl_path = cli_found.then(|| format!("/usr/local/bin/{id}"));
+                    let launch_ready = cli_found && (!requires_npx || npx_found);
+                    let host = check_host_agent_availability_with(id, npx_found, |lookup_id| {
+                        assert_eq!(lookup_id, id);
+                        host_path.clone()
+                    });
+                    assert_eq!(
+                        host,
+                        AgentAvailability {
+                            cli_path: host_path,
+                            native_cli_found: cli_found,
+                            launch_ready,
+                            requires_npx,
+                        },
+                        "Host {id}"
+                    );
+
+                    let mut prerequisite_probed = false;
+                    let wsl = check_wsl_agent_availability_with(
+                        id,
+                        &wsl_source,
+                        |provider| {
+                            assert_eq!(
+                                provider.map(|p| p.family_id()),
+                                agent_registry::is_known_id(id).then_some(id)
+                            );
+                            std::future::ready(wsl_path.clone())
+                        },
+                        |executable| {
+                            assert_eq!(executable, "npx");
+                            prerequisite_probed = true;
+                            std::future::ready(npx_found.then(|| "/usr/bin/npx".to_string()))
+                        },
+                    )
+                    .await;
+                    assert_eq!(
+                        wsl,
+                        AgentAvailability {
+                            cli_path: wsl_path,
+                            native_cli_found: cli_found,
+                            launch_ready,
+                            requires_npx,
+                        },
+                        "WSL {id}"
+                    );
+                    assert_eq!(prerequisite_probed, cli_found && requires_npx, "WSL {id}");
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn only_host_copilot_dispatches_the_winget_installer() {
+        for id in agent_registry::KNOWN_AGENTS.iter().map(|p| p.id).chain([
+            "COPILOT",
+            "custom:copilot",
+            "unknown",
+        ]) {
+            for source in [
+                AgentSource::Host,
+                AgentSource::Wsl {
+                    distro: "Ubuntu".into(),
+                },
+            ] {
+                let expected =
+                    matches!(source, AgentSource::Host) && id.eq_ignore_ascii_case("copilot");
+                let mut invoked = false;
+                let outcome = install_in_source_with(id, &source, || {
+                    invoked = true;
+                    std::future::ready(AgentInstallOutcome::AlreadyAvailable)
+                })
+                .await;
+                assert_eq!(invoked, expected, "{id} {source}");
+                if expected {
+                    assert_eq!(outcome, AgentInstallOutcome::AlreadyAvailable);
+                } else {
+                    assert!(matches!(outcome, AgentInstallOutcome::Failed(_)));
+                }
+            }
+        }
     }
 
     #[test]

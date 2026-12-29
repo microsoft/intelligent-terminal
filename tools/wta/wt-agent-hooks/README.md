@@ -89,42 +89,6 @@ flow as a manual recovery path when status cannot observe the real problem.
 It still skips hooks disabled in the CLI's settings or whose enablement
 configuration cannot be verified.
 
-OpenCode has no separate hook marketplace. `wta hooks install --cli opencode`
-resolves the actual host executable and probes `--version` with a five-second
-timeout, including cleanup of that probe's npm-shim descendants. Only major
-versions 1 and 2 are accepted; unknown versions fail explicitly without changing
-the installed plugin. Detection does not use ACP's protocol version.
-
-The global plugin directory is `%XDG_CONFIG_HOME%\opencode\plugins\` when
-`XDG_CONFIG_HOME` is set, or `%USERPROFILE%\.config\opencode\plugins\` otherwise.
-V1 installs a function-exporting `wt-agent-hooks.js` there, including support for
-V1 releases older than 1.18.29, with its bridge in `wt-agent-hooks\bridge.js`.
-V2 installs one local package in `wt-agent-hooks\`, whose `package.json` exports
-both server and TUI entrypoints. Switching versions removes the other
-auto-discovered entrypoint, rather than loading two plugins.
-
-The support directory's `plugin.json` records ownership, bundle version, and
-`api_variant: "v1" | "v2"`. Reconciliation checks the required variant even when
-the bundle version is unchanged, so CLI upgrades and downgrades trigger repair.
-The public JSON status keeps schema v5 and stays provider-neutral: compatibility
-failures use the existing `plugin_enabled` and `detection_fallback` fields, without an
-agent-specific object. With `WTA_LOG=debug`, hook diagnostics record detected
-versions and required/installed API variants; probe failures also log a warning.
-Unknown or mismatched variants are never reported enabled. Foreign files are
-preserved; the completion manifest is committed last, and partial managed
-installations remain repairable.
-
-The V2 pane-binding RPC contract is a plain JSON Schema object. Its installed
-local package does not require a separate `@opencode/plugin` SDK installation.
-
-OpenCode session management supports the default host `opencode` executable
-only, whether it is V1 or V2. Version detection, hook installation, ACP history
-and CLI resume follow that default. It does not enumerate another installed
-version or choose a different executable for each session. After changing the
-default version, restart Intelligent Terminal so its resident ACP connection
-and hook adapter are refreshed. Resume is limited to conversations accessible
-to the selected version; another version's history is not merged into it.
-
 Bundle resolution chain (first hit wins, see
 `agent_hooks_installer::bundle::candidate_roots`):
 
@@ -137,6 +101,19 @@ Bundle resolution chain (first hit wins, see
    `%LOCALAPPDATA%\IntelligentTerminal\hook-bundle-fallback\<cli>\` —
    last-resort safety net for "MSIX layout changed and we forgot to update
    `candidate_roots`".
+
+### OpenCode installation
+
+OpenCode has no hook marketplace. `wta hooks install --cli opencode` checks
+the default host `opencode --version` and copies the matching adapter into
+`%XDG_CONFIG_HOME%\opencode\plugins\` (default: `%USERPROFILE%\.config\opencode\plugins\`).
+
+| Situation | What to expect or do | Why |
+| --- | --- | --- |
+| V1 | WTA installs `wt-agent-hooks.js` and `wt-agent-hooks\bridge.js`. | V1 loads a function export. |
+| V2 | WTA installs one `wt-agent-hooks\` package. Update the server and TUI together, then reopen running TUIs. | The two entrypoints share a binding protocol. |
+| Switch between V1 and V2 | Restart Intelligent Terminal to refresh the adapter and ACP connection. | Both use the default CLI. History is not merged across versions. |
+| Version unknown or probe timed out | The installer leaves the plugin untouched. Use `WTA_LOG=debug` to compare detected and installed versions. | The ACP protocol version cannot identify the required adapter. |
 
 ## Event vocabulary
 
@@ -290,52 +267,21 @@ hook, so the CLI blocks on it. Turn-level Working is unaffected because
 `UserPromptSubmit` already maps to `ToolStarting`; what is given up is the
 tool's name in the session row, not its status.
 
-OpenCode has separate V1 and V2 adapters rather than a hook manifest. V1 returns
-its callbacks from a named function export. V2 registers hooks and consumes
-`event.data` through `setup(ctx)`. Both use the canonical `opencode` source and
-the same WTA topics; root-session filtering excludes internal child sessions.
-OpenCode's explicit session titles reach both the helper and master registry;
-rename events replace the previous title, while prompts without a title retain
-it. Other providers keep their existing title/history behavior.
-
 ### OpenCode V2 client/server ownership
 
-The V2 server is shared by local CLI clients. Its startup environment cannot
-identify the pane that submitted a later prompt; matching a directory cannot
-distinguish two panes in the same project either.
+Both OpenCode adapters report root sessions as `opencode`. V2 clients can
+share a server, so the interactive TUI calls `wtcli` with its own `WT_SESSION`
+and `WTCLI_PATH`. The server environment, project directory and shared tab
+list cannot identify the pane that owns a session.
 
-The bundled TUI entrypoint therefore explicitly calls the server plugin's
-`wt-agent-hooks` binding RPC with the client ID, pane `WT_SESSION`, COM CLSID,
-binding generation, and the root session currently displayed by that client.
-OpenCode's native tab list is persisted in shared storage, so it
-does not establish pane ownership: two TUIs in the same directory can list
-each other's sessions. Background native tabs are not bound to the current
-pane; changing its route releases the previous binding and binds the new root,
-and returning home releases it without claiming sessions from shared tabs.
-Requests are scoped to the session's location. Server callbacks publish
-RPC signals with revision numbers only to the owning clients. Each TUI invokes its own
-`WTCLI_PATH` bridge with its pane environment; the shared server's `WT_SESSION`
-is never used. Viewing the same session in another pane explicitly transfers
-ownership. An evicted client cannot reclaim it merely by polling.
-
-The client reconciles snapshots every 30 seconds and on reconnect, preserving
-busy, idle, attention, error, cwd, title and deletion changes even when a signal
-was missed. Every successful binding also reconciles an idle snapshot, including
-returning from home or opening the session in a new TUI after execution finished
-while detached. A newer working signal still takes precedence over that snapshot.
-Route changes and cleanup unbind the pane without deleting the
-server session or cancelling execution. Detached observers still report real
-deletions, including after server restart. Server unload does not pretend that
-every client exited, and generations fence stale bind/unbind responses.
-Neither RPC nor bridge failure interrupts normal chat or ACP history discovery.
-
-The sidecar is invisible and uses OpenCode's automatic `./tui` loading; no
-`cli.json` or user configuration is rewritten. It covers the full interactive
-TUI. Non-TUI clients, including `opencode run` and `mini`, must explicitly call
-the same RPC to participate; this package does not inject an identity into
-those upstream commands or infer one from cwd. They can still execute and
-appear in ACP history without live hook status. Host installation does not
-claim to configure WSL plugin stores.
+| Scenario | What happens | Why |
+| --- | --- | --- |
+| Open a session in another pane | The new pane takes ownership. To take it back, navigate away and back in the original TUI. | Polling and shared `session.viewed` events do not indicate local navigation. |
+| Return home or switch sessions | The TUI releases the previous binding without cancelling execution. | Leaving a view does not end the session. |
+| Server plugin reloads while the TUI stays open | If the replacement server reports a lost binding, the next 30-second check can reclaim an unowned session. | Reconnecting alone should not take a session from another pane. |
+| Recovery APIs are missing | Normal binding still works, but automatic recovery is unavailable. | The server needs `ctx.session.get`, `ctx.permission.list` and `ctx.session.form.list` to verify execution and pending input. |
+| Answer a question | V2 checks for remaining permissions or forms before clearing Attention. Without those APIs, replies map to `agent.prompt.submit` as in V1. | One reply may not resolve every request. |
+| Run `opencode run` or `mini` | These clients can appear in ACP history without live pane status. | They do not load the interactive TUI that binds a session to a pane. |
 
 Adapter component checks (no model calls or Terminal configuration edits):
 
@@ -344,15 +290,9 @@ node --experimental-vm-modules --test tools\wta\tests\opencode-hooks.test.mjs
 node --experimental-vm-modules --test test\e2e\selftests\OpenCodeHooks.test.mjs
 cargo test --target x86_64-pc-windows-msvc --manifest-path tools\wta\Cargo.toml opencode
 ```
-These execute both versioned entrypoints with controlled SDK inputs and capture bridge
-requests. The packaged delivery tests are documented in `test\e2e\README.md`;
-controlled SDK inputs do not substitute for validation of a real V2 loader.
 
-OpenCode's `question` tool is recognized as a user-input tool by both the native
-hook bridge and WTA. Its `agent.tool.starting` event and the `agent.notification`
-from `question.asked` both leave the session in Attention (Waiting for input),
-regardless of their arrival order. `question.replied` maps to
-`agent.prompt.submit`, returning the session to Working (Active).
+These checks use controlled SDK inputs. For real loader tests, see
+[`test/e2e/README.md`](../../../test/e2e/README.md).
 
 References:
 - Claude: <https://docs.claude.com/en/docs/claude-code/hooks>
@@ -591,7 +531,7 @@ wta hooks install --cli opencode
 | Hooks not firing (Claude)        | `~/.claude/logs/*.log` (or `claude --debug`); search for `hook` / `wt-agent-hooks`.         |
 | Hooks not firing (Copilot)       | `~/.copilot/logs/process-*.log`; verify `Loaded N hook(s) from M plugin(s)`.                |
 | Hooks not firing (Gemini)        | `~/.gemini/logs/*.log` and `gemini extensions list`.                                        |
-| Hooks not firing (OpenCode)      | `hook-trace.log` in the WTA log directory — the plugin records every spawn failure there. A present, correct `wt-agent-hooks.js` proves nothing on its own: the plugin spawns `wtcli` by argv, so it cannot resolve the MSIX app-execution alias on `PATH` and depends on the injected `WTCLI_PATH`. |
+| Hooks not firing (OpenCode)      | Check `hook-trace.log` and `WTCLI_PATH`. Bun cannot resolve the MSIX alias on `PATH`. |
 | Events not reaching WTA          | `%LOCALAPPDATA%\IntelligentTerminal\logs\wta-ensure-host.log` — search for `agent_event`.   |
 | Wrong `cli_source` reported      | Check `hooks.json` in the installed plugin folder — every command must contain `--cli-source <name>`. |
 

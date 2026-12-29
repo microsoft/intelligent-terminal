@@ -70,6 +70,12 @@ namespace Microsoft.Terminal.Settings.Model
 
         // Keep new members append-only to preserve existing WinRT vtable slots.
         void LogAgentProviderChanges(String previousAcpAgent, String previousDelegateAgent);
+
+        // Internal to AppLogic: returns and clears SettingsModel's observed policy hive bits.
+        // ReloadSettings takes them before loading and merges them back on failure.
+        // _OnAgentPolicyChange merges them into TerminalApp before filtering a notification.
+        // Other callers would consume observations needed to detect policy deletions.
+        static UInt32 TakeObservedPolicyHives();
     }
 
     runtimeclass FragmentProfileEntry

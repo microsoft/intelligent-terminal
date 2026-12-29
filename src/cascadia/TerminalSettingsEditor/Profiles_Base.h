@@ -23,6 +23,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void Terminal_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
         void Advanced_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
         void DeleteConfirmation_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& e);
+        void AgentSource_DropDownOpened(const Windows::Foundation::IInspectable& sender, const Windows::Foundation::IInspectable& e);
 
         til::property_changed_event PropertyChanged;
         Editor::IHostedInWindow WindowRoot() const noexcept { return _weakWindowRoot.get(); }

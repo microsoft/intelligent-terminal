@@ -17,7 +17,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(AuthenticatedClearAndRejectionRetireOldIdentity);
         TEST_METHOD(StrictlyValidatesResumeArguments);
         TEST_METHOD(WireDecodingDoesNotAdmitAnotherProvider);
-        TEST_METHOD(ActivityEvidenceIsNotAResumeIdentity);
+        TEST_METHOD(ActivityEvidenceCannotIdentifyResumeSession);
 
         static std::string _base64(const std::wstring_view text)
         {
@@ -76,7 +76,7 @@ namespace TerminalAppUnitTests
 
     void CopilotResumeReportTests::AuthenticatedClearAndRejectionRetireOldIdentity()
     {
-        for (const auto& suffix : { std::string{ ":need=unknown" }, std::string{ ":cwd=%%%" }, std::string{ ":argv=Y29waWxvdA==" }, std::string{ ":clear=1" } })
+        for (const auto& suffix : { std::string{ ":need=unknown" }, std::string{ ":cwd=%%%" }, ":argv=" + _base64(L"copilot"), std::string{ ":clear=1" } })
         {
             Resume::Receiver receiver{ "test-token" };
             const auto body = _body(L"11111111-2222-4333-8444-555555555555");
@@ -103,10 +103,13 @@ namespace TerminalAppUnitTests
                           _base64(L"11111111-2222-4333-8444-555555555555");
         Resume::Receiver receiver{ "test-token" };
         VERIFY_IS_FALSE(receiver.Receive(_sign("pid=123:time=1000:argv=" + args), 1000)->sessionId.empty());
+        auto invalidPadding = _base64(L"copilot");
+        invalidPadding.pop_back(); // Remove one required padding character.
+        const auto resumeWithoutId = _base64(L"--resume=");
         for (const auto& argv : { args + "," + _base64(L"--resume=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
                                   _base64(L"cmd.exe") + "," + _base64(L"--resume=11111111-2222-4333-8444-555555555555"),
-                                  std::string{ "Y29waWxvdA=,LS1yZXN1bWU9" }, // Invalid padding.
-                                  std::string{ "wA==,LS1yZXN1bWU9" }, // Invalid UTF-8.
+                                  invalidPadding + "," + resumeWithoutId,
+                                  "wA==," + resumeWithoutId, // Invalid UTF-8.
                                   _base64(L"copilot") + ",AA==" }) // NUL.
         {
             VERIFY_IS_TRUE(receiver.Receive(_sign("pid=123:time=1000:argv=" + argv), 1000)->sessionId.empty());
@@ -136,7 +139,7 @@ namespace TerminalAppUnitTests
         VERIFY_IS_FALSE(wire.Receive(_sign(body, "another-token"), 1000).has_value());
     }
 
-    void CopilotResumeReportTests::ActivityEvidenceIsNotAResumeIdentity()
+    void CopilotResumeReportTests::ActivityEvidenceCannotIdentifyResumeSession()
     {
         Resume::Receiver receiver{ "test-token" };
         // OSC 7501's task IDs and application labels are activity text, even

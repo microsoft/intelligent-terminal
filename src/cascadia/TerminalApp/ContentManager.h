@@ -55,6 +55,7 @@ namespace winrt::TerminalApp::implementation
                                                                               const winrt::hstring& providerId,
                                                                               const std::string& nativeAgentLaunchLocation = {});
         winrt::hstring NativeAgentProviderId(uint64_t contentId) const;
+        bool TrackResumeDisposal(uint64_t contentId);
         winrt::hstring NativeAgentProviderIdForPane(const winrt::guid& paneId) const;
         bool UsesNativeAgentFallback(uint64_t contentId) const;
         void RegisterCopilotResumeReports(const Microsoft::Terminal::TerminalConnection::ITerminalConnection& connection, const winrt::hstring& providerId, std::string token);
@@ -227,6 +228,7 @@ namespace winrt::TerminalApp::implementation
             NativeAgentObservationIdentity observation;
             bool observationAdmitted{ false };
             bool agentHelper{ false };
+            bool trackResumeDisposal{ false };
             AgentCompletionState completion;
             std::optional<winrt::guid> reportedAgentStatusPaneId;
             std::optional<std::pair<winrt::guid, uint64_t>> parsedProgress;

@@ -74,7 +74,7 @@ export function readWarningPage(directory, scope, offset = 0, limit = 20) {
     ci, analyzers, counts, total: findings.length, findings: findings.slice(offset, offset + limit),
     nextOffset: offset + limit < findings.length ? offset + limit : null,
     reviewed: existingDecisions(directory).length,
-    caution: 'Suppressed baseline instances remain in the CI artifact and counts, not asserted clean. A warning outside changed lines is not necessarily unrelated. All active warning decisions remain proposals for the owner.',
+    caution: 'rulesInSarif counts rule descriptors, not rule executions or passes. No extracted-file or analyzed-line coverage is supplied. A warning outside changed lines is not necessarily unrelated. Suppressed baseline instances remain in CI evidence; zero active warnings does not replace source review.',
   };
 }
 

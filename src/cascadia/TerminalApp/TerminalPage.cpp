@@ -63,6 +63,7 @@
 #include "ScratchpadContent.h"
 #include "SettingsPaneContent.h"
 #include "SharedWta.h"
+#include "ShellIntegrationReconcile.h"
 #include "SnippetsPaneContent.h"
 #include "TabRowControl.h"
 #include "TerminalSettingsCache.h"
@@ -451,42 +452,19 @@ namespace winrt::TerminalApp::implementation
 
         // Shell-integration reconcile (silent, background).
         //
-        // Fires on first-load AND whenever EffectiveAutoErrorDetectionEnabled
-        // changes between settings reloads. This handles two cases that
-        // the explicit FRE/Settings-Save install paths miss:
-        //
-        //   1. Toggle-OFF: previously a no-op, leaving our $PROFILE block
-        //      in place. We now call UninstallForTarget to strip it.
-        //   2. Roaming/sync: a synced settings.json arriving on a fresh
-        //      machine never triggered an install because no user action
-        //      ran. First-load reconcile installs based on an explicit
-        //      setting value (sync delivers one). When no explicit value
-        //      exists (truly fresh user), first-load is a no-op and the
-        //      FRE / Settings Save flow remains the consent path.
-        //
-        // Install/Uninstall are both idempotent — when the on-disk state
-        // already matches the desired state they return alreadyInstalled
-        // and do no I/O beyond a read. Safe to call every reload.
+        // Preserve initial-load behavior: reconcile an explicit preference,
+        // but do not install merely because detection defaults to ON.
+        // Later reloads reconcile only effective detection changes, including
+        // toggle-OFF cleanup and genuine changes arriving through sync.
         {
             const bool currentDetection = _settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled();
             const bool hasExplicit = _settings.GlobalSettings().HasAutoErrorDetectionEnabled();
             const bool isFirstLoad = !_autoErrorDetectionSnapshotInitialized;
-            // First load gating:
-            //   - explicit value present (true or false, e.g. roaming-synced settings.json,
-            //     or local user has already saved) -> reconcile, which installs or removes
-            //     to match the user's expressed intent.
-            //   - no explicit value (fresh user, default true) -> do NOT install just because
-            //     the default is true. The FRE / Settings Save flow is the explicit consent
-            //     path for first-time PowerShell profile mutation.
-            // Subsequent reloads: fire on any change (so explicit toggle in Settings works
-            // even when transitioning back to the default value) AND on the false->true
-            // transition of explicit-ness (covers a user/sync adding the explicit key while
-            // the effective value happens to match the previously-defaulted value).
             const bool effectiveChanged = (_lastAutoErrorDetectionEnabled != currentDetection);
-            const bool explicitTurnedOn = (!_lastAutoErrorDetectionHasExplicit && hasExplicit);
-            const bool shouldReconcile = isFirstLoad ? hasExplicit : (effectiveChanged || explicitTurnedOn);
+            // An unsaved OFF->ON round trip can add an explicit key without
+            // changing detection. That alone must not make Save run setup.
+            const bool shouldReconcile = ::TerminalApp::ShellIntegration::ShouldReconcile(isFirstLoad, hasExplicit, effectiveChanged);
             _lastAutoErrorDetectionEnabled = currentDetection;
-            _lastAutoErrorDetectionHasExplicit = hasExplicit;
             _autoErrorDetectionSnapshotInitialized = true;
             if (shouldReconcile)
             {
@@ -11925,6 +11903,80 @@ namespace winrt::TerminalApp::implementation
         if (creationReceipt)
         {
             (*creationReceipt)["request_id"] = params.get("request_id", "");
+            if (params.get("resume_target", "").asString() == "wsl_cli_v1")
+            {
+                const auto reject = [&](const char* reason) {
+                    (*creationReceipt)["error"] = reason;
+                };
+                const auto commandline = params["commandline"].isString() ?
+                                             winrt::to_hstring(params["commandline"].asString()) :
+                                             winrt::hstring{};
+                if (params.get("request_id", "").asString().empty() ||
+                    params.get("window_id", "").asString() != std::to_string(_WindowProperties.WindowId()) ||
+                    params.get("agent_source", "").asString() != "wsl" ||
+                    params.get("session_id", "").asString().empty() ||
+                    !std::wstring_view{ commandline }.starts_with(L"wsl.exe -d "))
+                {
+                    reject("Invalid WSL CLI resume request.");
+                    return;
+                }
+                if (_changingTabLayout)
+                {
+                    reject("Terminal is changing its tab layout; try again.");
+                    return;
+                }
+                namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+                namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+                const auto provider = winrt::to_hstring(params.get("agent_id", "").asString());
+                Policy::Reload();
+                if (!Registry::AgentIdEquals(std::wstring_view{ provider }, L"antigravity") ||
+                    !Registry::IsNativeAgentProviderAllowed(std::wstring_view{ provider }, *Policy::_GetSnapshot()))
+                {
+                    reject("The native agent provider is invalid or blocked by policy.");
+                    return;
+                }
+
+                Settings::Model::NewTerminalArgs args;
+                auto profileGuid = _settings.GlobalSettings().DefaultProfile();
+                if (const auto sourceProfile = _SourceTerminalProfileForTab(_GetFocusedTabImpl()))
+                {
+                    profileGuid = sourceProfile.Guid();
+                }
+                args.Profile(Utils::GuidToString(profileGuid));
+                args.Commandline(commandline);
+                args.NativeAgentProviderId(provider);
+                args.TabTitle(winrt::to_hstring(params.get("title", "").asString()));
+                const auto settings = Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, args);
+                if (settings.DefaultSettings()->Elevate() && !IsRunningElevated())
+                {
+                    reject("The target profile requires an elevated Terminal window.");
+                    return;
+                }
+                // This exact-window request must never invoke the elevation shim.
+                args.Elevate(false);
+
+                // Beyond this point a failure cannot prove that no tab was
+                // created. Leave success unset unless we see the actual pane.
+                creationReceipt->removeMember("success");
+                creationReceipt->removeMember("error");
+                const auto previousTab = _GetFocusedTabImpl();
+                if (_OpenNewTab(args, false) == S_OK)
+                {
+                    if (const auto tab = _GetFocusedTabImpl(); tab && tab != previousTab)
+                    {
+                        if (const auto control = tab->GetActiveTerminalControl(); control)
+                        {
+                            (*creationReceipt)["success"] = true;
+                            const auto contentId = control.ContentId();
+                            if (winrt::get_self<ContentManager>(_manager)->TrackResumeDisposal(contentId))
+                            {
+                                (*creationReceipt)["resume_content_id"] = Json::UInt64{ contentId };
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             if (params.get("request_id", "").asString().empty() ||
                 params.get("resume_target", "").asString() != "native" ||
                 params.get("agent_source", "").asString() != "host")
