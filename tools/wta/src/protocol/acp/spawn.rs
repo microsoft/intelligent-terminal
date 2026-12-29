@@ -496,7 +496,7 @@ fn resolve_custom_host_program(
     let program = Path::new(program);
     let explicit = program.parent().is_some_and(|p| !p.as_os_str().is_empty());
     let extensions: &[&str] = match program.extension() {
-        None => &["exe", "cmd", "bat"],
+        None => &["exe", "com", "cmd", "bat"],
         Some(ext) if ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat") => &[""],
         Some(_) => return Ok(program.to_owned()),
     };
@@ -951,6 +951,20 @@ mod tests {
         .await
         .unwrap();
         assert!(output.contains("CUSTOM_ARGV_OK"), "{output}");
+    }
+
+    #[test]
+    fn custom_host_resolves_bare_com_program_on_path() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let _cleanup = Fixture(dir.clone());
+        let program = dir.join("agent.com");
+        std::fs::write(&program, []).unwrap();
+        let path = std::env::join_paths([&dir]).unwrap();
+        assert_eq!(
+            resolve_custom_host_program("agent", &path, &std::env::current_dir().unwrap()).unwrap(),
+            program
+        );
     }
 
     #[tokio::test]

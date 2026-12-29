@@ -448,7 +448,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             settings.AcpCustomCommands(_NormalizeCustomCommands(hasLocalCommands ? plural : nullptr,
                                                                hasLocalLegacyValue ? effectiveLegacyCommand : winrt::hstring{}));
         }
-        if (!conflictingId.empty() && selectedCommand.empty())
+        // An unrelated collision must not prevent recovery of an orphaned default.
+        if (!conflictingId.empty() && selectedCommand.empty() &&
+            (!_StartsWithCustom(selectedId) || !effectiveLegacyCommand.empty()))
         {
             return;
         }
