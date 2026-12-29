@@ -1,6 +1,7 @@
 ---
+name: Ensure Localization
 
-description: 'Detached same-repo worker for full or delta localization repair with a final read-only review. Dispatched by ensure-localization-controller.yml.'
+description: 'Detached same-repo worker for full or delta localization repair with a final read-only review. Dispatched by ghaw-pr-localization-controller.yml.'
 
 intent: 'Use the shared ensure-localization procedure against the controller-supplied review base, repair only localized targets, and retain full native verification against the original PR comparison base.'
 
@@ -266,7 +267,7 @@ pre-agent-steps:
       path: .localization-ci-${{ github.run_id }}-${{ github.run_attempt }}
       sparse-checkout: |
         .github/skills/pr-security/scripts
-        .github/scripts/ensure-localization
+        .github/scripts/ghaw-pr-localization
         .github/scripts/shared
       persist-credentials: false
   - name: Revalidate the CI attempt before allowing inference
@@ -293,7 +294,7 @@ pre-agent-steps:
             aw.comparison_base_sha !== input.comparison_base_sha)
           throw Error('Localization dispatch context differs from the admitted PR.');
         mkdirSync('/tmp/gh-aw', { recursive: true });
-        copyFileSync(`${policy}/.github/scripts/ensure-localization/Initialize-LocalizationPowerShell.ps1`,
+        copyFileSync(`${policy}/.github/scripts/ghaw-pr-localization/Initialize-LocalizationPowerShell.ps1`,
           '/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', constants.COPYFILE_EXCL);
         rmSync(policy, { recursive: true, force: true });
   - name: Fetch prior localization review as evidence
@@ -355,7 +356,7 @@ post-steps:
     run: |
       set -euo pipefail
       cd "$GITHUB_WORKSPACE/$VERIFICATION_PATH"
-      pwsh -NoProfile -NonInteractive -File .github/scripts/ensure-localization/verify-localization.ps1 \
+      pwsh -NoProfile -NonInteractive -File .github/scripts/ghaw-pr-localization/verify-localization.ps1 \
         -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$EXPECTED_HEAD_SHA" -OutputDirectory /tmp/gh-aw
       # Only a successfully verified push outcome can have a native patch.
       if compgen -G '/tmp/gh-aw/aw-*.patch' > /dev/null; then

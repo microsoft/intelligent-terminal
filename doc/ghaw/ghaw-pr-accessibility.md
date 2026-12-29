@@ -126,7 +126,8 @@ confirmed publication.
 
 ## Maintenance
 
-Use gh-aw v0.87.10; compile and validate both accessibility workflows and
+Use gh-aw v0.87.10; compile and validate `ghaw-pr-accessibility` and its
+PR-only reusable `ghaw-pr-accessibility-triage` workflow, and
 `ghaw-pr-security` after shared-boundary changes. Run:
 
 ```powershell

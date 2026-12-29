@@ -166,7 +166,7 @@ jobs:
   triage:
     needs: [admission]
     if: needs.admission.outputs.applicable == 'true' && needs.admission.outputs.triage_mode != 'skip'
-    uses: ./.github/workflows/ghaw-accessibility-triage.lock.yml
+    uses: ./.github/workflows/ghaw-pr-accessibility-triage.lock.yml
     with:
       review_mode: ${{ needs.admission.outputs.triage_mode }}
       review_base_sha: ${{ needs.admission.outputs.triage_base_sha }}

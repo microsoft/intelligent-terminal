@@ -314,7 +314,7 @@ jobs:
         with:
           script: |
             const number = Number(process.env.PR_NUMBER);
-            const worker = "ensure-localization.lock.yml";
+            const worker = "ghaw-pr-localization.lock.yml";
             const dispatchId =
               `ensure-localization-${number}-${process.env.EXPECTED_HEAD_SHA}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
             const baseRef = process.env.BASE_REF;
@@ -329,7 +329,7 @@ jobs:
               comparison_base_sha: process.env.COMPARISON_BASE_SHA,
               root_repo: `${context.repo.owner}/${context.repo.repo}`,
               root_run_id: String(context.runId),
-              root_workflow_id: "ensure-localization-controller"
+              root_workflow_id: "ghaw-pr-localization-controller"
             });
 
             const inputs = {
@@ -462,7 +462,7 @@ jobs:
             for (let attempt = 0; !runId && attempt < 20; attempt++) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                 ...context.repo,
-                workflow_id: "ensure-localization.lock.yml",
+                workflow_id: "ghaw-pr-localization.lock.yml",
                 event: "workflow_dispatch",
                 created: `>=${controller.data.created_at}`,
                 per_page: 100
@@ -618,7 +618,7 @@ jobs:
           evidence="$RUNNER_TEMP/localization-controller-verification"
           mkdir -m 700 "$evidence"
           printf '%s\n' '{"items":[{"type":"noop"}]}' > "$evidence/agent_output.json"
-          pwsh -NoProfile -NonInteractive -File .github/scripts/ensure-localization/verify-localization.ps1 \
+          pwsh -NoProfile -NonInteractive -File .github/scripts/ghaw-pr-localization/verify-localization.ps1 \
             -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$FINAL_HEAD_SHA" -OutputDirectory "$evidence"
           test "$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha + " " + .base.sha')" = "$FINAL_HEAD_SHA $EXPECTED_BASE_SHA"
 

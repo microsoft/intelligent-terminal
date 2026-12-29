@@ -2,7 +2,7 @@
 
 Describe 'Agent-authored localization summary publication' -Tag 'Unit' {
     BeforeAll {
-        $script:controllerPath = Join-Path $PSScriptRoot '..\..\..\workflows\ensure-localization-controller.yml'
+        $script:controllerPath = Join-Path $PSScriptRoot '..\..\..\workflows\ghaw-pr-localization-controller.yml'
         $script:summaryTemplatePath = Join-Path $PSScriptRoot '..\..\..\workflows\shared\localization-summary.md'
 
         function Invoke-SummaryPublication {

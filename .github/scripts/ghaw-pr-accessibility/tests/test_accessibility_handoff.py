@@ -471,7 +471,7 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertEqual(native_path.removesuffix("/native") + "/triage-input", triage_path)
         route = next(s for s in self.jobs["triage-route"]["steps"] if "download-artifact@" in s.get("uses", ""))
         self.assertEqual(triage_path, route["with"]["path"])
-        producer = yaml.safe_load((ROOT / ".github/workflows/ghaw-accessibility-triage.lock.yml").read_text(
+        producer = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility-triage.lock.yml").read_text(
             encoding="utf-8"))["jobs"]["agent"]
         upload = next(s for s in producer["steps"] if s.get("name") == "Preserve original triage even when invalid")
         self.assertEqual(["/triage.md"],

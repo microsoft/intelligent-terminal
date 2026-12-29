@@ -32,6 +32,21 @@ def source(name):
 
 
 class ActualOutputSourceTests(unittest.TestCase):
+    def test_triage_is_callable_only_from_the_pr_workflow(self):
+        workflows = ROOT / ".github/workflows"
+        callee = "ghaw-pr-accessibility-triage"
+        uses = f"./.github/workflows/{callee}.lock.yml"
+        # BaseLoader keeps the Actions key `on` as a string.
+        compiled = yaml.load((workflows / f"{callee}.lock.yml").read_text(
+            encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.assertEqual({"workflow_call"}, set(compiled["on"]))
+        for suffix in (".md", ".lock.yml"):
+            self.assertEqual(
+                [f"ghaw-pr-accessibility{suffix}"],
+                [file.name for file in workflows.glob(f"*{suffix}")
+                 if f"uses: {uses}" in file.read_text(encoding="utf-8")],
+            )
+
     def test_handoff_runs_from_trusted_workflow_code_in_both_stages(self):
         helper = ".github/scripts/ghaw-pr-accessibility/accessibility_handoff.py"
         deep = source("ghaw-pr-accessibility")
@@ -44,7 +59,7 @@ class ActualOutputSourceTests(unittest.TestCase):
         self.assertEqual("${{ github.workflow_sha }}", route[0]["with"]["ref"])
         self.assertIn(f"python3 {helper} triage",
                       next(step["run"] for step in route if step.get("id") == "delivered"))
-        triage = source("ghaw-accessibility-triage")
+        triage = source("ghaw-pr-accessibility-triage")
         self.assertEqual("${{ github.workflow_sha }}", triage["checkout"]["ref"])
         self.assertIn(f'cp {helper} "$RUNNER_TEMP/gh-aw/accessibility-trusted/"',
                       step_named(triage, "Prepare run directory")["run"])
@@ -128,7 +143,7 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
     def test_only_successfully_delivered_markdown_is_displayed_verbatim(self):
         jobs = workflow("ghaw-pr-accessibility")["jobs"]
         self.assertEqual(["triage"], [key for key, job in jobs.items() if "uses" in job])
-        triage = workflow("ghaw-accessibility-triage")["jobs"]["agent"]
+        triage = workflow("ghaw-pr-accessibility-triage")["jobs"]["agent"]
         for job, display_name, filename, later_step in (
             (triage, "Display delivered triage", "triage.md",
              "Preserve original triage even when invalid"),
@@ -149,11 +164,11 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
                 self.assertLess(steps.index(display), steps.index(step_named(job, later_step)))
 
     def test_stages_disable_existing_native_harness_retry(self):
-        for name in ("ghaw-accessibility-triage", "ghaw-pr-accessibility"):
+        for name in ("ghaw-pr-accessibility-triage", "ghaw-pr-accessibility"):
             self.assertEqual("0", source(name)["env"]["GH_AW_HARNESS_MAX_RETRIES"])
 
     def test_all_stages_validate_actual_files_even_after_crash_before_upload(self):
-        for name, stage in (("ghaw-accessibility-triage", "triage"),
+        for name, stage in (("ghaw-pr-accessibility-triage", "triage"),
                             ("ghaw-pr-accessibility", "deep")):
             with self.subTest(stage=stage):
                 steps = source(name)["post-steps"]
@@ -169,7 +184,7 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
                 self.assertNotIn("-producer.txt", upload["with"]["path"])
 
     def test_reuses_native_zip_and_incomplete_machinery_without_custom_archiving(self):
-        for name in ("ghaw-accessibility-triage", "ghaw-pr-accessibility"):
+        for name in ("ghaw-pr-accessibility-triage", "ghaw-pr-accessibility"):
             job = workflow(name)["jobs"]["agent"]
             steps = job["steps"]
             native = step_named(job, "Upload agent artifacts")
@@ -196,7 +211,7 @@ class PartialRerunTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.main = workflow("ghaw-pr-accessibility")["jobs"]
-        cls.triage = workflow("ghaw-accessibility-triage")["jobs"]["agent"]
+        cls.triage = workflow("ghaw-pr-accessibility-triage")["jobs"]["agent"]
 
     def test_retained_attempt_one_triage_is_downloaded_by_attempt_two_consumers(self):
         producer = step_named(self.triage, "Preserve original triage even when invalid")

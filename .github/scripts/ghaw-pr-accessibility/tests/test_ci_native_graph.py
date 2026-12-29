@@ -214,7 +214,7 @@ class CiNativeGraphTests(unittest.TestCase):
     def test_compiled_worker_routes_cached_triage_when_deep_review_is_still_needed(self):
         workflows = ROOT / ".github/workflows"
         worker, triage = (yaml.safe_load((workflows / f"{name}.lock.yml").read_text(encoding="utf-8"))
-                          for name in ("ghaw-pr-accessibility", "ghaw-accessibility-triage"))
+                          for name in ("ghaw-pr-accessibility", "ghaw-pr-accessibility-triage"))
         jobs = worker["jobs"]
         self.assertIn("needs.admission.outputs.triage_mode != 'skip'", jobs["triage"]["if"])
         self.assertIn("needs.admission.outputs.triage_mode == 'skip'", jobs["triage-route"]["if"])

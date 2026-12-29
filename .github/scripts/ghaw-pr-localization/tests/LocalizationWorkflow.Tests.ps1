@@ -3,7 +3,9 @@
 Describe 'Localization workflow contracts' -Tag 'Unit' {
     BeforeAll {
         $script:workflowRoot = Join-Path $PSScriptRoot '..\..\..\workflows'
-        $script:repairPath = Join-Path $script:workflowRoot 'ensure-localization.md'
+        $script:repairPath = Join-Path $script:workflowRoot 'ghaw-pr-localization.md'
+        $script:controllerPath = Join-Path $script:workflowRoot 'ghaw-pr-localization-controller.yml'
+        $script:lockPath = Join-Path $script:workflowRoot 'ghaw-pr-localization.lock.yml'
 
         function Invoke-WorkerFreshnessCheck {
             param(
@@ -47,7 +49,7 @@ Describe 'Localization workflow contracts' -Tag 'Unit' {
                 )
                 $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
                 [IO.Directory]::CreateDirectory($root) | Out-Null
-                $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+                $controller = Get-Content -LiteralPath $script:controllerPath -Raw
                 $match = [regex]::Match($controller, '(?ms)^      - name: Cancel unfinished detached worker\r?\n.*?^          script: \|\r?\n(?<script>.*?)(?=^      - name:)')
                 if (-not $match.Success) { throw 'Cannot locate detached worker cancellation.' }
                 $match.Value | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
@@ -81,7 +83,7 @@ const github = { rest: { actions: {
     if ($CancelError) throw Object.assign(new Error('cancel failed'), { status: $CancelError });
   }
 } }, paginate: async (_, args) => {
-  assert.equal(args.workflow_id, 'ensure-localization.lock.yml');
+  assert.equal(args.workflow_id, 'ghaw-pr-localization.lock.yml');
   assert.equal(args.created, '>=2026-11-10T00:00:00Z');
   if ($(if ($LateDispatch) { 'true' } else { 'false' }) && listed++ === 0) return [];
   return [
@@ -113,7 +115,7 @@ run(github, context, { warning: () => {} }).then(() => {
 
     It 'keeps actual checks, independent review, and native publication restrictions' {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $repair | Should -Match '\.github/skills/ensure-localization/SKILL\.md'
         $repair | Should -Match 'appropriate native incomplete outcome'
         $repair | Should -Match 'shared/localization-summary\.md'
@@ -130,15 +132,15 @@ run(github, context, { warning: () => {} }).then(() => {
     }
 
     It 'admits only successful same-repository PR CI before dispatch and does not restore fork workers' {
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match "(?m)^  workflow_run:\s+workflows: \['PR CI'\]\s+types: \[completed\]"
         $controller | Should -Not -Match '(?m)^  pull_request(?:_target)?:|github\.event\.pull_request\b|context\.payload\.pull_request\b|ensure-localizationguide-forkedrepo|SAME_REPO|sameRepo'
         $controller | Should -Match "if: github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.event == 'pull_request' && github\.event\.workflow_run\.head_repository\.id == github\.repository_id"
         $controller | Should -Match 'admitSourceReview\(github, context, process\.env\.GITHUB_SHA\)'
         $controller | Should -Match "id: gate\s+if: steps\.ci\.outputs\.pull != ''"
-        $controller | Should -Match 'const worker = "ensure-localization\.lock\.yml";'
+        $controller | Should -Match 'const worker = "ghaw-pr-localization\.lock\.yml";'
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $repair | Should -Not -Match 'same_repo'
         $lock | Should -Not -Match 'same_repo'
         Test-Path -LiteralPath (Join-Path $script:workflowRoot 'ensure-localizationguide-forkedrepo.md') | Should -BeFalse
@@ -147,7 +149,7 @@ run(github, context, { warning: () => {} }).then(() => {
 
     It 'requires CI provenance at detached dispatch and revalidates it before inference' {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
         foreach ($workflow in @($repair, $lock)) {
             foreach ($inputName in @('ci_run_id', 'ci_run_attempt')) {
                 $workflow | Should -Match "(?m)^      ${inputName}:\s+description: [^\r\n]+\s+required: true\s+type: string"
@@ -177,26 +179,26 @@ run(github, context, { warning: () => {} }).then(() => {
     }
 
     It 'runs trusted native verification before freshness and gates safe outputs on job success' {
-        $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $gate = [regex]::Match($controller, 'step\.name === "([^"]+)"\s*&&').Groups[1].Value
         $gate | Should -Not -BeNullOrEmpty
-        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?\.github/scripts/ensure-localization/verify-localization\.ps1.*?Reject stale worker output before publication") |
+        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?\.github/scripts/ghaw-pr-localization/verify-localization\.ps1.*?Reject stale worker output before publication") |
             Should -BeTrue
         $lock | Should -Match '(?s)  safe_outputs:.*?needs\.agent\.result == ''success'''
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $repair | Should -Match 'path: \$\{\{ steps\.verification-path\.outputs\.path \}\}'
-        $repair | Should -Match '(?s)cd "\$GITHUB_WORKSPACE/\$VERIFICATION_PATH".*?\.github/scripts/ensure-localization/verify-localization\.ps1'
+        $repair | Should -Match '(?s)cd "\$GITHUB_WORKSPACE/\$VERIFICATION_PATH".*?\.github/scripts/ghaw-pr-localization/verify-localization\.ps1'
         $repair | Should -Match 'patch-format: am'
         Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw |
             Should -Not -Match '\[regex\]|ReadAllText'
     }
 
     It 'stages the sandbox initializer from the trusted workflow revision' {
-        foreach ($file in @($script:repairPath, (Join-Path $script:workflowRoot 'ensure-localization.lock.yml'))) {
+        foreach ($file in @($script:repairPath, $script:lockPath)) {
             $workflow = Get-Content -LiteralPath $file -Raw
-            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/scripts/ensure-localization'
-            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/scripts/ensure-localization/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
+            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/scripts/ghaw-pr-localization'
+            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/scripts/ghaw-pr-localization/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
         }
     }
 
@@ -240,7 +242,7 @@ run(github, context, { warning: () => {} }).then(() => {
     ) {
         param($Case, $Conclusion, $RunId, $ExitCode, $Link)
 
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $gate = [regex]::Match($controller, '(?ms)^      - name: Enforce internal worker success\r?\n.*?^        run: \|\r?\n(?<body>.*?)(?=^      - name:)')
         $gate.Success | Should -BeTrue
         $step = Join-Path $TestDrive 'enforce-worker-success.sh'
@@ -279,7 +281,7 @@ run(github, context, { warning: () => {} }).then(() => {
     }
 
     It 'dispatches with CI run provenance and requires native completion for controller success' {
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $match = [regex]::Match($controller, '(?ms)^      - name: Dispatch and wait for internal GHAW\r?\n.*?^          script: \|\r?\n(?<script>.*?)(?=^      - name:)')
         $match.Success | Should -BeTrue
         $match.Value | Should -Match 'PR_NUMBER: \$\{\{ fromJSON\(steps\.ci\.outputs\.pull \|\| ''\{\}''\)\.number \}\}'
@@ -287,6 +289,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress
         foreach ($case in @(
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success'; ListFallback = $true }
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; SafeOutputs = 'skipped'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = ''; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = 'failure'; Run = 'success'; Expected = 'failure' }
@@ -305,26 +308,42 @@ Object.assign(process.env, { REVIEW_MODE: 'delta', REVIEW_BASE_SHA: 'b'.repeat(4
   COMPARISON_BASE_SHA: 'a'.repeat(40), PRIOR_COMMENT_ID: '99',
   PR_NUMBER: '1', EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: 'd'.repeat(40),
   HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'test/repo', GITHUB_RUN_ATTEMPT: '2' });
-let dispatched = 0;
+let dispatched = 0, listed = 0, dispatchId;
+global.setTimeout = cb => cb();
 const github = {
   request: async (route, { workflow_id, ref, inputs }) => {
     dispatched++;
     assert.equal(route, 'POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches');
-    assert.equal(workflow_id, 'ensure-localization.lock.yml');
+    assert.equal(workflow_id, 'ghaw-pr-localization.lock.yml');
     assert.equal(ref, 'main');
     assert.equal(inputs.pr_number, '1');
     assert.equal(inputs.expected_head_sha, head);
     assert.equal(inputs.ci_run_id, '30');
     assert.equal(inputs.ci_run_attempt, '4');
     assert.equal(inputs.dispatch_id, 'ensure-localization-1-' + head + '-10-2');
+    assert.equal(JSON.parse(inputs.aw_context).root_workflow_id, 'ghaw-pr-localization-controller');
     assert.equal(inputs.review_mode, 'delta');
     assert.equal(inputs.review_base_sha, 'b'.repeat(40));
     assert.equal(inputs.comparison_base_sha, 'a'.repeat(40));
     assert.equal(inputs.prior_comment_id, '99');
-    return { data: { workflow_run_id: 20 } };
+    dispatchId = inputs.dispatch_id;
+    return { data: fixture.ListFallback ? {} : { workflow_run_id: 20 } };
   },
   rest: { actions: {
-    getWorkflowRun: async () => ({ data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20' } }),
+    listWorkflowRuns: async ({ workflow_id, event, branch }) => {
+      listed++;
+      assert.equal(workflow_id, 'ghaw-pr-localization.lock.yml');
+      assert.equal(event, 'workflow_dispatch');
+      assert.equal(branch, 'main');
+      return { data: { workflow_runs: [
+        { id: 21, created_at: '2000-01-01T00:00:00Z', display_title: 'Ensure Localization ' + dispatchId },
+        { id: 20, created_at: new Date().toISOString(), display_title: 'Ensure Localization ' + dispatchId }
+      ] } };
+    },
+    getWorkflowRun: async ({ run_id }) => {
+      assert.equal(run_id, 20);
+      return { data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20' } };
+    },
     listJobsForWorkflowRun: () => {}
   } },
   paginate: async () => [
@@ -338,7 +357,9 @@ const outputs = {};
 run(github, context, { setOutput: (key, value) => outputs[key] = value, warning: () => {} })
   .then(() => {
     assert.equal(dispatched, 1);
+    assert.equal(listed, fixture.ListFallback ? 1 : 0);
     assert.equal(outputs.run_id, '20');
+    assert.equal(outputs.worker, 'ghaw-pr-localization.lock.yml');
     assert.equal(outputs.conclusion, fixture.Expected);
   })
   .catch(error => { console.error(error.message); process.exitCode = 1; });
@@ -351,7 +372,7 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
     }
 
     It 'keeps the worker gate and checkpoint publication tied to actual AI completion' {
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match '(?s)Dispatch and wait for internal GHAW.*?if: steps\.plan\.outputs\.mode == ''full'' \|\| steps\.plan\.outputs\.mode == ''delta'''
         $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
@@ -360,14 +381,14 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
     }
 
     It 'publishes the final PR-head check after checkpoint and thread publication using the controller outcome' {
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match "id: resolve_final_head\s+if: steps\.worker\.outputs\.conclusion == 'success'"
         $verify = [regex]::Match($controller, '(?ms)^      - name: Verify full localization files without worker output\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
         $verify | Should -Match "steps\.gate\.outputs\.has_resources == 'true' && \(steps\.plan\.outputs\.mode == 'skip'"
         $verify | Should -Match 'COMPARISON_BASE_SHA: \$\{\{ steps\.gate\.outputs\.comparison_base_sha \}\}'
         $finalHeadBinding = 'FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| fromJSON\(steps\.ci\.outputs\.pull \|\| ''\{\}''\)\.head\.sha \}\}'
         $verify | Should -Match $finalHeadBinding
-        $verify | Should -Match '(?s)\.github/scripts/ensure-localization/verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
+        $verify | Should -Match '(?s)\.github/scripts/ghaw-pr-localization/verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
         $check = [regex]::Match($controller, '(?ms)^      - name: Publish localization check on the PR head\r?\n(?<step>.*?)(?=^      - name:|\z)').Groups['step'].Value
         $check | Should -Match "if: .*!cancelled\(\).*steps\.ci\.outputs\.pull != ''.*steps\.gate\.outputs\.has_resources == 'true'.*steps\.gate\.outcome == 'failure'"
         $check | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
@@ -471,7 +492,7 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
     }
 
     It 'updates only the established checkpoint on the final validated PR head' {
-        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $match = [regex]::Match($controller, '(?ms)^      - name: Upsert completed localization checkpoint\r?\n.*?^          script: \|\r?\n(?<script>.*?)(?=^      - name:|\z)')
         $match.Success | Should -BeTrue
         $match.Value | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'

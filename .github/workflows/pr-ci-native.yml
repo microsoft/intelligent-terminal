@@ -44,6 +44,7 @@ jobs:
               if (/^(?:src|tools|installer|build|dep|oss|res|\.cargo|test)\//i.test(path) ||
                   /(?:\.props|\.targets|\.sln[^/]*|(?:^|\/)(?:NuGet\.Config|vcpkg\.json|dirs))$/i.test(path) ||
                   /^\.github\/workflows\/(?:pr-ci[^/]*\.yml|native-accessibility\.yml)$/i.test(path)) return false;
+              // Keep the legacy Localization source prefix for previous_filename in comparisons across the rename.
               return /^(?:doc|\.github\/(?:agents|instructions|skills|actions\/spelling|workflows\/shared))\//.test(path) ||
                 /^\.github\/(?:copilot-instructions\.md|PULL_REQUEST_TEMPLATE[^/]*|workflows\/(?:(?:ghaw-|ensure-localization)[^/]*\.md|[^/]+\.lock\.yml))$/.test(path) ||
                 (!/(?:^|\/)\.github\//i.test(path) && /\.md$/.test(path));

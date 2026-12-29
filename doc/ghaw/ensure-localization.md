@@ -1,6 +1,6 @@
 # Localization review and repair
 
-The [controller](../../.github/workflows/ensure-localization-controller.yml)
+The [controller](../../.github/workflows/ghaw-pr-localization-controller.yml)
 plans same-repository reviews after successful `PR CI` for the live head. The
 detached worker checks the exact CI run and attempt again before inference.
 **Full** starts at the PR comparison base;
@@ -11,11 +11,11 @@ Native verification still covers the full PR when resources changed.
 
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
 owns portable file checks and can run without Actions or a PR. The workflow
-owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/ensure-localization):
+owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/ghaw-pr-localization):
 the worker loads them from the trusted workflow revision, and the controller
 uses the native verifier from its trusted checkout for snapshot-only checks.
 
-The [worker](../../.github/workflows/ensure-localization.md) writes the
+The [worker](../../.github/workflows/ghaw-pr-localization.md) writes the
 [summary](../../.github/workflows/shared/localization-summary.md) for Actions
 and PR publication. `Localization · Review` means read-only; `Localization · Repair`
 means edits were prepared, not necessarily pushed. The bold outcome and next
