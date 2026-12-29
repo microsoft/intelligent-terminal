@@ -658,8 +658,12 @@ pub(crate) enum HooksAction {
         no_session_management: bool,
         #[arg(long)]
         settings_path: Option<std::path::PathBuf>,
-        #[arg(long, conflicts_with = "settings_path")]
-        startup_settings_path: Option<std::path::PathBuf>,
+        #[arg(
+            long,
+            alias = "startup-settings-path",
+            conflicts_with = "settings_path"
+        )]
+        host_settings_path: Option<std::path::PathBuf>,
         #[arg(long)]
         servicing_event: Option<String>,
     },

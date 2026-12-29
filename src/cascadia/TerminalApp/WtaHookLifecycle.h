@@ -55,7 +55,7 @@ namespace winrt::TerminalApp::implementation
             }
 
             if (_Launch(startup ? L"startup" : L"shutdown", wtaPath, allowedAgentIds, sessionManagement,
-                        startup ? settingsPath : std::wstring_view{}, false, createProcess) &&
+                        settingsPath, false, createProcess) &&
                 startup)
             {
                 _detached = true;
@@ -123,7 +123,7 @@ namespace winrt::TerminalApp::implementation
             }
             if (!settingsPath.empty())
             {
-                commandline.append(reconcileSessions ? L" --settings-path \"" : L" --startup-settings-path \"")
+                commandline.append(reconcileSessions ? L" --settings-path \"" : L" --host-settings-path \"")
                     .append(settingsPath)
                     .append(L"\"");
             }

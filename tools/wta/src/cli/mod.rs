@@ -184,12 +184,12 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allowed_agent_ids,
                 no_session_management,
                 settings_path,
-                startup_settings_path,
+                host_settings_path,
                 servicing_event,
             } => {
                 let _ = tokio::task::spawn_blocking(move || {
                     if matches!(action, args::HookLifecycleAction::PrepareServicing) {
-                        if let (Some(event), Some(path)) = (servicing_event, startup_settings_path) {
+                        if let (Some(event), Some(path)) = (servicing_event, host_settings_path) {
                             if !no_session_management && settings_path.is_none() {
                                 crate::agent_hooks_installer::marketplace_lifecycle::prepare_servicing(
                                     owner_pid,
@@ -212,7 +212,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                         &allowed_agent_ids,
                         no_session_management,
                         settings_path.as_deref(),
-                        startup_settings_path.as_deref(),
+                        host_settings_path.as_deref(),
                     );
                 })
                 .await;

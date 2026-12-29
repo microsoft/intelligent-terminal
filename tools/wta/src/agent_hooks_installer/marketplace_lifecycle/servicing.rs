@@ -42,6 +42,7 @@ struct Dispatch<'a> {
     event: &'a str,
     terminal_settings: &'a Path,
     terminal_fingerprint: String,
+    host_families: [&'static str; 2],
     expires: u64,
     profile: &'a Path,
     source: &'a Path,
@@ -79,6 +80,10 @@ fn encoded(script: &str) -> String {
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     )
+}
+
+fn encoded_program() -> String {
+    crate::osc52::base64_encode(PROGRAM.as_bytes())
 }
 
 fn result_path(ledger: &Path, id: uuid::Uuid) -> PathBuf {
@@ -346,6 +351,7 @@ fn prepare(
         event,
         terminal_settings,
         terminal_fingerprint: settings,
+        host_families: HOST_FAMILIES,
         expires: plan.0.prepared.saturating_add(MAX_AGE),
         profile: &plan.0.profile,
         source: &plan.0.source,
@@ -366,20 +372,10 @@ fn prepare(
 }
 
 fn dispatch_system_command(dispatch: &Dispatch<'_>) -> io::Result<Child> {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetSystemDirectoryW(path: *mut u16, size: u32) -> u32;
-    }
-    let mut directory = [0u16; 260];
-    let length =
-        unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
-    if !(1..directory.len()).contains(&length) {
-        return Err(invalid());
-    }
-    let directory = PathBuf::from(OsString::from_wide(&directory[..length]));
+    let directory = system_directory()?;
     // The environment carries fixed embedded executable bytes and separate
     // typed JSON. Neither is expanded or parsed by cmd.
-    let loader = encoded("$ErrorActionPreference='Stop';&([ScriptBlock]::Create([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($env:WTA_SERVICING_PROGRAM))))");
+    let loader = encoded("$ErrorActionPreference='Stop';&([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:WTA_SERVICING_PROGRAM))))");
     let command = format!(
         r#"/d /v:off /s /c ".\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand {loader}""#
     );
@@ -390,13 +386,27 @@ fn dispatch_system_command(dispatch: &Dispatch<'_>) -> io::Result<Child> {
             "PSModulePath",
             directory.join(r"WindowsPowerShell\v1.0\Modules"),
         )
-        .env("WTA_SERVICING_PROGRAM", encoded(PROGRAM))
+        .env("WTA_SERVICING_PROGRAM", encoded_program())
         .env("WTA_SERVICING_DATA", serde_json::to_string(dispatch)?)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
+}
+
+fn system_directory() -> io::Result<PathBuf> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemDirectoryW(path: *mut u16, size: u32) -> u32;
+    }
+    let mut directory = [0u16; 260];
+    let length =
+        unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
+    if !(1..directory.len()).contains(&length) {
+        return Err(invalid());
+    }
+    Ok(OsString::from_wide(&directory[..length]).into())
 }
 
 pub(super) async fn reconcile(path: &Path, state: &mut State, owner: &Owner) -> io::Result<()> {
@@ -474,6 +484,80 @@ pub(super) async fn reconcile(path: &Path, state: &mut State, owner: &Owner) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn servicing_scan_ignores_unrelated_hosts_and_blocks_uncertain_relevant_hosts() {
+        // Load only scan functions, never the servicing program or real profiles.
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$program = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:WTA_SERVICING_PROGRAM))
+$tokens = $errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseInput($program, [ref]$tokens, [ref]$errors)
+if ($errors) { throw ($errors | Out-String) }
+foreach ($fn in $ast.EndBlock.Statements) {
+    if ($fn -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $fn.Name -in 'HostApi','TerminalProcesses','HostFamily','OtherHost') {
+        . ([ScriptBlock]::Create($fn.Extent.Text))
+    }
+}
+# Bind the actual interop and query this test process, not any host.
+$null = HostFamily $PID
+$plan = @{ host_families = (ConvertFrom-Json $env:WTA_TEST_HOST_FAMILIES) }
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+try { $currentUser = $identity.User.Value } finally { $identity.Dispose() }
+$foreignUser = if ($currentUser -eq 'S-1-5-18') { 'S-1-5-19' } else { 'S-1-5-18' }
+function TerminalProcesses {
+    @{ Id = 1; User = $foreignUser }
+    @{ Id = 2; User = $currentUser }
+    @{ Id = 3; User = $null }
+}
+function HostFamily($id) {
+    if ($id -eq 1) { throw 'foreign host must not be inspected' }
+    if ($id -eq 2) {
+        if ($scenario -eq 'same-user-live') { return $plan.host_families[0].ToUpperInvariant() }
+        return 'Microsoft.WindowsTerminal_8wekyb3d8bbwe'
+    }
+    if ($scenario -eq 'uncertain') { throw 'cannot inspect candidate' }
+    if ($scenario -eq 'live') { return $plan.host_families[1] }
+}
+$scenario = 'unpackaged'
+if (OtherHost) { throw 'unrelated hosts blocked servicing' }
+$scenario = 'same-user-live'
+if (-not (OtherHost)) { throw 'same-user packaged host was missed' }
+$scenario = 'live'
+if (-not (OtherHost)) { throw 'packaged host with an unknown SID was missed' }
+$scenario = 'uncertain'
+$blocked = $false
+try { $null = OtherHost }
+catch { if ($_.Exception.Message -ne 'cannot inspect candidate') { throw }; $blocked = $true }
+if (-not $blocked) { throw 'uncertain candidate did not block servicing' }
+"#;
+        let output = SystemCommand::new(
+            system_directory()
+                .unwrap()
+                .join(r"WindowsPowerShell\v1.0\powershell.exe"),
+        )
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+        ])
+        .arg(encoded(script))
+        .env("WTA_SERVICING_PROGRAM", encoded_program())
+        .env(
+            "WTA_TEST_HOST_FAMILIES",
+            serde_json::to_string(&HOST_FAMILIES).unwrap(),
+        )
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 
     #[test]
     fn successful_exit_or_changed_opt_out_is_not_receipt_evidence() {

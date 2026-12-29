@@ -26,7 +26,7 @@ use tokio::{
 use windows_sys::Win32::{
     Foundation::{
         ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, FILETIME, INVALID_HANDLE_VALUE,
-        WAIT_OBJECT_0,
+        WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     Globalization::{CompareStringOrdinal, CSTR_EQUAL},
     Security::{EqualSid, IsValidSid, PSID},
@@ -38,7 +38,7 @@ use windows_sys::Win32::{
         },
         Threading::{
             GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject,
-            PROCESS_QUERY_LIMITED_INFORMATION,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
         },
     },
 };
@@ -56,6 +56,7 @@ pub(crate) use servicing::prepare_servicing;
 const KINDS: [CliKind; 3] = [CliKind::Copilot, CliKind::Claude, CliKind::Codex];
 const OFFICIAL: &str = "Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
 const DEV: &str = "IntelligentTerminal_rd9vj3e6a2mbr";
+const HOST_FAMILIES: [&str; 2] = [OFFICIAL, DEV];
 const LIMIT: u64 = 4 * 1024 * 1024;
 const BUDGET: Duration = Duration::from_secs(12);
 const LOCK_RETRY: Duration = Duration::from_millis(30);
@@ -104,10 +105,11 @@ async fn wait_for_last_exit<T>(
     started: Instant,
     mut locks: T,
     mut try_acquire: impl FnMut() -> Option<T>,
+    sessions_enabled: impl Fn() -> bool,
     mut recheck: impl FnMut() -> io::Result<Option<bool>>,
 ) -> io::Result<Option<(T, Instant)>> {
     let deadline = started + BUDGET;
-    while Instant::now() < deadline {
+    while Instant::now() < deadline && sessions_enabled() {
         match recheck()? {
             Some(false) => return Ok(Some((locks, deadline))),
             None => return Ok(None), // This shutdown intent no longer owns the work.
@@ -194,7 +196,9 @@ impl State {
 }
 
 fn accepted_family(family: &str) -> bool {
-    family.eq_ignore_ascii_case(OFFICIAL) || family.eq_ignore_ascii_case(DEV)
+    HOST_FAMILIES
+        .iter()
+        .any(|accepted| family.eq_ignore_ascii_case(accepted))
 }
 
 fn invalid() -> io::Error {
@@ -258,7 +262,7 @@ pub(crate) fn run(
     allowed: &[String],
     sessions_off: bool,
     settings_path: Option<&Path>,
-    startup_settings_path: Option<&Path>,
+    host_settings_path: Option<&Path>,
 ) {
     crate::protocol::acp::process::configure_child_error_reporting();
     if let Err(error) = run_inner(
@@ -268,7 +272,7 @@ pub(crate) fn run(
         allowed,
         sessions_off,
         settings_path,
-        startup_settings_path,
+        host_settings_path,
     ) {
         tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "hook lifecycle skipped or incomplete");
     }
@@ -281,19 +285,20 @@ fn run_inner(
     allowed: &[String],
     sessions_off: bool,
     settings_path: Option<&Path>,
-    startup_settings_path: Option<&Path>,
+    host_settings_path: Option<&Path>,
 ) -> io::Result<()> {
     let started = Instant::now();
     let shutting_down = matches!(action, HookLifecycleAction::Shutdown);
     if settings_path.is_some_and(|path| shutting_down || sessions_off || !path.is_absolute())
-        || startup_settings_path.is_some_and(|path| shutting_down || !path.is_absolute())
+        || host_settings_path.is_some_and(|path| !path.is_absolute())
     {
         return Err(invalid());
     }
     let enabling_sessions = settings_path.is_some();
+    let cleanup_allowed = || shutdown_sessions_enabled(sessions_off, host_settings_path);
     let sessions_enabled =
-        || startup_sessions_enabled(sessions_off, startup_settings_path.or(settings_path));
-    let active = || !enabling_sessions || sessions_enabled();
+        || startup_sessions_enabled(sessions_off, host_settings_path.or(settings_path));
+    let startup_active = || !enabling_sessions || sessions_enabled();
     let normal_startup_enabled = || enabling_sessions || sessions_enabled();
     // A cross-session file lease protects the ledger. Take the normal WTA
     // mutation lock as well before touching any provider.
@@ -318,18 +323,19 @@ fn run_inner(
     let mut state = load(&state_path)?;
     let worker = std::env::current_exe()?;
     let (identity, launched) = validate_owner(&state, &worker, pid, start)?;
-    if !active() || !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
+    if !startup_active() || !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
         return Ok(());
     }
     save(&state_path, &state)?;
     let (_locks, deadline) = if shutting_down {
-        if sessions_off {
-            return Ok(());
-        }
         // Concurrent hosts may both still be in teardown. Release both
         // locks while waiting so another worker can record its intent.
-        let Some(ready) =
-            runtime.block_on(wait_for_last_exit(started, locks, try_acquire, || {
+        let Some(ready) = runtime.block_on(wait_for_last_exit(
+            started,
+            locks,
+            try_acquire,
+            cleanup_allowed,
+            || {
                 state = load(&state_path)?;
                 if !state.owners.get(&identity.pid).is_some_and(|entry| {
                     entry.owner == identity && entry.launched == launched && entry.shutdown
@@ -337,7 +343,8 @@ fn run_inner(
                     return Ok(None);
                 }
                 Ok(Some(other_host_exists(&identity)))
-            }))?
+            },
+        ))?
         else {
             return Ok(());
         };
@@ -376,12 +383,19 @@ fn run_inner(
         run_work(
             work,
             deadline,
-            active,
+            || {
+                if shutting_down {
+                    cleanup_allowed()
+                } else {
+                    startup_active()
+                }
+            },
             normal_startup_enabled,
             |kind| is_allowed(kind, allowed),
             async |kind, work| {
                 let permitted = || {
                     is_allowed(kind, allowed)
+                        && (!shutting_down || cleanup_allowed())
                         && (!(enabling_sessions || work.requires_sessions()) || sessions_enabled())
                 };
                 match work {
@@ -411,6 +425,12 @@ fn run_inner(
 fn startup_sessions_enabled(sessions_off: bool, settings_path: Option<&Path>) -> bool {
     !sessions_off
         && settings_path.is_none_or(super::restore_process::reconciliation_sessions_enabled)
+}
+
+fn shutdown_sessions_enabled(sessions_off: bool, settings_path: Option<&Path>) -> bool {
+    // The teardown snapshot can be stale when another host has saved Sessions off.
+    !sessions_off
+        && settings_path.is_some_and(super::restore_process::reconciliation_sessions_enabled)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1021,8 +1041,8 @@ impl Provider {
             || !copilot_force_inventory_is_safe(&settings, &legacy)
             || !self.effective_source_present_from(&self.profile).await?
             || !self.copilot_catalog_is_gone()
-            || !permitted()
             || inventory()? != (settings.clone(), legacy.clone())
+            || !permitted()
         {
             return Err(invalid());
         }
@@ -1123,10 +1143,10 @@ async fn change_provider(
     owner: &Owner,
     kind: CliKind,
     change: Change,
-    restore_allowed: impl Fn() -> bool,
+    allowed: impl Fn() -> bool,
 ) -> io::Result<()> {
     let shutdown = change == Change::Cleanup;
-    if !shutdown && !restore_allowed() {
+    if !allowed() {
         return Ok(());
     }
     let profile = active_profile(kind).ok_or_else(invalid)?;
@@ -1174,7 +1194,7 @@ async fn change_provider(
                 &provider,
                 receipt,
                 || {
-                    restore_allowed()
+                    allowed()
                         && active_profile(kind)
                             .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
                 },
@@ -1204,15 +1224,15 @@ async fn change_provider(
     let installed = provider.plugin().await?;
     if shutdown {
         let permitted = || {
-            restore_allowed()
-                && !other_host_exists(owner)
+            !other_host_exists(owner)
                 && active_profile(kind)
                     .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
+                && allowed()
         };
         if state.pending.contains_key(key)
             || !provider.can_begin_cleanup(&before, installed)
-            || !permitted()
             || provider.snapshot()? != before
+            || !permitted()
         {
             return Ok(());
         }
@@ -1231,7 +1251,7 @@ async fn change_provider(
             return finish_lost_catalog_cleanup(&provider, path, state, key, &before, permitted)
                 .await;
         }
-        if !permitted() || provider.snapshot()? != before {
+        if provider.snapshot()? != before || !permitted() {
             state.pending.remove(key);
             return save(path, state);
         }
@@ -1286,10 +1306,10 @@ async fn change_provider(
             return finish_lost_catalog_cleanup(&provider, path, state, key, &after, permitted)
                 .await;
         }
-        if !permitted()
-            || !provider
-                .snapshot_with_dependency_check(true)
-                .is_ok_and(|seen| seen == after)
+        if !provider
+            .snapshot_with_dependency_check(true)
+            .is_ok_and(|seen| seen == after)
+            || !permitted()
         {
             state
                 .pending
@@ -1337,7 +1357,7 @@ async fn change_provider(
     } else {
         return Ok(());
     }
-    if !restore_allowed() || provider.snapshot()? != before {
+    if !allowed() || provider.snapshot()? != before {
         return Ok(());
     }
     if kind == CliKind::Claude {
@@ -1355,7 +1375,7 @@ async fn change_provider(
             provider.assert_source(&before).await?;
             if before.preference == Some(false)
                 || provider.plugin().await? != Installed::Missing
-                || !restore_allowed()
+                || !allowed()
                 || provider.snapshot()? != before
             {
                 return Ok(());
@@ -1366,7 +1386,7 @@ async fn change_provider(
             receipt.plugin_removal_pending = false;
             receipt.unregister_pending = true;
             save(path, state)?;
-            if !restore_allowed() || !provider.snapshot().is_ok_and(|seen| seen == before) {
+            if !allowed() || !provider.snapshot().is_ok_and(|seen| seen == before) {
                 let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
                 receipt.unregister_pending = false;
                 return save(path, state);
@@ -1385,7 +1405,7 @@ async fn change_provider(
     let before_install = if before.registered {
         before
     } else {
-        if !restore_allowed() || provider.snapshot()? != before {
+        if !allowed() || provider.snapshot()? != before {
             return Ok(());
         }
         let registered = provider.register(&before).await?;
@@ -1397,7 +1417,7 @@ async fn change_provider(
         }
         registered
     };
-    if !restore_allowed() || provider.snapshot()? != before_install {
+    if !allowed() || provider.snapshot()? != before_install {
         return Ok(());
     }
     let installed = provider.plugin().await?;
@@ -1408,7 +1428,7 @@ async fn change_provider(
         CliKind::Codex => &["plugin", "add", PLUGIN],
         _ => return Err(invalid()),
     };
-    if !restore_allowed() || provider.snapshot()? != before_install {
+    if !allowed() || provider.snapshot()? != before_install {
         return Ok(());
     }
     provider.call(args).await?;
@@ -1583,9 +1603,14 @@ fn may_restore(
         })
 }
 
-fn process(pid: u32) -> io::Result<Option<Owner>> {
-    // SYNCHRONIZE plus QUERY_LIMITED_INFORMATION; never inherit this handle.
-    let handle = unsafe { OpenProcess(0x0010_0000 | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+fn live_process_handle(pid: u32) -> io::Result<Option<OwnedHandle>> {
+    let handle = unsafe {
+        OpenProcess(
+            PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+            0,
+            pid,
+        )
+    };
     if handle.is_null() {
         let error = io::Error::last_os_error();
         return if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
@@ -1596,42 +1621,69 @@ fn process(pid: u32) -> io::Result<Option<Owner>> {
     }
     // SAFETY: the successful call transfers one handle.
     let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
-    let raw = handle.as_raw_handle();
-    if unsafe { WaitForSingleObject(raw, 0) } == WAIT_OBJECT_0 {
-        return Ok(None);
+    match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
+        WAIT_OBJECT_0 => Ok(None),
+        WAIT_TIMEOUT => Ok(Some(handle)),
+        _ => Err(io::Error::last_os_error()),
     }
+}
+
+fn process_start(handle: &OwnedHandle) -> io::Result<u64> {
     let (mut created, mut exit, mut kernel, mut user) = (
         FILETIME::default(),
         FILETIME::default(),
         FILETIME::default(),
         FILETIME::default(),
     );
-    if unsafe { GetProcessTimes(raw, &mut created, &mut exit, &mut kernel, &mut user) } == 0 {
+    if unsafe {
+        GetProcessTimes(
+            handle.as_raw_handle(),
+            &mut created,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    } == 0
+    {
         return Err(io::Error::last_os_error());
     }
+    Ok(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+}
+
+fn package_family(handle: &OwnedHandle) -> io::Result<String> {
     let mut family = [0; 256];
     let mut size = family.len() as u32;
-    let code = unsafe { GetPackageFamilyName(raw, &mut size, family.as_mut_ptr()) };
-    let family = match code {
+    let code =
+        unsafe { GetPackageFamilyName(handle.as_raw_handle(), &mut size, family.as_mut_ptr()) };
+    match code {
         0 => String::from_utf16(
             family
                 .get(..size.saturating_sub(1) as usize)
                 .ok_or_else(invalid)?,
         )
-        .map_err(|_| invalid())?,
-        15700 => String::new(), // APPMODEL_ERROR_NO_PACKAGE
-        ERROR_INSUFFICIENT_BUFFER => return Err(invalid()),
-        _ => return Err(io::Error::from_raw_os_error(code as i32)),
+        .map_err(|_| invalid()),
+        15700 => Ok(String::new()), // APPMODEL_ERROR_NO_PACKAGE
+        ERROR_INSUFFICIENT_BUFFER => Err(invalid()),
+        _ => Err(io::Error::from_raw_os_error(code as i32)),
+    }
+}
+
+fn process(pid: u32) -> io::Result<Option<Owner>> {
+    let Some(handle) = live_process_handle(pid)? else {
+        return Ok(None);
     };
     let mut image = vec![0; 32768];
     let mut len = image.len() as u32;
-    if unsafe { QueryFullProcessImageNameW(raw, 0, image.as_mut_ptr(), &mut len) } == 0 {
+    if unsafe {
+        QueryFullProcessImageNameW(handle.as_raw_handle(), 0, image.as_mut_ptr(), &mut len)
+    } == 0
+    {
         return Err(io::Error::last_os_error());
     }
     Ok(Some(Owner {
         pid,
-        start: u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime),
-        family,
+        start: process_start(&handle)?,
+        family: package_family(&handle)?,
         image: std::ffi::OsString::from_wide(&image[..len as usize]).into(),
     }))
 }
@@ -1688,11 +1740,13 @@ fn other_host_exists(owner: &Owner) -> bool {
         {
             return true;
         }
-        let found = scan_hosts(
-            owner,
-            std::slice::from_raw_parts(rows, count as usize),
-            process,
-        );
+        let found = scan_hosts(std::slice::from_raw_parts(rows, count as usize), |pid| {
+            let Some(handle) = live_process_handle(pid)? else {
+                return Ok(false);
+            };
+            Ok(accepted_family(&package_family(&handle)?)
+                && (pid != owner.pid || process_start(&handle)? != owner.start))
+        });
         WTSFreeMemory(rows.cast());
         found
     }
@@ -1700,9 +1754,8 @@ fn other_host_exists(owner: &Owner) -> bool {
 
 // SAFETY: rows must retain the NUL-terminated names and SIDs provided by Terminal Services.
 unsafe fn scan_hosts(
-    owner: &Owner,
     rows: &[TerminalServicesProcess],
-    inspect: impl Fn(u32) -> io::Result<Option<Owner>>,
+    is_competing_package: impl Fn(u32) -> io::Result<bool>,
 ) -> bool {
     let Some(worker) = rows.iter().find(|row| row.pid == std::process::id()) else {
         return true;
@@ -1724,11 +1777,7 @@ unsafe fn scan_hosts(
         {
             return false;
         }
-        inspect(row.pid).map_or(true, |p| {
-            p.is_some_and(|p| {
-                (p.pid != owner.pid || p.start != owner.start) && accepted_family(&p.family)
-            })
-        })
+        is_competing_package(row.pid).unwrap_or(true)
     })
 }
 
@@ -1899,10 +1948,16 @@ mod tests {
         let started = Instant::now();
         let initial = lock.try_lock().unwrap();
         let (ready, ()) = tokio::join!(
-            wait_for_last_exit(started, initial, try_acquire, || {
-                assert!(lock.try_lock().is_err());
-                Ok(Some(peer_live.get()))
-            }),
+            wait_for_last_exit(
+                started,
+                initial,
+                try_acquire,
+                || true,
+                || {
+                    assert!(lock.try_lock().is_err());
+                    Ok(Some(peer_live.get()))
+                }
+            ),
             async {
                 // The second shutdown dispatch can acquire the ledger while
                 // the first waits for its host to finish exiting.
@@ -1916,15 +1971,58 @@ mod tests {
         assert!(Instant::now() > started);
         drop(locks);
         let started = Instant::now();
-        assert!(
-            wait_for_last_exit(started, lock.try_lock().unwrap(), try_acquire, || {
-                Ok(Some(true))
-            })
-            .await
-            .unwrap()
-            .is_none()
-        );
+        assert!(wait_for_last_exit(
+            started,
+            lock.try_lock().unwrap(),
+            try_acquire,
+            || true,
+            || { Ok(Some(true)) }
+        )
+        .await
+        .unwrap()
+        .is_none());
         assert_eq!(Instant::now(), started + BUDGET);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waiting_shutdown_honors_saved_sessions_opt_out_from_closing_peer() {
+        use std::cell::Cell;
+        let settings = std::env::current_exe().unwrap().with_file_name(format!(
+            "wta-shutdown-settings-{}.json",
+            uuid::Uuid::new_v4()
+        ));
+        struct Cleanup<'a>(&'a Path);
+        impl Drop for Cleanup<'_> {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(self.0);
+            }
+        }
+        let _cleanup = Cleanup(&settings);
+        fs::write(&settings, b"{}").unwrap();
+        let lock = tokio::sync::Mutex::new(());
+        let peer_live = Cell::new(true);
+        let checks = Cell::new(0);
+        let (ready, ()) = tokio::join!(
+            biased;
+            wait_for_last_exit(
+                Instant::now(),
+                lock.try_lock().unwrap(),
+                || lock.try_lock().ok(),
+                || shutdown_sessions_enabled(false, Some(&settings)),
+                || {
+                    checks.set(checks.get() + 1);
+                    Ok(Some(peer_live.get()))
+                },
+            ),
+            async {
+                let _peer_shutdown = lock.lock().await;
+                assert_eq!(checks.get(), 1);
+                fs::write(&settings, br#"{"agentSessionManagementEnabled":false}"#).unwrap();
+                peer_live.set(false);
+            }
+        );
+        assert!(ready.unwrap().is_none());
+        assert!(!shutdown_sessions_enabled(false, None));
     }
 
     #[test]
@@ -2355,6 +2453,77 @@ enabled = false
         );
     }
 
+    #[tokio::test]
+    async fn saved_sessions_opt_out_during_provider_readback_blocks_force_removal() {
+        let root = std::env::current_exe()
+            .unwrap()
+            .with_file_name(format!("wta-copilot-cleanup-{}", uuid::Uuid::new_v4()));
+        struct Cleanup<'a>(&'a Path);
+        impl Drop for Cleanup<'_> {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(self.0);
+            }
+        }
+        let _cleanup = Cleanup(&root);
+        fs::create_dir(&root).unwrap();
+        let provider = Provider {
+            kind: CliKind::Copilot,
+            exe: root.join("provider.cmd"),
+            profile: root.clone(),
+            source: root.join("retired-catalog"),
+            fixture_env: None,
+        };
+        let terminal_settings = root.join("terminal-settings.json");
+        fs::write(&terminal_settings, b"{}").unwrap();
+        fs::write(
+            root.join("opt-out.json"),
+            br#"{"agentSessionManagementEnabled":false}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("settings.json"),
+            serde_json::json!({
+                "extraKnownMarketplaces": {(MARKETPLACE_NAME): {"source":{"source":"directory","path":provider.source}}},
+                "enabledPlugins": {(PLUGIN): true},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            root.join("catalog.json"),
+            serde_json::json!([{"name": MARKETPLACE_NAME, "path": provider.source}]).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            &provider.exe,
+            "@echo off\r\n\
+             if \"%~6\"==\"remove\" (echo unexpected>\"%~dp0removed\" & exit /b 1)\r\n\
+             if not \"%~6\"==\"list\" exit /b 1\r\n\
+             copy /y \"%~dp0opt-out.json\" \"%~dp0terminal-settings.json\" >nul\r\n\
+             type \"%~dp0catalog.json\"\r\n",
+        )
+        .unwrap();
+        let verified = provider.registration(false).unwrap().1;
+        let sessions_enabled = || shutdown_sessions_enabled(false, Some(&terminal_settings));
+        let checks = std::cell::Cell::new(0);
+        assert!(sessions_enabled());
+        assert!(provider
+            .force_unregister_lost_copilot_catalog(&verified, || {
+                checks.set(checks.get() + 1);
+                sessions_enabled()
+            })
+            .await
+            .is_err());
+        assert_eq!(
+            checks.get(),
+            2,
+            "cleanup must reach the final mutation gate"
+        );
+        assert!(!sessions_enabled(), "readback must have saved Sessions off");
+        assert!(!root.join("removed").exists());
+        assert_eq!(provider.registration(false).unwrap().1, verified);
+    }
+
     #[test]
     fn copilot_stale_copied_opt_out_allows_only_verified_live_cleanup_and_receipt() {
         let root = std::env::current_exe()
@@ -2485,18 +2654,17 @@ enabled = false
                 sid: std::ptr::addr_of_mut!(foreign).cast(),
             },
         ];
-        let closing = owner(10, 100);
         let denied = |_| Err(io::Error::from(io::ErrorKind::PermissionDenied));
         // SAFETY: names are static wide strings and all SIDs outlive the scan.
         unsafe {
-            assert!(!scan_hosts(&closing, &rows, |_| panic!("foreign host")));
+            assert!(!scan_hosts(&rows, |_| panic!("foreign host")));
             rows[1].session_id = 2;
             rows[1].sid = std::ptr::addr_of_mut!(same_user).cast();
-            assert!(scan_hosts(&closing, &rows, denied));
-            assert!(scan_hosts(&closing, &rows, |pid| Ok(Some(owner(pid, 120)))));
-            assert!(!scan_hosts(&closing, &rows, |_| Ok(None)));
+            assert!(scan_hosts(&rows, denied));
+            assert!(scan_hosts(&rows, |_| Ok(true)));
+            assert!(!scan_hosts(&rows, |_| Ok(false)));
             rows[1].sid = std::ptr::null_mut();
-            assert!(scan_hosts(&closing, &rows, denied));
+            assert!(scan_hosts(&rows, denied));
         }
     }
 
@@ -2574,7 +2742,7 @@ enabled = false
                         allowed_agent_ids,
                         no_session_management,
                         settings_path,
-                        startup_settings_path,
+                        host_settings_path,
                         servicing_event: None,
                     },
             }) = cli.command
@@ -2590,36 +2758,41 @@ enabled = false
                 allowed_agent_ids,
                 no_session_management,
                 settings_path,
-                startup_settings_path,
+                host_settings_path,
             )
         };
         assert!(host_allows(CliKind::Copilot, &parse("startup", &[]).0));
-        let (none, sessions_off, settings_path, startup_settings_path) = parse(
+        let path = r"C:\Test Package\settings.json";
+        let (none, sessions_off, settings_path, host_settings_path) = parse(
             "shutdown",
-            &["--allowed-agent-ids=", "--no-session-management"],
+            &[
+                "--allowed-agent-ids=",
+                "--no-session-management",
+                "--host-settings-path",
+                path,
+            ],
         );
         assert!(sessions_off);
         assert!(settings_path.is_none());
-        assert!(startup_settings_path.is_none());
+        assert_eq!(host_settings_path.as_deref(), Some(Path::new(path)));
         assert!(!host_allows(CliKind::Copilot, &none));
-        let path = r"C:\Test Package\settings.json";
-        let (some, sessions_off, settings_path, startup_settings_path) = parse(
+        let (some, sessions_off, settings_path, host_settings_path) = parse(
             "startup",
             &["--allowed-agent-ids=copilot,codex", "--settings-path", path],
         );
         assert!(!sessions_off);
         assert_eq!(settings_path.as_deref(), Some(Path::new(path)));
-        assert!(startup_settings_path.is_none());
+        assert!(host_settings_path.is_none());
         assert!(host_allows(CliKind::Copilot, &some));
         assert!(host_allows(CliKind::Codex, &some));
         assert!(!host_allows(CliKind::Claude, &some));
-        let (_, sessions_off, settings_path, startup_settings_path) = parse(
+        let (_, sessions_off, settings_path, host_settings_path) = parse(
             "startup",
             &["--no-session-management", "--startup-settings-path", path],
         );
         assert!(sessions_off);
         assert!(settings_path.is_none());
-        assert_eq!(startup_settings_path.as_deref(), Some(Path::new(path)));
+        assert_eq!(host_settings_path.as_deref(), Some(Path::new(path)));
     }
 
     #[test]

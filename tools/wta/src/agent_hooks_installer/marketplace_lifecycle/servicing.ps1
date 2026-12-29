@@ -57,8 +57,83 @@ function Digest([string] $path) {
     }
 }
 
+function HostApi {
+    if ($null -ne $script:hostApi) { return $script:hostApi }
+    # Use the same Windows APIs as the native scan, but keep the servicing
+    # continuation independent of the removed package and of compiler files.
+    $assembly = [AppDomain]::CurrentDomain.DefineDynamicAssembly(
+        [Reflection.AssemblyName]::new('WtaServicingHostScan'), [Reflection.Emit.AssemblyBuilderAccess]::Run)
+    $type = $assembly.DefineDynamicModule('Native').DefineType('HostScan')
+    $ptrRef = [IntPtr].MakeByRefType()
+    $countRef = [uint32].MakeByRefType()
+    foreach ($entry in @(
+        @{ name = 'WTSEnumerateProcessesW'; dll = 'wtsapi32.dll'; result = [int]; args = [type[]]@([IntPtr], [uint32], [uint32], $ptrRef, $countRef) }
+        @{ name = 'WTSFreeMemory'; dll = 'wtsapi32.dll'; result = [void]; args = [type[]]@([IntPtr]) }
+        @{ name = 'OpenProcess'; dll = 'kernel32.dll'; result = [IntPtr]; args = [type[]]@([uint32], [int], [uint32]) }
+        @{ name = 'WaitForSingleObject'; dll = 'kernel32.dll'; result = [uint32]; args = [type[]]@([IntPtr], [uint32]) }
+        @{ name = 'GetPackageFamilyName'; dll = 'kernel32.dll'; result = [int]; args = [type[]]@([IntPtr], $countRef, [Text.StringBuilder]) }
+        @{ name = 'CloseHandle'; dll = 'kernel32.dll'; result = [int]; args = [type[]]@([IntPtr]) }
+    )) {
+        $method = $type.DefinePInvokeMethod($entry.name, $entry.dll, 'Public, Static, PinvokeImpl',
+            'Standard', $entry.result, $entry.args, 'Winapi', 'Unicode')
+        $method.SetImplementationFlags($method.GetMethodImplementationFlags() -bor 'PreserveSig')
+    }
+    $script:hostApi = $type.CreateType()
+    return $script:hostApi
+}
+
+function TerminalProcesses {
+    $api = HostApi
+    $rows = [IntPtr]::Zero
+    $count = [uint32]0
+    if ($api::WTSEnumerateProcessesW([IntPtr]::Zero, 0, 1, [ref]$rows, [ref]$count) -eq 0 -or
+        $rows -eq [IntPtr]::Zero) { throw 'could not enumerate hosts' }
+    try {
+        # WTS_PROCESS_INFOW: session id, process id, process name, user SID.
+        $stride = 8 + 2 * [IntPtr]::Size
+        for ($i = 0; $i -lt $count; $i++) {
+            $row = [IntPtr]::Add($rows, $i * $stride)
+            $name = [Runtime.InteropServices.Marshal]::ReadIntPtr($row, 8)
+            if ([Runtime.InteropServices.Marshal]::PtrToStringUni($name) -ine 'WindowsTerminal.exe') { continue }
+            $sid = [Runtime.InteropServices.Marshal]::ReadIntPtr($row, 8 + [IntPtr]::Size)
+            $user = $null
+            if ($sid -ne [IntPtr]::Zero) {
+                try { $user = [Security.Principal.SecurityIdentifier]::new($sid).Value }
+                catch [ArgumentException] {} # Unknown identity cannot rule out the host.
+            }
+            [pscustomobject]@{ Id = [Runtime.InteropServices.Marshal]::ReadInt32($row, 4); User = $user }
+        }
+    } finally { $api::WTSFreeMemory($rows) }
+}
+
+function HostFamily([uint32] $processId) {
+    $api = HostApi
+    # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    $handle = $api::OpenProcess(0x101000, 0, $processId)
+    if ($handle -eq [IntPtr]::Zero) { throw 'could not inspect potential host' }
+    try {
+        $status = $api::WaitForSingleObject($handle, 0)
+        if ($status -eq 0) { return } # This process already exited.
+        if ($status -ne 258) { throw 'could not check potential host' }
+        $size = [uint32]256
+        $family = [Text.StringBuilder]::new([int]$size)
+        $status = $api::GetPackageFamilyName($handle, [ref]$size, $family)
+        if ($status -eq 15700) { return } # APPMODEL_ERROR_NO_PACKAGE
+        if ($status -ne 0 -or $family.Length -eq 0) { throw 'could not identify potential host package' }
+        return $family.ToString()
+    } finally { $null = $api::CloseHandle($handle) }
+}
+
 function OtherHost {
-    return [Diagnostics.Process]::GetProcessesByName('WindowsTerminal').Length -ne 0
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try { $user = $identity.User.Value }
+    finally { $identity.Dispose() }
+    if (-not $user -or -not $plan.host_families) { return $true }
+    foreach ($hostProcess in (TerminalProcesses)) {
+        if ($hostProcess.User -and $hostProcess.User -cne $user) { continue }
+        if ($plan.host_families -icontains (HostFamily $hostProcess.Id)) { return $true }
+    }
+    return $false
 }
 
 function Copilot([string] $arguments) {
@@ -102,8 +177,8 @@ function Unchanged {
     return (UnconfiguredPolicy) -and -not (OtherHost) -and (Missing $plan.source) -and
         $budget.ElapsedMilliseconds -lt 12000 -and
         [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -le $plan.expires -and
-        (Digest $plan.terminal_settings) -ceq $plan.terminal_fingerprint -and
-        (Digest $settings) -ceq $plan.config -and (Digest $legacy) -ceq $plan.legacy
+        (Digest $settings) -ceq $plan.config -and (Digest $legacy) -ceq $plan.legacy -and
+        (Digest $plan.terminal_settings) -ceq $plan.terminal_fingerprint
 }
 
 function Authorized {
