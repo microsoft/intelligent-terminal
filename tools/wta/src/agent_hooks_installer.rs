@@ -1273,20 +1273,28 @@ pub fn apply_install_plan(plan: &[(CliKind, InstallAction)]) -> Vec<InstallFailu
         tracing::debug!(target: "agent_hooks", "no HOME/USERPROFILE; skipping");
         return Vec::new();
     };
-    apply_install_plan_locked(plan, &home)
+    apply_install_plan_locked(plan, &home, &|| true)
 }
 
 fn apply_install_plan_locked(
     plan: &[(CliKind, InstallAction)],
     home: &Path,
+    allowed: &dyn Fn() -> bool,
 ) -> Vec<InstallFailure> {
-    apply_install_plan_locked_with(plan, home, |cli, action| match action {
-        InstallAction::Skip => None,
-        InstallAction::Install => match install_one(cli, home) {
-            InstallOutcome::Failed(reason) => Some(reason),
-            InstallOutcome::Installed | InstallOutcome::Skipped => None,
-        },
-        InstallAction::Upgrade => upgrade_one_cli(cli, home, read_bundled_version(cli)).err(),
+    apply_install_plan_locked_with(plan, home, |cli, action| {
+        if check_plugin_mutation(allowed).is_err() {
+            return None;
+        }
+        match action {
+            InstallAction::Skip => None,
+            InstallAction::Install => match install_one(cli, home, allowed) {
+                InstallOutcome::Failed(reason) => Some(reason),
+                InstallOutcome::Installed | InstallOutcome::Skipped => None,
+            },
+            InstallAction::Upgrade => {
+                upgrade_one_cli(cli, home, read_bundled_version(cli), allowed).err()
+            }
+        }
     })
 }
 
@@ -1490,7 +1498,7 @@ fn reconcile_agent_hooks_filtered(
     let spawn_failures = if plan.is_empty() {
         Vec::new()
     } else if let Some(home) = home_dir() {
-        apply_install_plan_locked(&plan, &home)
+        apply_install_plan_locked(&plan, &home, &|| true)
     } else {
         Vec::new()
     };
@@ -1515,6 +1523,7 @@ fn reconcile_agent_hooks_filtered(
 /// The detached worker already holds the WTA mutation mutex and its lifecycle
 /// lease. Use the same startup decision and guarded install/upgrade dispatch,
 /// without entering the public reconciliation entry point and taking a lock.
+/// Recheck its live authorization for every mutation, not just for planning.
 fn reconcile_detached_provider_locked(
     kind: CliKind,
     deadline: std::time::Instant,
@@ -1532,21 +1541,21 @@ fn reconcile_detached_provider_locked(
         let plan = guarded_startup_plan(CliScope::One(kind), &report, Some(&home), false, |_| {
             allowed()
         });
-        for failure in apply_install_plan_locked(&plan, &home) {
+        for failure in apply_install_plan_locked(&plan, &home, &allowed) {
             tracing::debug!(target: "agent_hooks", cli = failure.cli, "detached startup hook setup did not complete");
         }
     });
 }
 
 /// Per-CLI dispatch for the first-run install flow.
-fn install_one(cli: CliKind, home: &Path) -> InstallOutcome {
+fn install_one(cli: CliKind, home: &Path, allowed: &dyn Fn() -> bool) -> InstallOutcome {
     match cli {
-        CliKind::Copilot => install_for_copilot(home),
-        CliKind::Claude => install_for_claude(home),
-        CliKind::Gemini => install_for_gemini(home),
-        CliKind::Codex => install_for_codex(home),
-        CliKind::OpenCode => install_for_opencode(home),
-        CliKind::Antigravity => antigravity::install(home),
+        CliKind::Copilot => install_for_copilot(home, allowed),
+        CliKind::Claude => install_for_claude(home, allowed),
+        CliKind::Gemini => install_for_gemini(allowed),
+        CliKind::Codex => install_for_codex(allowed),
+        CliKind::OpenCode => opencode::install(home, allowed),
+        CliKind::Antigravity => antigravity::install(home, allowed),
     }
 }
 
@@ -1591,12 +1600,11 @@ fn cli_binary_on_path(cli: CliKind) -> bool {
 /// have added.
 ///
 /// Steps:
-///   1. Strip any wta-tagged top-level `hooks` block left behind by
-///      pre-plugin-install wta builds (so duplicate entries don't fire).
-///   2. Resolve the static `claude/` bundle directory.
-///   3. Spawn `claude plugin marketplace add <bundle>/claude`.
+///   1. Preserve legacy or unreadable hook settings by skipping those profiles.
+///   2. Resolve the static `claude/` bundle and stage a readable copy if needed.
+///   3. Spawn `claude plugin marketplace add` for the verified source.
 ///   4. Spawn `claude plugin install wt-agent-hooks@wt-local`.
-fn install_for_claude(home: &Path) -> InstallOutcome {
+fn install_for_claude(home: &Path, allowed: &dyn Fn() -> bool) -> InstallOutcome {
     if !cli_binary_on_path(CliKind::Claude) {
         tracing::debug!(
             target: "agent_hooks",
@@ -1619,7 +1627,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
         }
     };
 
-    if let Err(e) = prepare_claude_install(&claude_dir, &bundle_dir, true) {
+    if let Err(e) = prepare_claude_install(&claude_dir, &bundle_dir, true, allowed) {
         tracing::warn!(
             target: "agent_hooks",
             err = %e,
@@ -1634,6 +1642,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
         &["plugin", "install", &plugin_ref],
         "agent_hooks",
         &[],
+        allowed,
     ) {
         tracing::warn!(
             target: "agent_hooks",
@@ -1658,7 +1667,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
 /// Trust step: after install, the user must run `/hooks` inside Codex
 /// to trust the plugin before any events fire. That's documented in
 /// the slice-C README; this function returns success on registration.
-fn install_for_codex(_home: &Path) -> InstallOutcome {
+fn install_for_codex(allowed: &dyn Fn() -> bool) -> InstallOutcome {
     if !cli_binary_on_path(CliKind::Codex) {
         tracing::debug!(
             target: "agent_hooks",
@@ -1682,8 +1691,29 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
         }
     };
 
-    let bundle_path = bundle_dir.to_string_lossy().into_owned();
-    if let Err(e) = codex_marketplace_add(&bundle_path) {
+    // Explicit setup must not replace a different source. The shared
+    // servicing path owns stale registrations.
+    if !provider_marketplaces::codex_setup_source_is_safe(&bundle_dir) {
+        return InstallOutcome::Failed(
+            "codex plugin marketplace add failed: Codex marketplace points to a different source"
+                .into(),
+        );
+    }
+    install_codex_plugins("codex", &bundle_dir.to_string_lossy(), allowed)
+}
+
+fn install_codex_plugins(
+    exe: &str,
+    bundle_path: &str,
+    allowed: &dyn Fn() -> bool,
+) -> InstallOutcome {
+    if let Err(e) = run_plugin_cli(
+        exe,
+        &["plugin", "marketplace", "add", bundle_path],
+        "agent_hooks",
+        &[],
+        allowed,
+    ) {
         tracing::warn!(
             target: "agent_hooks",
             err = %e,
@@ -1693,7 +1723,13 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
     }
 
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
-    match run_plugin_cli("codex", &["plugin", "add", &plugin_ref], "agent_hooks", &[]) {
+    match run_plugin_cli(
+        exe,
+        &["plugin", "add", &plugin_ref],
+        "agent_hooks",
+        &[],
+        allowed,
+    ) {
         Ok(()) => InstallOutcome::Installed,
         Err(e) => {
             tracing::warn!(
@@ -1707,24 +1743,8 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
     }
 }
 
-/// Register on explicit setup; a different source must never be removed to
-/// make setup succeed. The shared servicing path owns stale registrations.
-fn codex_marketplace_add(bundle_path: &str) -> Result<(), std::io::Error> {
-    if !provider_marketplaces::codex_setup_source_is_safe(Path::new(bundle_path)) {
-        return Err(std::io::Error::other(
-            "Codex marketplace points to a different source",
-        ));
-    }
-    run_plugin_cli(
-        "codex",
-        &["plugin", "marketplace", "add", bundle_path],
-        "agent_hooks",
-        &[],
-    )
-}
-
 /// Install hooks for Copilot CLI by spawning `copilot plugin install`.
-fn install_for_copilot(home: &Path) -> InstallOutcome {
+fn install_for_copilot(home: &Path, allowed: &dyn Fn() -> bool) -> InstallOutcome {
     if !cli_binary_on_path(CliKind::Copilot) {
         tracing::debug!(
             target: "copilot_hooks",
@@ -1767,6 +1787,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
             &["plugin", "marketplace", "add", &bundle_path],
             "copilot_hooks",
             &[],
+            allowed,
         ) {
             return InstallOutcome::Failed(format!("copilot plugin marketplace add failed: {e}"));
         }
@@ -1789,6 +1810,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
         &["plugin", "install", &plugin_ref],
         "copilot_hooks",
         &[],
+        allowed,
     ) {
         tracing::warn!(
             target: "copilot_hooks",
@@ -1803,7 +1825,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
     // Copilot rejected as an invalid marketplace name). Remove the stale
     // folder so users don't see two copies of the plugin on disk.
     let stale = copilot_dir.join("installed-plugins").join("_direct");
-    if stale.is_dir() {
+    if stale.is_dir() && check_plugin_mutation(allowed).is_ok() {
         if let Err(e) = fs::remove_dir_all(&stale) {
             tracing::warn!(
                 target: "copilot_hooks",
@@ -1823,7 +1845,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
 }
 
 /// Install hooks for Gemini CLI by spawning `gemini extensions install`.
-fn install_for_gemini(_home: &Path) -> InstallOutcome {
+fn install_for_gemini(allowed: &dyn Fn() -> bool) -> InstallOutcome {
     if !cli_binary_on_path(CliKind::Gemini) {
         tracing::debug!(
             target: "gemini_hooks",
@@ -1890,6 +1912,7 @@ fn install_for_gemini(_home: &Path) -> InstallOutcome {
         &[("GEMINI_CLI_TRUST_WORKSPACE", "true")],
         "gemini_hooks",
         &["already installed", "installed successfully and enabled"],
+        allowed,
     ) {
         Ok(()) => InstallOutcome::Installed,
         Err(e) => {
@@ -1925,10 +1948,6 @@ fn opencode_support_dir(home: &Path) -> PathBuf {
 #[cfg(test)]
 fn copy_opencode_bundle(source: &Path, home: &Path) -> std::io::Result<()> {
     opencode::copy_bundle(source, home, opencode::ApiVariant::V1)
-}
-
-fn install_for_opencode(home: &Path) -> InstallOutcome {
-    opencode::install(home)
 }
 
 // ---------------------------------------------------------------------------
@@ -3549,7 +3568,7 @@ struct CliRunOutcome {
 /// resolve through `which::which` first to get the full path
 /// (including the extension) and spawn that.
 fn run_plugin_cli_capture(exe: &str, args: &[&str]) -> std::io::Result<CliRunOutcome> {
-    run_plugin_cli_capture_with_env(exe, args, &[])
+    run_plugin_cli_capture_in(exe, args, &[], None, None)
 }
 
 /// Spawn `<exe> <args...>` on a background thread and return a handle the
@@ -3657,25 +3676,12 @@ fn join_or_run_plugin_cli(
     }
 }
 
-/// Same as [`run_plugin_cli_capture`] but injects the supplied
-/// `(name, value)` pairs into the spawned child's environment.
-/// Used by `install_for_gemini` to set
-/// `GEMINI_CLI_TRUST_WORKSPACE=true` so `gemini extensions install`
-/// doesn't hang on the headless folder-trust prompt; behaves
-/// identically to `run_plugin_cli_capture` when `env` is empty.
-fn run_plugin_cli_capture_with_env(
-    exe: &str,
-    args: &[&str],
-    env: &[(&str, &str)],
-) -> std::io::Result<CliRunOutcome> {
-    run_plugin_cli_capture_in(exe, args, env, None)
-}
-
 fn run_plugin_cli_capture_in(
     exe: &str,
     args: &[&str],
     env: &[(&str, &str)],
     cwd: Option<&Path>,
+    mutation_allowed: Option<&dyn Fn() -> bool>,
 ) -> std::io::Result<CliRunOutcome> {
     use std::process::Stdio;
     let resolved = which::which(exe).ok();
@@ -3716,10 +3722,22 @@ fn run_plugin_cli_capture_in(
             _ => {}
         }
         let active = || std::time::Instant::now() < deadline;
+        let authorize = || {
+            let Some(allowed) = mutation_allowed else {
+                return active().then_some(None);
+            };
+            // Serialize the last recheck and child resume with a settings
+            // save, but release the lock while the provider runs.
+            let lock = restore_process::commit_lock(&|| check_plugin_mutation(allowed).is_ok())?;
+            check_plugin_mutation(allowed).ok().map(|()| Some(lock))
+        };
+        if let Some(allowed) = mutation_allowed {
+            check_plugin_mutation(allowed)?;
+        }
         return restore_process::capture_with_timeout(
             cmd,
             &active,
-            &|| active().then_some(()),
+            &authorize,
             deadline.saturating_duration_since(std::time::Instant::now()),
             false,
         )
@@ -3733,6 +3751,9 @@ fn run_plugin_cli_capture_in(
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
+    if let Some(allowed) = mutation_allowed {
+        check_plugin_mutation(allowed)?;
+    }
     let output = cmd.output()?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -3765,6 +3786,19 @@ fn run_plugin_cli_capture_in(
 
 thread_local! {
     static PLUGIN_DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn check_plugin_mutation(allowed: &dyn Fn() -> bool) -> std::io::Result<()> {
+    if PLUGIN_DEADLINE
+        .get()
+        .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+    {
+        return Err(std::io::ErrorKind::TimedOut.into());
+    }
+    if !allowed() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
 }
 
 fn with_plugin_deadline<R>(deadline: Option<std::time::Instant>, run: impl FnOnce() -> R) -> R {
@@ -3800,13 +3834,14 @@ fn run_plugin_cli(
     args: &[&str],
     log_target: &str,
     idempotency_substrings: &[&str],
+    allowed: &dyn Fn() -> bool,
 ) -> std::io::Result<()> {
-    run_plugin_cli_with_env(exe, args, &[], log_target, idempotency_substrings)
+    run_plugin_cli_with_env(exe, args, &[], log_target, idempotency_substrings, allowed)
 }
 
 /// Same as [`run_plugin_cli`] but injects the supplied `(name, value)`
 /// pairs into the spawned child's environment. See
-/// [`run_plugin_cli_capture_with_env`] for the underlying mechanics
+/// [`run_plugin_cli_capture_in`] for the underlying mechanics
 /// and the `install_for_gemini` use case.
 fn run_plugin_cli_with_env(
     exe: &str,
@@ -3814,8 +3849,9 @@ fn run_plugin_cli_with_env(
     env: &[(&str, &str)],
     _log_target: &str,
     idempotency_substrings: &[&str],
+    allowed: &dyn Fn() -> bool,
 ) -> std::io::Result<()> {
-    let outcome = run_plugin_cli_capture_with_env(exe, args, env)?;
+    let outcome = run_plugin_cli_capture_in(exe, args, env, None, Some(allowed))?;
     if !outcome.success {
         if matches_idempotency_substring(&outcome.stdout, &outcome.stderr, idempotency_substrings) {
             tracing::info!(
@@ -3880,12 +3916,18 @@ fn is_under_windows_apps(path: &Path) -> bool {
 
 // The existing Claude installer needs a readable source for recursive
 // copies. This is never called from the package maintenance command.
-fn prepare_claude_install(profile: &Path, bundle: &Path, install: bool) -> std::io::Result<()> {
+fn prepare_claude_install(
+    profile: &Path,
+    bundle: &Path,
+    install: bool,
+    allowed: &dyn Fn() -> bool,
+) -> std::io::Result<()> {
     let staged = is_under_windows_apps(bundle)
         .then(crate::runtime_paths::intelligent_terminal_local_root)
         .flatten()
         .map(|root| root.join(STAGING_SUBDIR).join(CliKind::Claude.dir_name()));
-    let (target, target_matches) = prepare_claude_payload(profile, bundle, staged.as_deref())?;
+    let (target, target_matches) =
+        prepare_claude_payload(profile, bundle, staged.as_deref(), allowed)?;
     if install || !target_matches {
         run_plugin_cli(
             "claude",
@@ -3899,6 +3941,7 @@ fn prepare_claude_install(profile: &Path, bundle: &Path, install: bool) -> std::
             ],
             "agent_hooks",
             &[],
+            allowed,
         )?;
     }
     Ok(())
@@ -3911,6 +3954,7 @@ fn prepare_claude_payload<'a>(
     profile: &Path,
     bundle: &'a Path,
     staged: Option<&'a Path>,
+    allowed: &dyn Fn() -> bool,
 ) -> std::io::Result<(&'a Path, bool)> {
     if protect_hook_setting(&profile.join("settings.json"), has_legacy_claude_hooks) {
         return Err(std::io::Error::other(
@@ -3925,6 +3969,7 @@ fn prepare_claude_payload<'a>(
         ));
     }
     if let Some(dir) = staged {
+        check_plugin_mutation(allowed)?;
         restage_bundle_dir(bundle, dir)?;
     }
     Ok((target, target_matches))
@@ -4196,6 +4241,7 @@ fn uninstall_for_codex(home: Option<&Path>) -> CliUninstallResult {
         &["plugin", "remove", &plugin_ref],
         "agent_hooks",
         &["not installed"],
+        &|| true,
     ) {
         Ok(()) => {
             result.plugin_uninstalled = Some(true);
@@ -4221,6 +4267,7 @@ fn uninstall_for_codex(home: Option<&Path>) -> CliUninstallResult {
             "not configured",
             "not installed",
         ],
+        &|| true,
     ) {
         Ok(()) => {
             result.marketplace_removed = Some(true);
@@ -4911,6 +4958,7 @@ fn upgrade_one_cli(
     cli: CliKind,
     home: &Path,
     bundle_version: Option<Version>,
+    allowed: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     let probe = probe_installed(cli, home);
     let installed = match probe {
@@ -4950,9 +4998,9 @@ fn upgrade_one_cli(
     let succeeded = match action {
         UpgradeAction::Skip(_) => true,
         UpgradeAction::UpdatePlugin => match cli {
-            CliKind::Copilot => upgrade_copilot(home),
-            CliKind::Claude => upgrade_claude(home),
-            CliKind::Antigravity => antigravity::install(home).installed(),
+            CliKind::Copilot => upgrade_copilot(home, allowed),
+            CliKind::Claude => upgrade_claude(home, allowed),
+            CliKind::Antigravity => antigravity::install(home, allowed).installed(),
             CliKind::Codex => {
                 // Defensive: `decide_upgrade` for Codex always returns
                 // `CodexReinstall` (Codex has no `plugin update`
@@ -4991,10 +5039,10 @@ fn upgrade_one_cli(
                 false
             }
         },
-        UpgradeAction::CodexReinstall => upgrade_codex(home),
-        UpgradeAction::GeminiUpdateInPlace => upgrade_gemini_in_place(),
-        UpgradeAction::GeminiReinstall => upgrade_gemini_reinstall(home),
-        UpgradeAction::OpenCodeCopy => install_for_opencode(home).installed(),
+        UpgradeAction::CodexReinstall => upgrade_codex(allowed),
+        UpgradeAction::GeminiUpdateInPlace => upgrade_gemini_in_place(allowed),
+        UpgradeAction::GeminiReinstall => upgrade_gemini_reinstall(allowed),
+        UpgradeAction::OpenCodeCopy => opencode::install(home, allowed).installed(),
     };
     if succeeded {
         Ok(())
@@ -5012,7 +5060,7 @@ fn upgrade_one_cli(
     }
 }
 
-fn upgrade_copilot(home: &Path) -> bool {
+fn upgrade_copilot(home: &Path, allowed: &dyn Fn() -> bool) -> bool {
     let Some(bundle_dir) = bundle::resolve_cli_dir(CliKind::Copilot) else {
         tracing::warn!(target: "copilot_hooks", "bundle unresolvable; cannot upgrade");
         return false;
@@ -5039,6 +5087,7 @@ fn upgrade_copilot(home: &Path) -> bool {
         &["plugin", "update", &plugin_ref],
         "copilot_hooks",
         &[],
+        allowed,
     ) {
         Ok(()) => true,
         Err(e) => {
@@ -5053,7 +5102,7 @@ fn upgrade_copilot(home: &Path) -> bool {
     }
 }
 
-fn upgrade_claude(home: &Path) -> bool {
+fn upgrade_claude(home: &Path, allowed: &dyn Fn() -> bool) -> bool {
     let Some(bundle_dir) = bundle::resolve_cli_dir(CliKind::Claude) else {
         tracing::warn!(target: "agent_hooks", "claude bundle unresolvable; cannot upgrade");
         return false;
@@ -5061,7 +5110,7 @@ fn upgrade_claude(home: &Path) -> bool {
     let Some(profile) = provider_marketplaces::profile_for(CliKind::Claude, Some(home)) else {
         return false;
     };
-    if let Err(error) = prepare_claude_install(&profile, &bundle_dir, false) {
+    if let Err(error) = prepare_claude_install(&profile, &bundle_dir, false, allowed) {
         tracing::warn!(target: "agent_hooks", %error, "Claude plugin preparation failed");
         return false;
     }
@@ -5072,6 +5121,7 @@ fn upgrade_claude(home: &Path) -> bool {
         &["plugin", "update", &plugin_ref],
         "agent_hooks",
         &[],
+        allowed,
     ) {
         Ok(()) => true,
         Err(e) => {
@@ -5089,7 +5139,7 @@ fn upgrade_claude(home: &Path) -> bool {
 /// Codex `plugin add` updates an existing cache without uninstalling it.
 /// This runs only from the ordinary authorized hook upgrade path, not catalog
 /// maintenance, and must not re-enable a disabled plugin.
-fn upgrade_codex(_home: &Path) -> bool {
+fn upgrade_codex(allowed: &dyn Fn() -> bool) -> bool {
     let Some(bundle) = bundle::resolve_cli_dir(CliKind::Codex) else {
         return false;
     };
@@ -5097,10 +5147,17 @@ fn upgrade_codex(_home: &Path) -> bool {
         return false;
     }
     let plugin_ref = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
-    run_plugin_cli("codex", &["plugin", "add", &plugin_ref], "agent_hooks", &[]).is_ok()
+    run_plugin_cli(
+        "codex",
+        &["plugin", "add", &plugin_ref],
+        "agent_hooks",
+        &[],
+        allowed,
+    )
+    .is_ok()
 }
 
-fn upgrade_gemini_in_place() -> bool {
+fn upgrade_gemini_in_place(allowed: &dyn Fn() -> bool) -> bool {
     // `extensions update` upstream yargs does NOT accept `--consent` /
     // `--skip-settings` (those are install-only flags). Keep
     // GEMINI_CLI_TRUST_WORKSPACE which is honored as a generic
@@ -5111,6 +5168,7 @@ fn upgrade_gemini_in_place() -> bool {
         &[("GEMINI_CLI_TRUST_WORKSPACE", "true")],
         "gemini_hooks",
         &[],
+        allowed,
     ) {
         Ok(()) => true,
         Err(e) => {
@@ -5128,7 +5186,7 @@ fn upgrade_gemini_in_place() -> bool {
 /// stale (typical after an MSIX version-dir bump). Captures the
 /// `isActive` state via `gemini extensions list -o json` before
 /// uninstall so we can restore the disabled flag after reinstall.
-fn upgrade_gemini_reinstall(home: &Path) -> bool {
+fn upgrade_gemini_reinstall(allowed: &dyn Fn() -> bool) -> bool {
     // 1. Capture enabled/disabled state. If the list spawn fails, assume
     //    enabled (the post-install default); we'd rather re-enable
     //    something the user disabled than leave them with a broken
@@ -5154,6 +5212,7 @@ fn upgrade_gemini_reinstall(home: &Path) -> bool {
         &["extensions", "uninstall", GEMINI_EXTENSION_DIR_NAME],
         "gemini_hooks",
         &["extension not found", "successfully uninstalled"],
+        allowed,
     ) {
         Ok(()) => true,
         Err(e) => {
@@ -5169,7 +5228,7 @@ fn upgrade_gemini_reinstall(home: &Path) -> bool {
     // 3. Reinstall pointing at the current bundle dir. Reuse the
     //    existing install flow so we pick up the same staging /
     //    consent / libuv-crash tolerances.
-    let install_succeeded = install_for_gemini(home).installed();
+    let install_succeeded = install_for_gemini(allowed).installed();
 
     // 4. Restore disabled state if needed.
     let state_restored = if !was_enabled {
@@ -5178,6 +5237,7 @@ fn upgrade_gemini_reinstall(home: &Path) -> bool {
             &["extensions", "disable", GEMINI_EXTENSION_DIR_NAME],
             "gemini_hooks",
             &[],
+            allowed,
         ) {
             Ok(()) => true,
             Err(e) => {

@@ -664,7 +664,7 @@ fn copy_bundle_with_writer(
     )
 }
 
-pub(super) fn install(home: &Path) -> InstallOutcome {
+pub(super) fn install(home: &Path, allowed: &dyn Fn() -> bool) -> InstallOutcome {
     let Some(executable) = crate::agent_check::find_exe("opencode") else {
         return InstallOutcome::Skipped;
     };
@@ -675,6 +675,9 @@ pub(super) fn install(home: &Path) -> InstallOutcome {
     let Some(source) = bundle::resolve_cli_dir(CliKind::OpenCode) else {
         return InstallOutcome::Failed("OpenCode hook bundle is unavailable".into());
     };
+    if check_plugin_mutation(allowed).is_err() {
+        return InstallOutcome::Skipped;
+    }
     match copy_bundle(&source, home, variant) {
         Ok(()) => InstallOutcome::Installed,
         Err(error) => {

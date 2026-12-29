@@ -401,7 +401,7 @@ pub(super) fn with_staged_bundle(
     }
 }
 
-pub(super) fn install(home: &Path) -> InstallOutcome {
+pub(super) fn install(home: &Path, allowed: &dyn Fn() -> bool) -> InstallOutcome {
     if !cli_binary_on_path(CliKind::Antigravity) {
         tracing::debug!(target: "agent_hooks", "agy is not installed; skipping Antigravity hooks");
         return InstallOutcome::Skipped;
@@ -414,7 +414,7 @@ pub(super) fn install(home: &Path) -> InstallOutcome {
             .join(STAGING_SUBDIR)
             .join("antigravity");
         install_with(home, &source, &staging_root, |exe, args, environment| {
-            run_plugin_cli_with_env(exe, args, environment, "agent_hooks", &[])
+            run_plugin_cli_with_env(exe, args, environment, "agent_hooks", &[], allowed)
         })
     })();
     match result {
@@ -558,7 +558,7 @@ pub(super) fn uninstall(home: Option<&Path>) -> CliUninstallResult {
         home,
         cli_binary_on_path(CliKind::Antigravity),
         |exe, args, environment| {
-            run_plugin_cli_with_env(exe, args, environment, "agent_hooks", &[])
+            run_plugin_cli_with_env(exe, args, environment, "agent_hooks", &[], &|| true)
         },
     )
 }

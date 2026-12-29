@@ -1571,7 +1571,7 @@ fn prepare_claude_receipt_payload(
     } else {
         None
     };
-    super::prepare_claude_payload(profile, current_bundle, stage.as_deref())
+    super::prepare_claude_payload(profile, current_bundle, stage.as_deref(), &|| true)
         .map(|(target, _)| target.to_path_buf())
 }
 

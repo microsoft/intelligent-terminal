@@ -627,8 +627,10 @@ but a host that cannot be ruled out does. It skips disabled plugins, unknown
 sources and marketplaces used by other plugins. Terminal records removals
 separately for each agent and profile so the next startup can restore them
 without changing your other agent settings. Neither startup nor exit waits for
-the command. Startup rechecks saved settings before restoring removed hooks or
-installing new ones. With **Session management** off, startup can still update
+the command. Startup rechecks saved settings before restoring removed hooks
+and before each automatic setup command. Saving **Session management** off
+after marketplace registration still stops the subsequent plugin install.
+With **Session management** off, startup can still update
 the source path of an existing Terminal-owned marketplace without restoring
 or enabling hooks. Terminal records a verified source change alongside any
 existing cleanup record so it can keep the marketplace current across later

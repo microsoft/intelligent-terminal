@@ -3521,12 +3521,52 @@ fn bounded_startup_provider_accepts_an_npm_style_command_shim() {
     fs::write(&shim, "@echo off\r\necho fixture-shim\r\n").unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
     let output = with_plugin_deadline(Some(deadline), || {
-        run_plugin_cli_capture_in(shim.to_str().unwrap(), &[], &[], Some(&dir))
+        run_plugin_cli_capture_in(shim.to_str().unwrap(), &[], &[], Some(&dir), None)
     })
     .unwrap();
     assert!(output.success);
     assert_eq!(output.stdout.trim(), "fixture-shim");
     assert!(PLUGIN_DEADLINE.get().is_none());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn detached_setup_honors_saved_sessions_off_between_registration_and_install() {
+    let dir = unique_dir("startup-provider-sessions-off");
+    let settings = dir.join("settings.json");
+    fs::write(&settings, r#"{"agentSessionManagementEnabled":true}"#).unwrap();
+    let shim = dir.join("fixture.cmd");
+    fs::write(
+        &shim,
+        concat!(
+            "@echo off\r\n",
+            "if \"%~2\"==\"marketplace\" (\r\n",
+            "  echo registered>\"%~dp0registered\"\r\n",
+            "  echo {\"agentSessionManagementEnabled\":false}>\"%~dp0settings.json\"\r\n",
+            "  exit /b 0\r\n",
+            ")\r\n",
+            "echo installed>\"%~dp0installed\"\r\n",
+            "exit /b 0\r\n",
+        ),
+    )
+    .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    let allowed = || restore_process::reconciliation_sessions_enabled(&settings);
+    assert!(allowed());
+    let outcome = with_plugin_deadline(Some(deadline), || {
+        install_codex_plugins(shim.to_str().unwrap(), dir.to_str().unwrap(), &allowed)
+    });
+    assert!(dir.join("registered").is_file());
+    assert!(!allowed());
+    assert!(!dir.join("installed").exists());
+    assert!(
+        matches!(outcome, InstallOutcome::Failed(reason) if reason.starts_with("codex plugin add wt-agent-hooks@wt-local failed:"))
+    );
+    // Explicit installation is not governed by the detached worker's live setting.
+    assert!(
+        install_codex_plugins(shim.to_str().unwrap(), dir.to_str().unwrap(), &|| true).installed()
+    );
+    assert!(dir.join("installed").is_file());
     fs::remove_dir_all(dir).unwrap();
 }
 
