@@ -305,6 +305,24 @@ class PrepareIntegrationTests(unittest.TestCase):
             self.assertEqual(reviewed.decode("utf-8"), report["source_evidence"][relative]["head"]["text"])
             self.assertEqual("AXSTATIC001", report["static_findings"][0]["rule"])
 
+    def test_hosted_source_includes_unscanned_host_uia_without_expanding_standalone_scope(self):
+        with self.source_fixture() as (workspace, root, _, base):
+            relative = "src/host/AccessibilityNotifier.cpp"
+            path = root / relative
+            path.parent.mkdir(parents=True)
+            path.write_text("// New host notification source.\n", encoding="utf-8")
+            MODULE._git(root, "add", ".")
+            MODULE._git(root, "commit", "-qm", "Host notification change")
+            head = MODULE._git(root, "rev-parse", "HEAD").strip()
+            output = workspace / "prepared.json"
+            MODULE.prepare(root, base, head, output)
+            self.assertEqual([], json.loads(output.read_text())["changed_files"])
+            MODULE.prepare(root, base, head, output, hosted=True)
+            report = json.loads(output.read_text())
+            self.assertEqual([relative], report["changed_files"])
+            self.assertEqual("added", report["source_evidence"][relative]["change"])
+            self.assertEqual([], report["static_findings"])
+
     def test_prepare_cli_rejects_changed_files_override(self):
         with self.source_fixture() as (workspace, root, path, base):
             override = workspace / "files.txt"

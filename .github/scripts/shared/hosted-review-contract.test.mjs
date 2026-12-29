@@ -7,7 +7,6 @@ const workflow = file => readFileSync(new URL(file, workflows), 'utf8');
 
 const reviewStages = [
   'accessibility',
-  'accessibility-triage',
   'architecture-design',
   'globalization',
   'localization',

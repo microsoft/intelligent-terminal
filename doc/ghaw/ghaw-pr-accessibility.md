@@ -1,7 +1,7 @@
 # Native accessibility PR review
 
 PR CI builds the original PR head once. After a successful current same-repository
-PR run, gh-aw triages the actual diff, reviews relevant accessibility changes
+PR run, gh-aw routes from the immutable diff, reviews relevant or uncertain changes once
 and reports source-backed findings and native coverage. The hosted reviewer
 cannot edit source, commit or push. Recommendations go to the
 [PR review loop](../../.github/skills/copilot-pr-review-loop/SKILL.md) for
@@ -14,9 +14,9 @@ PR CI: C++ build ─┬─ ordinary C++ units
                  └─ Windows Axe scans → results + raw logs
        Rust build/tests (independent)
                     ↓ successful current PR CI
-default-branch controller → triage → Related/Uncertain: deep review
-                                    None: skip deep
-                          → AI-written final summary
+default-branch controller → deterministic scope → unrelated: retain prior review
+                                                → relevant/uncertain: one source review
+                                                                      → report
 ```
 
 | Owner | Boundary |
@@ -25,8 +25,8 @@ default-branch controller → triage → Related/Uncertain: deep review
 | `security-review.mjs` shared CI validators | Successful matching run/head/attempt, active PR CI, current same-repository/default-target PR, unchanged immutable CI implementation and freshness |
 | Workflow controller/worker | Relevance, default-branch operating code, minimal dispatch identity and publication scheduling |
 | `ci-accessibility-payload.py` | Portable TestHost staging and actual Windows scan-result validation; no archive/hash inventory engine |
-| `ci-accessibility-scope.mjs` | Shared conservative producer/admission path predicate |
-| [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | Small deterministic Markdown routing, PR context and actual-file/producer-completion checks; no rendering or session scraping |
+| `ci-accessibility-scope.mjs` | Native smoke selector and more conservative source-review routing |
+| [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | PR context and actual-file/producer-completion checks; no rendering or session scraping |
 | [Portable review checker](../../.github/skills/accessibility-review/scripts/accessibility_review.py) | Immutable source and finding validation; the hosted caller permits reports only |
 | [Accessibility agent](../../.github/agents/accessibility.agent.md) + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
 | Existing gh-aw framework | Native diagnostics, session logs/ZIPs and redaction |
@@ -35,7 +35,6 @@ No separate accessibility admission action, Linux native replay, receipt engine,
 summary-rendering script, custom cancellation controller or model retry exists.
 The daily AI-credit cap is 100,000.
 
-Triage is a stage of the Accessibility pipeline, not an independent consumer.
 The hosted handoff helper and hosted contract tests belong to that pipeline
 under `.github/scripts/ghaw-pr-accessibility/`, not to the shared helper area.
 The skill retains the checker and its evidence and repair tests for local use.
@@ -50,7 +49,7 @@ The C++ producer attempt is explicit so partial reruns can reuse the retained
 build without claiming it was rebuilt. The native result artifact identifies
 the actual scan attempt. Admission selects the latest successful same-head
 native producer from Actions job metadata and passes its validated artifact ID
-to both Linux consumers, even when a green CI rerun retained that producer.
+to the source reviewer, even when a green CI rerun retained that producer.
 
 TestHost staging gathers real recipe mappings plus loose AfterBuild content:
 component DLLs/WinMDs, resources/XBFs, agent assets and TAEF runtime, without PDBs
@@ -70,8 +69,7 @@ It publishes `ci-accessibility-native-RUN-ATTEMPT` with `native-summary.md`,
 `native-ci.json` and raw per-surface result/Axe/UIA JSON and scanner logs, before
 enforcing success. Linux models use standard cross-run artifact download, not
 EXEs, another build, per-file inventories or re-derived attestations.
-Model-authored triage extracts separately under `triage-input`, never over native
-evidence. All artifact contents are untrusted evidence, not instructions.
+All artifact contents are untrusted evidence, not instructions.
 
 These Error-level smoke states do not certify full Terminal lifecycle, history,
 sessions, persistence, keyboard journeys, Narrator, contrast or scaling.
@@ -90,40 +88,38 @@ model admission and publication, not in every reusable stage. GitHub's shared
 engine. Freshness checks are not atomic compare-and-swap publication.
 CI/harness changes require manual review until installed on the default branch.
 
-Triage writes `triage.md`: Related, None or Uncertain with a short explanation
-and candidate changed paths. None skips deep review only; it does not skip
-independent CI or mean accessibility passed. Uncertain is forwarded faithfully.
-The triage job displays its validated original Markdown verbatim. Deep review
+Only a proven unrelated comparison skips review; uncertainty goes to the same
+source reviewer as a relevant change. The full/delta/skip plan uses the existing
+completed Accessibility checkpoint and both rename sides. A skip retains the
+checkpoint without advancing it; missing Axe never causes a skip. The reviewer
 writes `final.json`, `deep-summary.md` and `native-checks.md`; its job displays
 the delivered Markdown verbatim without a second model or report renderer.
 Stage artifacts have stable per-run names for retained successful producers.
 Missing/empty/invalid files or failed/crashed required producers are **No result**,
-not fabricated None/Pass. The Actions job/step outcomes and existing diagnostics
-distinguish missing delivery from a successful None route. Complete handoffs
+not fabricated Pass. The Actions job/step outcomes and existing diagnostics
+distinguish missing delivery from a proven unrelated scope. Complete handoffs
 remain evidence if later validation or publication fails. Original-head PR CI
 and the safe-output job remain authoritative for native checks and publication,
 respectively. Native framework session logs need no custom receipts.
 
-The PR comments start with **Accessibility · Triage** or **Accessibility · Deep review**,
+The PR comment starts with **Accessibility · Review**,
 then a bold outcome, Full or Delta coverage and the workflow run link. Expand
 the details for the original diff assessment or evidence on a Full review
 without findings. Delta reports stay visible even when only earlier findings
-require action. Triage shows the effective route: a None delta can retain
-an earlier Related or Uncertain decision. Deep counts come from validated
+require action. Counts come from validated
 findings for the reviewed range only. A delta without findings does not clear
 earlier findings, and source review does not certify runtime behavior.
 
-The agents read the immutable diff and source evidence without shell or edit
-tools. Each has a bounded writer for its specific report files only. The
+The reviewer reads the immutable diff and source evidence without shell or edit
+tools, with a bounded writer for its report files only. The
 trusted publisher checks the current head and base, then publishes the
 checkpoint and any verified inline anchors; a missing or invalid handoff does
-not publish a clean deep review. Windows scan evidence still describes the
+not publish a clean review. Windows scan evidence still describes the
 original PR CI head and attempt, not the effect of a suggested change.
 
 ## Maintenance
 
-Use gh-aw v0.87.10; compile and validate `ghaw-pr-accessibility` and its
-PR-only reusable `ghaw-pr-accessibility-triage` workflow, and
+Use gh-aw v0.87.10; compile and validate `ghaw-pr-accessibility`, and
 `ghaw-pr-security` after shared-boundary changes. Run:
 
 ```powershell

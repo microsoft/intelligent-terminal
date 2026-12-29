@@ -111,10 +111,16 @@ def _is_translated_resource(path: str) -> bool:
             resource.parent.parent.name.lower() == "resources" and resource.parent.name.lower() != "en-us")
 
 
-def _changed_paths(root: Path, base: str, head: str) -> list[str]:
+def _changed_paths(root: Path, base: str, head: str, hosted: bool = False) -> list[str]:
     # Expose both sides of renames, including moves out of the UI allowlist.
     output = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=ACDMRT", base, head, "--")
-    return sorted({_normalize(path) for path in output.split("\0") if _is_relevant(path)})
+    def supported(path: str) -> bool:
+        # Host UIA source and shared native/agent consumers are valid hosted
+        # review evidence, not additions to the standalone repair allowlist.
+        return _is_relevant(path) or (hosted and path.startswith(("src/", "tools/wta/src/")) and
+                                     Path(path).suffix.lower() in UI_SUFFIXES | {".rs", ".hpp"})
+
+    return sorted({_normalize(path) for path in output.split("\0") if supported(path)})
 
 
 def _source_blob(root: Path, revision: str, path: str) -> dict[str, str] | None:
@@ -335,7 +341,8 @@ def _verify_instruction_boundary(root: Path, base: str, head: str) -> None:
 
 
 def prepare(root: Path, base: str, head: str, output: Path,
-            publication: dict[str, Any] | None = None, trusted_sha: str | None = None) -> None:
+            publication: dict[str, Any] | None = None, trusted_sha: str | None = None,
+            hosted: bool = False) -> None:
     if not re.fullmatch(r"[0-9a-fA-F]{40}", head):
         raise ValueError("head SHA must be an exact 40-character hexadecimal value")
     if not re.fullmatch(r"[0-9a-fA-F]{40}", base):
@@ -345,7 +352,9 @@ def prepare(root: Path, base: str, head: str, output: Path,
         raise ValueError("trusted SHA must be an exact 40-character hexadecimal value")
     comparison_base = _git(root, "merge-base", base, head).strip()
     _verify_instruction_boundary(root, comparison_base, head)
-    paths = _changed_paths(root, comparison_base, head)
+    if hosted and publication is not None:
+        raise ValueError("hosted accessibility prepares report evidence only")
+    paths = _changed_paths(root, comparison_base, head, hosted)
 
     findings: list[dict[str, Any]] = []
     surfaces: dict[str, list[str]] = {}
@@ -921,6 +930,7 @@ def main() -> int:
     prepare_parser.add_argument("--root", type=Path, required=True)
     prepare_parser.add_argument("--base", required=True)
     prepare_parser.add_argument("--trusted-sha")
+    prepare_parser.add_argument("--hosted", action="store_true")
     prepare_parser.add_argument("--head", required=True)
     prepare_parser.add_argument("--output", type=Path, required=True)
     prepare_parser.add_argument("--publication-branch")
@@ -943,7 +953,7 @@ def main() -> int:
             if any(value is not None for value in (args.publication_branch, args.publication_repository, args.publication_pr_number)):
                 publication = {"head_ref": args.publication_branch, "repository": args.publication_repository,
                                "pr_number": args.publication_pr_number}
-            prepare(args.root, args.base, args.head, args.output, publication, args.trusted_sha)
+            prepare(args.root, args.base, args.head, args.output, publication, args.trusted_sha, args.hosted)
         else:
             validate(
                 args.root,

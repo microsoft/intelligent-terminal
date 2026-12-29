@@ -223,7 +223,6 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
             self.assertIn(fact, skill)
         self.assertIn("caller-authorized", agent)
         workflow = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("post-fix", workflow)
         self.assertIn("one", workflow)
 
     def test_compiled_worker_reuses_native_security_ci_queue_and_publication_admission(self):
@@ -243,20 +242,19 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         self.assertEqual("${{ github.workflow_sha }}", checkout["with"]["ref"])
         boundary = next(step for step in gate["steps"]
                         if step.get("name", "").startswith("Recheck CI freshness at publication boundary"))
-        script = boundary["run"]
+        script = boundary["with"]["script"]
+        self.assertIn("admitSourceReview", script)
         self.assertIn("verifyCiSecurity({", script)
-        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', script)
+        self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", script)
         self.assertEqual("${{ github.event.inputs.ci_run_attempt }}", boundary["env"]["CI_RUN_ATTEMPT"])
         self.assertIn("publication-admission", jobs["safe_outputs"]["needs"])
         self.assertIn("needs.publication-admission.result == 'success'", jobs["safe_outputs"]["if"])
 
-    def test_skipped_triage_does_not_block_successful_deep_publication_or_checkpoint(self):
+    def test_source_only_review_still_requires_successful_publication_admission(self):
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
         jobs = worker["jobs"]
         gate = jobs["publication-admission"]
-        # A cached Related route can yield a successful Deep job with skipped Triage
-        # upstream. Every downstream job on that path must override implicit success().
-        self.assertEqual("agent", gate["needs"])
+        self.assertEqual(["admission", "agent"], gate["needs"])
         self.assertEqual("needs.agent.result == 'success' && !cancelled()", gate.get("if", "").strip())
         safe_outputs = jobs["safe_outputs"]["if"]
         self.assertIn("!cancelled()", safe_outputs)
@@ -264,9 +262,7 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         self.assertIn("needs.agent.result == 'success'", safe_outputs)
         checkpoint = jobs["checkpoints"]["if"]
         self.assertIn("!cancelled()", checkpoint)
-        self.assertIn("(needs.triage.result == 'success' || needs.safe_outputs.result == 'success')", checkpoint)
-        self.assertEqual("${{ needs.triage.result == 'success' }}",
-                         jobs["checkpoints"]["steps"][-1]["env"]["PUBLISH_TRIAGE"])
+        self.assertIn("needs.safe_outputs.result == 'success'", checkpoint)
 
     def test_accessibility_checkpoints_only_validated_reports_on_the_reviewed_head(self):
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
@@ -275,26 +271,9 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         checkpoint = jobs["checkpoints"]
         self.assertIn("safe_outputs", checkpoint["needs"])
         publish = checkpoint["steps"][-1]
-        self.assertEqual("${{ needs.safe_outputs.result == 'success' }}", publish["env"]["PUBLISH_DEEP"])
         self.assertNotIn("PUSHED_SHA", publish["env"])
         script = publish["with"]["script"]
-        self.assertIn("if (PUBLISH_DEEP === 'true')", script)
         self.assertIn("pr.head.sha !== EXPECTED_HEAD_SHA", script)
-
-    def test_compiled_worker_routes_cached_triage_when_deep_review_is_still_needed(self):
-        workflows = ROOT / ".github/workflows"
-        worker, triage = (yaml.safe_load((workflows / f"{name}.lock.yml").read_text(encoding="utf-8"))
-                          for name in ("ghaw-pr-accessibility", "ghaw-pr-accessibility-triage"))
-        jobs = worker["jobs"]
-        self.assertIn("needs.admission.outputs.triage_mode != 'skip'", jobs["triage"]["if"])
-        self.assertIn("needs.admission.outputs.triage_mode == 'skip'", jobs["triage-route"]["if"])
-        self.assertIn("needs.triage.result == 'success'", jobs["triage-route"]["if"])
-        self.assertIn("!cancelled()", jobs["agent"]["if"])
-        self.assertIn("needs.admission.outputs.mode != 'skip'", jobs["agent"]["if"])
-        for field in ("review_mode", "review_base_sha", "prior_comment_id"):
-            self.assertIn(field, jobs["triage"]["with"])
-            self.assertIn(field, triage[True]["workflow_call"]["inputs"])
-
 
 if __name__ == "__main__":
     unittest.main()

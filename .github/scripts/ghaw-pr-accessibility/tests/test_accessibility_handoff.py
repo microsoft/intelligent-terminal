@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 from unittest.mock import patch
 
 import yaml
@@ -18,7 +17,6 @@ SPEC = importlib.util.spec_from_file_location(
 )
 handoff = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(handoff)
-CHANGED = {"src/cascadia/TerminalApp/Test.xaml", "src/cascadia/TerminalApp/en-GB.resw"}
 SUMMARY = "## Outcome\nActual review.\n\n## Results\nNo findings.\n\n## Human action and limits\nRuntime gaps remain.\n"
 
 
@@ -104,29 +102,6 @@ class ReviewContextTests(unittest.TestCase):
 
 
 class MarkdownHandoffTests(unittest.TestCase):
-    def test_three_routes_preserve_original_uncertainty(self):
-        for route in ("Related", "None", "Uncertain"):
-            original = f"# {route}\n\nCannot establish runtime impact from the diff.\n\n- `src/cascadia/TerminalApp/Test.xaml`\n"
-            self.assertEqual(route, handoff.triage(original, CHANGED))
-            self.assertIn("Cannot establish", original)
-
-    def test_benign_comment_and_link_rewording_can_be_none_without_evidence_forms(self):
-        self.assertEqual("None", handoff.triage(
-            "# None\n\nOnly a XAML comment and en-GB documentation link text changed.\n",
-            CHANGED,
-        ))
-
-    def test_uncertain_does_not_require_candidates_or_further_investigation(self):
-        self.assertEqual("Uncertain", handoff.triage("# Uncertain\n\nImpact unclear.\n", CHANGED))
-
-    def test_malformed_routes_fail_closed(self):
-        for text in ("", "None", "# NONE\n\nReason", "# None\n",
-                     "# Related\n\nReason", "# None\n\n- `unrelated/file`",
-                     '# None\n\nReason\n\n- `$(touch bad)`',
-                     "# None\n\nReason\n\n- `src/cascadia/TerminalApp/Test.xaml`\n- `src/cascadia/TerminalApp/Test.xaml`"):
-            with self.subTest(text=text), self.assertRaises(ValueError):
-                handoff.triage(text, CHANGED)
-
     def test_native_requires_explicit_supported_selection(self):
         handoff.native("# Native checks: Axe.Windows\n\nRelevant settings UIA changes.")
         handoff.native("# Native checks: None\n\nSource-only change.")
@@ -137,17 +112,10 @@ class MarkdownHandoffTests(unittest.TestCase):
 
     def test_oversized_handoffs_rejected(self):
         with self.assertRaises(ValueError):
-            handoff.triage("# None\n\n" + "x" * 16384, CHANGED)
-        with self.assertRaises(ValueError):
             handoff.native("# Native checks: None\n\n" + "x" * 16384)
 
 
 class ProducerOutputTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.revision = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(dir=ROOT, prefix=".handoff-test-")
         self.addCleanup(self.directory.cleanup)
@@ -164,11 +132,10 @@ class ProducerOutputTests(unittest.TestCase):
         (self.root / "native-checks.md").write_text(
             "# Native checks: None\n\nActual source-only selection.\n", encoding="utf-8")
 
-    def run_producer(self, kind, path, outcome="success"):
-        revisions = ["--base", self.revision, "--head", self.revision] if kind == "triage" else []
+    def run_producer(self, kind, path, outcome="success", no_axe=False):
         return subprocess.run(
             [sys.executable, str(SPEC.origin), kind, str(path),
-             "--producer-outcome", outcome, "--safe-outputs", str(self.queue), *revisions],
+             "--producer-outcome", outcome, "--safe-outputs", str(self.queue), *(["--no-axe"] if no_axe else [])],
             capture_output=True, text=True, cwd=ROOT, check=False,
         )
 
@@ -182,13 +149,6 @@ class ProducerOutputTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("Complete\n", result.stdout)
         self.assertEqual(SUMMARY, self.summary.read_text(encoding="utf-8"))
-        triage = self.root / "triage.md"
-        original = "# None\n\nActual source diff has no changes.\n"
-        triage.write_text(original, encoding="utf-8")
-        result = self.run_producer("triage", triage)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual("None\n", result.stdout)
-        self.assertEqual(original, triage.read_text(encoding="utf-8"))
 
     def test_compact_no_finding_report_keeps_optional_records_optional(self):
         compact = dict(self.report)
@@ -217,50 +177,34 @@ class ProducerOutputTests(unittest.TestCase):
                 self.assert_no_result(self.run_producer("deep", self.root))
 
     def test_crashed_cancelled_or_unknown_producer_cannot_reuse_complete_files(self):
-        for kind, path in (("deep", self.root), ("triage", self.root / "triage.md")):
-            path_to_write = path if kind == "triage" else None
-            if path_to_write:
-                path_to_write.write_text("# None\n\nActual decision.\n", encoding="utf-8")
-            for outcome in ("failure", "cancelled", "skipped", ""):
-                with self.subTest(kind=kind, outcome=outcome):
-                    self.assert_no_result(self.run_producer(kind, path, outcome))
+        for outcome in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(outcome=outcome):
+                self.assert_no_result(self.run_producer("deep", self.root, outcome))
         self.assertEqual(SUMMARY, self.summary.read_text(encoding="utf-8"))
 
     def test_complete_analysis_is_retained_when_a_later_stage_fails(self):
-        triage = self.root / "triage.md"
-        triage.write_text("# None\n\nActual source diff has no changes.\n", encoding="utf-8")
-        for kind, path in (("triage", triage), ("deep", self.root)):
-            with self.subTest(kind=kind):
-                produced = self.run_producer(kind, path)
-                self.assertEqual(0, produced.returncode, produced.stderr)
-                later = subprocess.run(
-                    [sys.executable, "-c", "raise RuntimeError('later validation failed')"],
-                    capture_output=True, text=True, check=False)
-                self.assertNotEqual(0, later.returncode)
-                self.assertNotIn("No result", produced.stdout + produced.stderr)
-                self.assertEqual(0, self.run_producer(kind, path).returncode)
+        produced = self.run_producer("deep", self.root)
+        self.assertEqual(0, produced.returncode, produced.stderr)
+        later = subprocess.run(
+            [sys.executable, "-c", "raise RuntimeError('later validation failed')"],
+            capture_output=True, text=True, check=False)
+        self.assertNotEqual(0, later.returncode)
+        self.assertNotIn("No result", produced.stdout + produced.stderr)
+        self.assertEqual(0, self.run_producer("deep", self.root).returncode)
         self.assertEqual(SUMMARY, self.summary.read_text(encoding="utf-8"))
 
     def test_real_producer_process_failure_leaves_diagnostics_not_a_successful_handoff(self):
-        for kind, filename, content in (
-            ("triage", "triage.md", "# None\n\nA file written before the crash.\n"),
-            ("deep", "final.json", json.dumps(self.report)),
-        ):
-            with self.subTest(kind=kind):
-                crashed = subprocess.run(
-                    [sys.executable, "-c",
-                     "from pathlib import Path; import sys; "
-                     "Path(sys.argv[1]).write_text(sys.argv[2], encoding='utf-8'); "
-                     "raise RuntimeError('producer crashed after writing')",
-                     filename, content],
-                    cwd=self.root, capture_output=True, text=True, check=False,
-                )
-                self.assertNotEqual(0, crashed.returncode)
-                self.assertIn("producer crashed after writing", crashed.stderr)
-                path = self.root if kind == "deep" else self.root / filename
-                self.assert_no_result(self.run_producer(
-                    kind, path, "success" if crashed.returncode == 0 else "failure"))
-                self.assertEqual(content, (self.root / filename).read_text(encoding="utf-8"))
+        crashed = subprocess.run(
+            [sys.executable, "-c",
+             "from pathlib import Path; import sys; "
+             "Path('final.json').write_text(sys.argv[1], encoding='utf-8'); "
+             "raise RuntimeError('producer crashed after writing')", json.dumps(self.report)],
+            cwd=self.root, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(0, crashed.returncode)
+        self.assertIn("producer crashed after writing", crashed.stderr)
+        self.assert_no_result(self.run_producer("deep", self.root, "failure"))
+        self.assertEqual(self.report, json.loads((self.root / "final.json").read_text(encoding="utf-8")))
 
     def test_human_markdown_presentation_is_not_a_machine_contract(self):
         for text in ("# Accessibility summary\n\n" + SUMMARY,
@@ -338,14 +282,12 @@ class ProducerOutputTests(unittest.TestCase):
                     self.queue.write_text(text, encoding="utf-8")
                 self.assert_no_result(self.run_producer("deep", self.root))
 
-    def test_missing_or_empty_triage_is_not_none_or_uncertain(self):
-        triage = self.root / "triage.md"
-        for text in (None, "", " \n"):
-            with self.subTest(text=text):
-                triage.unlink(missing_ok=True)
-                if text is not None:
-                    triage.write_text(text, encoding="utf-8")
-                self.assert_no_result(self.run_producer("triage", triage))
+    def test_unavailable_optional_axe_still_accepts_source_only_review(self):
+        result = self.run_producer("deep", self.root, no_axe=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        (self.root / "native-checks.md").write_text(
+            "# Native checks: Axe.Windows\n\nAxe selection requires an actual CI download.\n", encoding="utf-8")
+        self.assert_no_result(self.run_producer("deep", self.root, no_axe=True))
 
 
 class CompiledGraphTests(unittest.TestCase):
@@ -354,16 +296,13 @@ class CompiledGraphTests(unittest.TestCase):
         cls.jobs = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(
             encoding="utf-8"))["jobs"]
 
-    def test_none_skips_deep_related_and_uncertain_are_forwarded(self):
+    def test_one_source_review_requires_admission_and_nonskip_mode(self):
         condition = self.jobs["agent"]["if"]
-        self.assertIn("needs.triage-route.result == 'success'", condition)
-        self.assertIn("outputs.route == 'Related'", condition)
-        self.assertIn("outputs.route == 'Uncertain'", condition)
-        self.assertNotIn("outputs.route == 'None'", condition)
-        self.assertIn("triage-route", self.jobs["agent"]["needs"])
-        route = self.jobs["triage-route"]
-        self.assertIn("triage", route["needs"])
-        self.assertIn("steps.route.outputs.route", route["outputs"]["route"])
+        self.assertIn("needs.admission.result == 'success'", condition)
+        self.assertIn("needs.admission.outputs.applicable == 'true'", condition)
+        self.assertIn("needs.admission.outputs.mode != 'skip'", condition)
+        self.assertNotIn("native_artifact_id", condition)
+        self.assertFalse(any("uses" in job for job in self.jobs.values()))
 
     def test_native_ci_consumption_is_independent_of_deep_selection(self):
         self.assertNotIn("native-selection", self.jobs)
@@ -372,7 +311,8 @@ class CompiledGraphTests(unittest.TestCase):
         job = self.jobs["agent"]
         native = next(step for step in job["steps"]
                       if step.get("name") == "Download original-head CI native evidence")
-        self.assertNotIn("if", native)
+        self.assertIn("needs.admission.outputs.native_artifact_id != ''", native["if"])
+        self.assertTrue(native["continue-on-error"])
         self.assertEqual("${{ github.event.inputs.ci_run_id }}", native["with"]["run-id"])
         self.assertEqual("${{ needs.admission.outputs.native_artifact_id }}", native["with"]["artifact-ids"])
         self.assertNotIn("name", native["with"])
@@ -390,8 +330,6 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertIn("always()", upload["if"])
 
     def test_all_costly_entrypoints_require_ci_admission(self):
-        self.assertIn("admission", self.jobs["triage"]["needs"])
-        self.assertIn("needs.admission.outputs.applicable == 'true'", self.jobs["triage"]["if"])
         self.assertIn("admission", self.jobs["agent"]["needs"])
         self.assertNotIn("deep-admission", self.jobs)
         admission = self.jobs["admission"]["steps"][-1]
@@ -424,9 +362,9 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertLess(steps.index(download), steps.index(execution))
         publication = self.jobs["publication-admission"]
         self.assertIn("agent", publication["needs"])
-        script = publication["steps"][-1]["run"]
+        script = publication["steps"][-1]["with"]["script"]
         self.assertIn("verifyCiSecurity({", script)
-        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', script)
+        self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", script)
         self.assertIn("publication-admission", self.jobs["safe_outputs"]["needs"])
 
     def test_existing_parallel_ci_build_publishes_payload_without_a_second_build(self):
@@ -451,73 +389,14 @@ class CompiledGraphTests(unittest.TestCase):
         build = next(step for step in steps if step["name"] == "Build production Terminal and C++ tests")
         self.assertEqual(1, build["run"].count(r"Terminal\Tests\TestHostApp"))
 
-    def test_controller_bot_is_authorized_but_ci_admission_still_gates_models(self):
-        jobs = yaml.safe_load((ROOT / self.jobs["triage"]["uses"]).read_text(encoding="utf-8"))["jobs"]
-        membership = next(step for step in jobs["pre_activation"]["steps"] if step.get("id") == "check_membership")
-        self.assertEqual("github-actions[bot]", membership["env"]["GH_AW_ALLOWED_BOTS"])
-        self.assertNotIn("read", membership["env"]["GH_AW_REQUIRED_ROLES"])
-        self.assertNotIn("admission", jobs)
-
-    def test_reusable_workflow_permissions_fit_callers(self):
-        levels = {"none": 0, "read": 1, "write": 2}
-        for job_id, caller in self.jobs.items():
-            if "uses" not in caller:
-                continue
-            child = yaml.safe_load((ROOT / caller["uses"].removeprefix("./")).read_text(encoding="utf-8"))
-            for child_id, job in child["jobs"].items():
-                requested = job.get("permissions", child.get("permissions", {}))
-                for permission, level in requested.items():
-                    with self.subTest(caller=job_id, child=child_id, permission=permission):
-                        self.assertLessEqual(levels[level], levels[caller["permissions"].get(permission, "none")])
-            # The artifact conclusion handler needs actions:write at the caller
-            # ceiling, never on the model job. No reusable job may publish issues.
-            self.assertNotIn("issues", child["jobs"]["agent"]["permissions"])
-            self.assertIn(child["jobs"]["agent"]["permissions"].get("actions"), (None, "read"))
-            self.assertNotIn("issues", caller["permissions"])
-
-    def test_model_triage_extraction_cannot_replace_verified_ci_native_evidence(self):
-        steps = self.jobs["agent"]["steps"]
-        native = next(s for s in steps if s.get("name") == "Download original-head CI native evidence")
-        triage = next(s for s in steps if s.get("name") == "Download original triage")
-        native_path = native["with"]["path"]
-        triage_path = triage["with"]["path"]
-        self.assertTrue(native_path.endswith("/native"))
-        self.assertEqual(native_path.removesuffix("/native") + "/triage-input", triage_path)
-        route = next(s for s in self.jobs["triage-route"]["steps"] if "download-artifact@" in s.get("uses", ""))
-        self.assertEqual(triage_path, route["with"]["path"])
-        producer = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility-triage.lock.yml").read_text(
-            encoding="utf-8"))["jobs"]["agent"]
-        upload = next(s for s in producer["steps"] if s.get("name") == "Preserve original triage even when invalid")
-        self.assertEqual(["/triage.md"],
-                         ["/" + line.rsplit("/", 1)[-1] for line in upload["with"]["path"].splitlines()])
-        # A hostile extra native member in a retained/model-authored artifact
-        # still stays in the triage namespace, even though producer scope now
-        # prevents publishing it. Use the actual compiled destination suffix.
-        with tempfile.TemporaryDirectory(dir=ROOT, prefix=".handoff-test-") as directory:
-            root = Path(directory)
-            verified = root / "native/fre/result.json"
-            verified.parent.mkdir(parents=True)
-            verified.write_text("verified original CI result")
-            archive = root / "triage.zip"
-            with zipfile.ZipFile(archive, "w") as stream:
-                stream.writestr("triage.md", "# None\n\nUntrusted model handoff.\n")
-                stream.writestr("native/fre/result.json", "forged PASS")
-            target = root / triage_path.rsplit("/", 1)[-1]
-            with zipfile.ZipFile(archive) as stream:
-                stream.extractall(target)
-            self.assertEqual("verified original CI result", verified.read_text())
-            self.assertEqual("forged PASS", (target / "native/fre/result.json").read_text())
-
-    def test_native_selection_output_stays_at_explicit_run_root_after_triage_isolation(self):
+    def test_native_selection_output_stays_at_explicit_run_root(self):
         source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         self.assertIn("Supply the `native_checks_markdown` field to `submit-accessibility-report`", source)
-        self.assertNotIn("beside the triage", source)
         check = next(s for s in self.jobs["agent"]["steps"] if s.get("id") == "actual-output")
         self.assertIn('"Generated Files/$ACCESSIBILITY_RUN"', check["run"])
         upload = next(s for s in self.jobs["agent"]["steps"]
                       if s.get("name") == "Upload deep review evidence even when incomplete")
         self.assertIn("/native-checks.md", upload["with"]["path"])
-        self.assertNotIn("/triage-input/native-checks.md", upload["with"]["path"])
 
     def test_domain_outputs_are_generated_and_not_publication_paths(self):
         deep = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")

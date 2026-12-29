@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate hosted accessibility producer delivery and machine-consumed decisions.
+"""Validate hosted accessibility producer delivery and stage bounded PR context.
 
 Human Markdown is passed through unchanged, not parsed or rendered.
 """
@@ -43,30 +43,12 @@ def prior_reviews(repository, number):
     return result
 
 
-def triage(text, changed):
-    lines = text.strip().splitlines()
-    if not lines or lines[0] not in ("# Related", "# None", "# Uncertain"):
-        raise ValueError("triage must start with # Related, # None or # Uncertain")
-    if len(text.encode("utf-8")) > 16384:
-        raise ValueError("triage exceeds 16 KiB")
-    candidates = re.findall(r"^- `([^`\r\n]+)`$", text, re.MULTILINE)
-    if any(line.startswith("#") for line in lines[1:]):
-        raise ValueError("triage has more than one decision heading")
-    if any(line.startswith("- ") and not re.fullmatch(r"- `[^`\r\n]+`", line) for line in lines):
-        raise ValueError("candidate bullets must contain a backtick-quoted changed path")
-    if len(candidates) != len(set(candidates)) or any(p not in changed for p in candidates):
-        raise ValueError("candidate paths must be unique changed paths")
-    if lines[0] == "# Related" and not candidates:
-        raise ValueError("Related requires candidate changed paths")
-    if len(lines) < 3 or not any(line.strip() and not line.startswith(("#", "- `")) for line in lines[1:]):
-        raise ValueError("triage requires a short explanation")
-    return lines[0][2:]
-
-
-def native(text):
-    # The deep reviewer selects applicability; uncertainty never selects a job.
-    if not re.fullmatch(r"# Native checks: (Axe\.Windows|None)\n\n\S[\s\S]*", text):
+def native(text, no_axe=False):
+    match = re.fullmatch(r"# Native checks: (Axe\.Windows|None)\n\n\S[\s\S]*", text)
+    if not match:
         raise ValueError("invalid native-check selection")
+    if no_axe and match.group(1) == "Axe.Windows":
+        raise ValueError("cannot select Axe.Windows without downloaded CI evidence")
     if len(text.encode("utf-8")) > 16384:
         raise ValueError("native selection exceeds 16 KiB")
 
@@ -97,7 +79,7 @@ def producer(outcome, safe_outputs):
             raise ValueError(f"unexpected accessibility reviewer output: {item['type']}")
 
 
-def deep(path):
+def deep(path, no_axe=False):
     report = json.loads(read_output(path / "final.json", 1048576))
     required = {"version", "source_sha", "runtime_checks", "findings", "patch_files"}
     if not isinstance(report, dict) or not required.issubset(report):
@@ -108,16 +90,15 @@ def deep(path):
     ):
         raise ValueError("deep review may report findings, not source repairs")
     read_output(path / "deep-summary.md", 32768)
-    native(read_output(path / "native-checks.md", 16384))
+    native(read_output(path / "native-checks.md", 16384), no_axe)
     return "Complete"
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("kind", choices=("triage", "deep", "context"))
+    parser.add_argument("kind", choices=("deep", "context"))
     parser.add_argument("path", type=Path)
-    parser.add_argument("--base")
-    parser.add_argument("--head")
+    parser.add_argument("--no-axe", action="store_true")
     parser.add_argument("--producer-outcome")
     parser.add_argument("--safe-outputs", type=Path)
     parser.add_argument("--repository")
@@ -134,16 +115,7 @@ def main():
         if args.safe_outputs is None:
             raise ValueError("producer validation requires the native safe-output queue")
         producer(args.producer_outcome, args.safe_outputs)
-    if args.kind == "deep":
-        print(deep(args.path))
-        return
-    if not all(value and re.fullmatch(r"[0-9a-fA-F]{40}", value) for value in (args.base, args.head)):
-        raise ValueError("triage requires immutable base/head SHAs")
-    text = read_output(args.path, 16384)
-    data = subprocess.check_output(
-        ["git", "diff", "--no-ext-diff", "--name-only", "-z", f"{args.base}...{args.head}"], text=True
-    )
-    print(triage(text, set(data.rstrip("\0").split("\0"))))
+    print(deep(args.path, args.no_axe))
 
 
 if __name__ == "__main__":

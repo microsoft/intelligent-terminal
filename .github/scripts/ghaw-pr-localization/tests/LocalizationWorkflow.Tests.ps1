@@ -105,7 +105,7 @@ run(github, context, { warning: () => {} }).then(() => {
 
     It 'shares evidence guidance across all workflow sources and their compiled workflows' {
         $workflows = @(Get-ChildItem -LiteralPath $script:workflowRoot -Filter '*.md')
-        $workflows.Count | Should -Be 7
+        $workflows.Count | Should -Be 6
         foreach ($workflow in $workflows) {
             Get-Content -LiteralPath $workflow.FullName -Raw | Should -Match 'shared/review-evidence\.md'
             Get-Content -LiteralPath (Join-Path $script:workflowRoot "$($workflow.BaseName).lock.yml") -Raw |
