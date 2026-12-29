@@ -230,14 +230,15 @@ pre-agent-steps:
 
 safe-outputs:
   github-token: ${{ secrets.GITHUB_TOKEN }}
+  report-issues: false
   report-failure-as-issue: false
   report-failed-jobs: false
   report-incomplete:
     create-issue: false
   noop:
     report-as-issue: false
-  missing-tool: false
-  missing-data: false
+  report-missing-tool: false
+  report-missing-data: false
   threat-detection:
     continue-on-error: false
   jobs:

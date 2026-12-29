@@ -121,6 +121,7 @@ permissions:
 
 
 engine: copilot
+model-routing: false
 imports:
   - shared/localization-summary.md
   - shared/review-evidence.md
@@ -128,7 +129,7 @@ imports:
 
 checkout:
 
-  ref: ${{ github.event.inputs.expected_head_sha }}
+  ref: ${{ github.workflow_sha }}
 
   fetch-depth: 0
 
@@ -158,6 +159,10 @@ mcp-scripts:
       requests_json:
         type: string
         required: true
+    env:
+      LOCALIZATION_HEAD: ${{ github.event.inputs.expected_head_sha }}
+      LOCALIZATION_REVIEW_BASE: ${{ github.event.inputs.review_base_sha }}
+      LOCALIZATION_COMPARISON_BASE: ${{ github.event.inputs.comparison_base_sha }}
     script: |
       const { execFileSync } = await import('node:child_process');
       if (typeof requests_json !== 'string' || Buffer.byteLength(requests_json) > 65536) {
@@ -238,6 +243,7 @@ jobs:
 safe-outputs:
 
   github-token: ${{ secrets.GITHUB_TOKEN }}
+  report-issues: false
   threat-detection:
     max-ai-credits: 30
     retries: 0
@@ -285,8 +291,8 @@ safe-outputs:
   report-failed-jobs: false
   noop:
     report-as-issue: false
-  missing-tool: false
-  missing-data: false
+  report-missing-tool: false
+  report-missing-data: false
   report-incomplete:
     create-issue: false
 
@@ -358,11 +364,6 @@ pre-agent-steps:
       git show "$WORKFLOW_SHA:.github/skills/ensure-localization/SKILL.md" > "$evidence/SKILL.md"
       git show "$WORKFLOW_SHA:.github/skills/ensure-localization/scripts/localization_checks.ps1" > "$evidence/localization_checks.ps1"
       git show "$WORKFLOW_SHA:.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks.ps1" > "$evidence/Invoke-LocalizationReviewChecks.ps1"
-      {
-        echo "LOCALIZATION_HEAD=$HEAD_SHA"
-        echo "LOCALIZATION_REVIEW_BASE=$REVIEW_BASE"
-        echo "LOCALIZATION_COMPARISON_BASE=$COMPARISON_BASE"
-      } >> "$GITHUB_ENV"
       resources=(':(glob)src/cascadia/**/Resources/**/*.resw' ':(glob)tools/wta/locales/**/*.yml' ':(glob)tools/wta/locales/**/*.yaml')
       git --no-pager diff --no-ext-diff --no-textconv --no-color --unified=3 \
         "$REVIEW_BASE" "$HEAD_SHA" -- "${resources[@]}" > "$evidence/review.patch"

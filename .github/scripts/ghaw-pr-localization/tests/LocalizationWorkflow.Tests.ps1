@@ -239,7 +239,10 @@ run(github, context, { warning: () => {} }).then(() => {
             $workflow = Get-Content -LiteralPath $file -Raw
             $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}'
             $workflow | Should -Match 'git show.*WORKFLOW_SHA:\.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks\.ps1'
-            $workflow | Should -Match 'LOCALIZATION_HEAD=.*HEAD_SHA.*'
+            $workflow | Should -Match 'LOCALIZATION_HEAD: \$\{\{ github\.event\.inputs\.expected_head_sha \}\}'
+            $workflow | Should -Match 'LOCALIZATION_REVIEW_BASE: \$\{\{ github\.event\.inputs\.review_base_sha \}\}'
+            $workflow | Should -Match 'LOCALIZATION_COMPARISON_BASE: \$\{\{ github\.event\.inputs\.comparison_base_sha \}\}'
+            $workflow | Should -Not -Match 'LOCALIZATION_(HEAD|REVIEW_BASE|COMPARISON_BASE)='
         }
     }
 
