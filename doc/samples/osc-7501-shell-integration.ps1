@@ -1,32 +1,297 @@
 # Shell Integration — non-invasive prompt wrapper
-# Emits OSC 133 (command marks / exit code) and OSC 9;9 (CWD) escape
-# sequences WITHOUT altering the visual appearance of the user's prompt.
+# Emits OSC 133 (command marks / exit code), OSC 9;9 (CWD), OSC 9001
+# (shell identity / resume), and root-scoped OSC 7501 (program status)
+# in local Intelligent Terminal panes, and emits ONLY root-scoped OSC 7501
+# plus OSC 133;A / 133;B prompt boundaries in interactive SSH sessions.
 #
 # Compatible with Windows PowerShell 5.1+ and PowerShell 7+.
 # Safe to source multiple times (idempotent guard).
 
-if ($env:INTELLIGENT_TERMINAL -ne '1') {
+$__osc7501IsLocal = ($env:INTELLIGENT_TERMINAL -eq '1')
+$__osc7501HasSsh = (-not [string]::IsNullOrEmpty($env:SSH_CONNECTION)) -or
+    (-not [string]::IsNullOrEmpty($env:SSH_CLIENT)) -or
+    (-not [string]::IsNullOrEmpty($env:SSH_TTY))
+$__osc7501ForceInteractive = ($env:OSC7501_SHELL_INTEGRATION_TEST -eq '1')
+$__osc7501FullLanguage = ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage')
+$__osc7501InteractiveConsole = $__osc7501ForceInteractive -or (
+    $Host.Name -eq 'ConsoleHost' -and
+    (-not $__osc7501FullLanguage -or (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected))
+)
+$__osc7501IsSsh = (-not $__osc7501IsLocal) -and $__osc7501HasSsh -and $__osc7501InteractiveConsole
+
+if ((-not $__osc7501IsLocal) -and (-not $__osc7501IsSsh)) {
+    Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine' -ErrorAction SilentlyContinue
     return
 }
 
-if (-not $Global:__ShellInteg_Installed) {
+if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global -ValueOnly -ErrorAction Ignore)) {
+
+    $__osc7501AlreadyInstalled = [bool](Get-Variable -Name '__ShellInteg_Installed' -Scope Global -ValueOnly -ErrorAction Ignore)
+    $__osc7501ExistingOriginalPrompt = Get-Variable -Name '__ShellInteg_OriginalPrompt' -Scope Global -ValueOnly -ErrorAction Ignore
+    $__osc7501ExistingOriginalReadLine = Get-Variable -Name '__ShellInteg_OriginalPSConsoleHostReadLine' -Scope Global -ValueOnly -ErrorAction Ignore
 
     # ── Escape characters (PS 5.1 doesn't support `e / `a literals) ──
     $Global:__ShellInteg_ESC = [char]0x1B   # ESC
     $Global:__ShellInteg_BEL = [char]0x07   # BEL (OSC string terminator)
 
     # ── Snapshot the user's current prompt before we touch it ──────────
-    $Global:__ShellInteg_OriginalPrompt = $function:prompt
-    $Global:__ShellInteg_LastHistoryId  = -1
-    $Global:__ShellInteg_LastErrorRecord = $Error[0]
+    if (-not $__osc7501AlreadyInstalled -or $null -eq $__osc7501ExistingOriginalPrompt) {
+        $Global:__ShellInteg_OriginalPrompt = $function:prompt
+    }
+    if ($__osc7501AlreadyInstalled -and $null -ne $__osc7501ExistingOriginalReadLine) {
+        Set-Item Function:\global:PSConsoleHostReadLine $__osc7501ExistingOriginalReadLine
+    }
+
+    $Global:__ShellInteg_LastHistoryId = -1
+    $Global:__ShellInteg_LastErrorRecord = if ($Global:Error.Count -gt 0) { $Global:Error[0] } else { $null }
     $Global:__ShellInteg_LastSubmittedLine = $null
     $Global:__ShellInteg_StatusPending = $false
+    $Global:__ShellInteg_StatusLabel = $null
+    $Global:__ShellInteg_StatusStopwatch = $null
     $Global:__ShellInteg_Wrappers = $null
     $Global:__ShellInteg_PrevPrompt = $null
     $Global:__ShellInteg_Rendering = $false
-    $Global:__ShellInteg_CanInspectErrors =
-        $ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'
-    $Global:__ShellInteg_Installed      = $true
+    $Global:__ShellInteg_ReadLineWrapped = $false
+    $Global:__ShellInteg_CanInspectErrors = $__osc7501FullLanguage
+    $Global:__ShellInteg_SshOnly = $__osc7501IsSsh
+    $Global:__ShellInteg_Installed = $true
+    $Global:__ShellInteg_Osc7501Installed = $true
+
+    function Global:__ShellInteg_EncodeStatusMessage {
+        param([string]$Text)
+        if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
+        # Strip unpaired UTF-16 surrogates and C0/C1 controls so Base64 decodes
+        # to valid, control-free UTF-8 as required by ProgramStatus.cpp.
+        $sanitized = $Text -replace '[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]', ''
+        $clean = ($sanitized -replace '[\x00-\x1F\x7F-\x9F]+', ' ').Trim()
+        if ($clean.Length -gt 64) {
+            $limit = if ([char]::IsHighSurrogate($clean[63])) { 63 } else { 64 }
+            $clean = $clean.Substring(0, $limit).TrimEnd()
+        }
+        if ([string]::IsNullOrEmpty($clean)) { return '' }
+        return [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($clean))
+    }
+
+    function Global:__ShellInteg_GetMinimumDoneSeconds {
+        $configured = Get-Variable -Name 'Osc7501MinDoneSeconds' -Scope Global -ValueOnly -ErrorAction Ignore
+        if ($null -ne $configured) {
+            $parsed = 0.0
+            if ($configured -is [double] -or $configured -is [int] -or $configured -is [decimal] -or $configured -is [single]) {
+                $parsed = [double]$configured
+                if (-not [double]::IsNaN($parsed) -and -not [double]::IsInfinity($parsed) -and $parsed -ge 0.0) {
+                    return $parsed
+                }
+            }
+            elseif ([double]::TryParse(
+                [string]$configured,
+                [System.Globalization.NumberStyles]::Float,
+                [System.Globalization.CultureInfo]::InvariantCulture,
+                [ref]$parsed) -and -not [double]::IsNaN($parsed) -and -not [double]::IsInfinity($parsed) -and $parsed -ge 0.0) {
+                return $parsed
+            }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($env:OSC7501_MIN_DONE_SECONDS)) {
+            $parsed = 0.0
+            if ([double]::TryParse(
+                $env:OSC7501_MIN_DONE_SECONDS,
+                [System.Globalization.NumberStyles]::Float,
+                [System.Globalization.CultureInfo]::InvariantCulture,
+                [ref]$parsed) -and -not [double]::IsNaN($parsed) -and -not [double]::IsInfinity($parsed) -and $parsed -ge 0.0) {
+                return $parsed
+            }
+        }
+        return 2.0
+    }
+
+    function Global:__ShellInteg_IsInteractiveCommand {
+        param($CommandAst)
+        $rawName = $CommandAst.GetCommandName()
+        if ([string]::IsNullOrWhiteSpace($rawName)) { return $false }
+        $leafName = [System.IO.Path]::GetFileName($rawName)
+        $baseName = $leafName -replace '\.(?:exe|cmd|bat|ps1)$', ''
+        $lowerName = $baseName.ToLowerInvariant()
+
+        $interactiveNames = @(
+            'copilot', 'claude', 'gemini', 'codex', 'opencode', 'agy',
+            'pi', 'crush', 'vim', 'nano', 'less', 'more', 'ssh',
+            'tmux', 'screen', 'top'
+        )
+        if ($lowerName -in $interactiveNames) {
+            return $true
+        }
+
+        $extraInteractive = Get-Variable -Name 'Osc7501InteractiveCommands' -Scope Global -ValueOnly -ErrorAction Ignore
+        if ($null -ne $extraInteractive) {
+            foreach ($entry in @($extraInteractive)) {
+                if ([string]::IsNullOrWhiteSpace([string]$entry)) { continue }
+                $customName = ([System.IO.Path]::GetFileName([string]$entry) -replace '\.(?:exe|cmd|bat|ps1)$', '').ToLowerInvariant()
+                if ($lowerName -eq $customName) {
+                    return $true
+                }
+            }
+        }
+
+        $argumentsList = @()
+        for ($i = 1; $i -lt $CommandAst.CommandElements.Count; $i++) {
+            $element = $CommandAst.CommandElements[$i]
+            if ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                $argumentsList += $element.Value
+            }
+            elseif ($element -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
+                $argumentsList += $element.Value
+            }
+            elseif ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                if ($element.Extent.Text -ceq '--') {
+                    $argumentsList += '--'
+                }
+                else {
+                    $argumentsList += ('-' + $element.ParameterName)
+                }
+            }
+        }
+
+        switch ($lowerName) {
+            { $_ -in @('pwsh', 'powershell') } {
+                foreach ($argument in $argumentsList) {
+                    if ($argument -match '^(?i)-(?:c|command|f|file|e|ec|encodedcommand)$' -or
+                        $argument -match '(?i)\.ps1$') {
+                        return $false
+                    }
+                }
+                return $true
+            }
+            'cmd' {
+                foreach ($argument in $argumentsList) {
+                    if ($argument -match '^(?i)/c$') {
+                        return $false
+                    }
+                }
+                return $true
+            }
+            'bash' {
+                foreach ($argument in $argumentsList) {
+                    if ($argument -match '^-[A-Za-z]*c$' -or
+                        $argument -match '(?i)\.sh$') {
+                        return $false
+                    }
+                }
+                return $true
+            }
+            'wsl' {
+                for ($i = 0; $i -lt $argumentsList.Count; $i++) {
+                    if ($argumentsList[$i] -match '^(?:--exec|-e|--)$' -and ($i + 1 -lt $argumentsList.Count)) {
+                        return $false
+                    }
+                }
+                return $true
+            }
+        }
+        return $false
+    }
+
+    function Global:__ShellInteg_ClassifyCommand {
+        param([string]$Line)
+        if ([string]::IsNullOrWhiteSpace($Line)) {
+            return @{ IsCommentOnly = $true; Skip = $true; Label = '' }
+        }
+        try {
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseInput(
+                $Line, [ref]$tokens, [ref]$parseErrors)
+
+            $hasCodeToken = $false
+            foreach ($token in $tokens) {
+                if ($token.Kind -notin @('Comment', 'NewLine', 'EndOfInput')) {
+                    $hasCodeToken = $true
+                    break
+                }
+            }
+            if (-not $hasCodeToken -and $parseErrors.Count -eq 0) {
+                return @{ IsCommentOnly = $true; Skip = $true; Label = '' }
+            }
+
+            $allCommands = $ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst]
+            }, $true)
+
+            $foregroundCommands = @()
+            foreach ($commandAst in $allCommands) {
+                $isBackground = $false
+                $parent = $commandAst.Parent
+                while ($null -ne $parent) {
+                    if ($parent -is [System.Management.Automation.Language.PipelineAst] -and
+                        $parent.PSObject.Properties['Background'] -and $parent.Background) {
+                        $isBackground = $true
+                        break
+                    }
+                    $parent = $parent.Parent
+                }
+                if (-not $isBackground) {
+                    $foregroundCommands += $commandAst
+                }
+            }
+
+            foreach ($commandAst in $foregroundCommands) {
+                if (__ShellInteg_IsInteractiveCommand $commandAst) {
+                    $rawName = $commandAst.GetCommandName()
+                    $baseName = ([System.IO.Path]::GetFileName($rawName)) -replace '\.(?:exe|cmd|bat|ps1)$', ''
+                    return @{ IsCommentOnly = $false; Skip = $true; Label = $baseName }
+                }
+            }
+
+            $selectedCommand = $null
+            $navigationCommands = @('cd', 'set-location', 'push-location', 'pushd', 'pop-location', 'popd')
+            foreach ($commandAst in $foregroundCommands) {
+                $rawName = $commandAst.GetCommandName()
+                if ([string]::IsNullOrWhiteSpace($rawName)) { continue }
+                $baseName = ([System.IO.Path]::GetFileName($rawName)) -replace '\.(?:exe|cmd|bat|ps1)$', ''
+                if ($baseName.ToLowerInvariant() -notin $navigationCommands) {
+                    $selectedCommand = $commandAst
+                    break
+                }
+            }
+            if (-not $selectedCommand -and $foregroundCommands.Count -gt 0) {
+                $selectedCommand = $foregroundCommands[0]
+            }
+
+            if ($selectedCommand) {
+                $rawName = $selectedCommand.GetCommandName()
+                if (-not [string]::IsNullOrWhiteSpace($rawName)) {
+                    $baseName = ([System.IO.Path]::GetFileName($rawName)) -replace '\.(?:exe|cmd|bat|ps1)$', ''
+                    $lowerName = $baseName.ToLowerInvariant()
+                    $label = $baseName
+                    $multiVerbTools = @(
+                        'git', 'cmake', 'ctest', 'cargo', 'dotnet', 'npm',
+                        'winget', 'gh', 'pwsh', 'powershell', 'python', 'py'
+                    )
+                    if ($lowerName -in $multiVerbTools -and $selectedCommand.CommandElements.Count -ge 2) {
+                        $secondElement = $selectedCommand.CommandElements[1]
+                        if ($secondElement -is [System.Management.Automation.Language.CommandParameterAst] -and
+                            $secondElement.ParameterName -match '^[A-Za-z0-9_-]{1,20}$') {
+                            $extentText = $secondElement.Extent.Text
+                            $flagToken = if ($extentText -match '^-{1,2}[A-Za-z0-9_-]{1,20}$') {
+                                $extentText
+                            }
+                            else {
+                                '-' + $secondElement.ParameterName
+                            }
+                            $label = "$baseName $flagToken"
+                        }
+                        elseif ($secondElement -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+                            $secondElement.Value -match '^[A-Za-z0-9_-]{1,20}$') {
+                            $label = "$baseName $($secondElement.Value)"
+                        }
+                    }
+                    return @{ IsCommentOnly = $false; Skip = $false; Label = $label }
+                }
+            }
+        }
+        catch {
+        }
+        return @{ IsCommentOnly = $false; Skip = $false; Label = 'Command' }
+    }
 
     # PowerShell 7 drops parser failures before prompt runs, leaving no
     # observable status there. Retain the submitted line at the PSReadLine
@@ -35,7 +300,7 @@ if (-not $Global:__ShellInteg_Installed) {
     # This boundary is also where we re-arm (see __ShellInteg_Rearm): it runs
     # once per command, BEFORE the user's command executes, so it cannot
     # disturb the $? that the next prompt reads.
-    if ($Global:__ShellInteg_CanInspectErrors -and (Test-Path Function:\PSConsoleHostReadLine)) {
+    if ($Global:__ShellInteg_CanInspectErrors) {
         function Global:__ShellInteg_GetResumeTarget {
             param([string]$line)
             $tokens = $null
@@ -94,27 +359,62 @@ if (-not $Global:__ShellInteg_Installed) {
                 $resumeSession.StartsWith('sidekick-', [StringComparison]::Ordinal)) { return }
             return @{ Agent = $resumeAgent; SessionId = $resumeSession }
         }
+    }
 
-        $Global:__ShellInteg_OriginalPSConsoleHostReadLine = $function:PSConsoleHostReadLine
-        function Global:PSConsoleHostReadLine {
-            __ShellInteg_Rearm
-            $line = & $Global:__ShellInteg_OriginalPSConsoleHostReadLine @args
-            $Global:__ShellInteg_LastSubmittedLine =
-                if ($line -is [string]) { $line } else { $null }
-            if ($line -is [string]) {
-                $resume = __ShellInteg_GetResumeTarget $line
-                if ($null -ne $resume) {
-                    $resumeMark = '{0}]9001;Resume;{1};{2}{3}' -f
-                        $Global:__ShellInteg_ESC, $resume.Agent, $resume.SessionId,
-                        $Global:__ShellInteg_BEL
-                    [Console]::Write($resumeMark)
+    function Global:__ShellInteg_EnsureReadLineWrapped {
+        if (-not $Global:__ShellInteg_CanInspectErrors) { return }
+        if (-not (Test-Path Function:\PSConsoleHostReadLine) -and
+            $Host.Name -eq 'ConsoleHost' -and
+            -not [Console]::IsInputRedirected -and
+            -not [Console]::IsOutputRedirected) {
+            Import-Module PSReadLine -ErrorAction SilentlyContinue
+        }
+        $alreadyWrapped = [bool](Get-Variable -Name '__ShellInteg_ReadLineWrapped' -Scope Global -ValueOnly -ErrorAction Ignore)
+        if ((Test-Path Function:\PSConsoleHostReadLine) -and -not $alreadyWrapped) {
+            $Global:__ShellInteg_OriginalPSConsoleHostReadLine = $function:PSConsoleHostReadLine
+            function Global:PSConsoleHostReadLine {
+                __ShellInteg_Rearm
+                $line = & $Global:__ShellInteg_OriginalPSConsoleHostReadLine @args
+                $Global:__ShellInteg_LastSubmittedLine =
+                    if ($line -is [string]) { $line } else { $null }
+                if ((-not $Global:__ShellInteg_SshOnly) -and ($line -is [string])) {
+                    $resume = __ShellInteg_GetResumeTarget $line
+                    if ($null -ne $resume) {
+                        $resumeMark = '{0}]9001;Resume;{1};{2}{3}' -f
+                            $Global:__ShellInteg_ESC, $resume.Agent, $resume.SessionId,
+                            $Global:__ShellInteg_BEL
+                        [Console]::Write($resumeMark)
+                    }
                 }
+                if ($line -is [string] -and -not [string]::IsNullOrWhiteSpace($line)) {
+                    $commandInfo = __ShellInteg_ClassifyCommand $line
+                    if (-not $commandInfo.IsCommentOnly) {
+                        # Clear any retained completion/error before starting a new command.
+                        [Console]::Write("$($Global:__ShellInteg_ESC)]7501;state=clear$($Global:__ShellInteg_BEL)")
+                        if (-not $commandInfo.Skip) {
+                            $Global:__ShellInteg_StatusPending = $true
+                            $Global:__ShellInteg_StatusLabel = $commandInfo.Label
+                            $Global:__ShellInteg_StatusStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                            $shellApplication = if ($PSVersionTable['PSEdition'] -eq 'Core') { 'pwsh' } else { 'powershell' }
+                            $encodedMessage = __ShellInteg_EncodeStatusMessage $commandInfo.Label
+                            $messageField = if ($encodedMessage) { ":msg=$encodedMessage" } else { '' }
+                            [Console]::Write("$($Global:__ShellInteg_ESC)]7501;app=${shellApplication}:state=working${messageField}$($Global:__ShellInteg_BEL)")
+                        }
+                        else {
+                            $Global:__ShellInteg_StatusPending = $false
+                            $Global:__ShellInteg_StatusLabel = $null
+                            $Global:__ShellInteg_StatusStopwatch = $null
+                        }
+                    }
+                    else {
+                        $Global:__ShellInteg_StatusPending = $false
+                        $Global:__ShellInteg_StatusLabel = $null
+                        $Global:__ShellInteg_StatusStopwatch = $null
+                    }
+                }
+                return $line
             }
-            if (-not [string]::IsNullOrWhiteSpace($line)) {
-                $Global:__ShellInteg_StatusPending = $true
-                [Console]::Write("$($Global:__ShellInteg_ESC)]7501;state=working$($Global:__ShellInteg_BEL)")
-            }
-            return $line
+            $Global:__ShellInteg_ReadLineWrapped = $true
         }
     }
 
@@ -126,8 +426,9 @@ if (-not $Global:__ShellInteg_Installed) {
         # native exit code. PowerShell-level errors leave the previous value
         # untouched, while command-not-found can leave it null because no
         # native process started; zero/null therefore use a numeric sentinel.
-        if ($null -ne $LastExitCode -and $LastExitCode -ne 0) {
-            return $LastExitCode
+        $lastNativeExit = Get-Variable -Name 'LASTEXITCODE' -ValueOnly -ErrorAction Ignore
+        if ($null -ne $lastNativeExit -and $lastNativeExit -ne 0) {
+            return $lastNativeExit
         }
         return -1
     }
@@ -173,7 +474,7 @@ if (-not $Global:__ShellInteg_Installed) {
 
     function prompt {
         # ── Capture exit code FIRST — before anything else can clobber $? ──
-        $gle           = $(__ShellInteg_GetLastExitCode)
+        $gle = $(__ShellInteg_GetLastExitCode)
 
         # Only the outermost wrapper emits command marks.
         if ($Global:__ShellInteg_Rendering) {
@@ -191,17 +492,18 @@ if (-not $Global:__ShellInteg_Installed) {
         try {
             $submittedLine = $Global:__ShellInteg_LastSubmittedLine
             # GetNewClosure creates a module with its own error list.
-            $errorRecord   = $Global:Error[0]
-            $entry         = Get-History -Count 1
-            $loc           = $executionContext.SessionState.Path.CurrentLocation
-            $E             = $Global:__ShellInteg_ESC
-            $B             = $Global:__ShellInteg_BEL
+            $errorRecord = if ($Global:Error.Count -gt 0) { $Global:Error[0] } else { $null }
+            $entry = Get-History -Count 1
+            $loc = $executionContext.SessionState.Path.CurrentLocation
+            $shellName = if ($PSVersionTable['PSEdition'] -eq 'Core') { 'pwsh' } else { 'powershell' }
+            $E = $Global:__ShellInteg_ESC
+            $B = $Global:__ShellInteg_BEL
 
             $prefix = ''
             $suffix = ''
 
             # ── Previous command finished (OSC 133;D with exit code) ──
-            $historyAdvanced = $entry -and $entry.Id -ne $Global:__ShellInteg_LastHistoryId
+            $historyAdvanced = ($null -ne $entry) -and ($entry.Id -ne $Global:__ShellInteg_LastHistoryId)
             $newErrorRecord = $Global:__ShellInteg_CanInspectErrors -and
                 $null -ne $errorRecord -and
                 -not [object]::ReferenceEquals($errorRecord, $Global:__ShellInteg_LastErrorRecord)
@@ -229,28 +531,72 @@ if (-not $Global:__ShellInteg_Installed) {
                 $gle = -1
             }
             $newUntrackedError = -not $historyAdvanced -and $gle -ne 0 -and $newErrorRecord
-            if ($historyAdvanced -or $newUntrackedError -or $inputHadParserError) {
+            $commandCompleted = $historyAdvanced -or $newUntrackedError -or $inputHadParserError
+            $wasStopped = $historyAdvanced -and ($null -ne $entry) -and
+                ([string]$entry.ExecutionStatus -eq 'Stopped')
+
+            if ((-not $Global:__ShellInteg_SshOnly) -and $commandCompleted) {
                 $prefix += "${E}]133;D;${gle}${B}"
             }
 
-            # ── Prompt started (OSC 133;A) ──
+            # ── Report OSC 7501 outcome BEFORE OSC 133;A releases the lease ──
             if ($Global:__ShellInteg_StatusPending) {
-                $state = if ($gle -eq 0) { 'done' } else { 'error' }
-                $prefix += "${E}]7501;state=${state}${B}"
+                $label = if ($Global:__ShellInteg_StatusLabel) { $Global:__ShellInteg_StatusLabel } else { 'Command' }
+                $elapsedSeconds = if ($Global:__ShellInteg_StatusStopwatch) {
+                    $Global:__ShellInteg_StatusStopwatch.Stop()
+                    $Global:__ShellInteg_StatusStopwatch.Elapsed.TotalSeconds
+                }
+                else {
+                    0.0
+                }
+                $minimumDoneSeconds = __ShellInteg_GetMinimumDoneSeconds
+
+                if ((-not $commandCompleted) -or $wasStopped) {
+                    $prefix += "${E}]7501;state=clear${B}"
+                }
+                elseif ($gle -ne 0) {
+                    $encodedMessage = __ShellInteg_EncodeStatusMessage "$label (exit $gle)"
+                    $messageField = if ($encodedMessage) { ":msg=$encodedMessage" } else { '' }
+                    $prefix += "${E}]7501;app=${shellName}:state=error${messageField}${B}"
+                }
+                elseif ($elapsedSeconds -ge $minimumDoneSeconds) {
+                    $wholeSeconds = [int][Math]::Floor($elapsedSeconds)
+                    $doneMessage = if ($wholeSeconds -ge 60) {
+                        $durationText = '{0}m {1:D2}s' -f [int][Math]::Floor($wholeSeconds / 60), ($wholeSeconds % 60)
+                        "$label ($durationText)"
+                    }
+                    elseif ($wholeSeconds -ge 1) {
+                        "$label (${wholeSeconds}s)"
+                    }
+                    else {
+                        $label
+                    }
+                    $encodedMessage = __ShellInteg_EncodeStatusMessage $doneMessage
+                    $messageField = if ($encodedMessage) { ":msg=$encodedMessage" } else { '' }
+                    $prefix += "${E}]7501;app=${shellName}:state=done${messageField}${B}"
+                }
+                else {
+                    $prefix += "${E}]7501;state=clear${B}"
+                }
                 $Global:__ShellInteg_StatusPending = $false
+                $Global:__ShellInteg_StatusLabel = $null
+                $Global:__ShellInteg_StatusStopwatch = $null
             }
+
+            # ── Prompt started (OSC 133;A) ──
             $prefix += "${E}]133;A${B}"
 
-            # ── Report current working directory (OSC 9;9) ──
-            $prefix += "${E}]9;9;`"${loc}`"${B}"
+            if (-not $Global:__ShellInteg_SshOnly) {
+                # ── Report current working directory (OSC 9;9) ──
+                $prefix += "${E}]9;9;`"${loc}`"${B}"
 
-            # ── Report shell identity (OSC 9001;ShellType) ──
-            # Emitted every prompt so the terminal always knows which shell owns
-            # the pane, even after a nested shell (e.g. wsl) exits and PowerShell
-            # repaints its prompt. PSEdition 'Core' is pwsh 7+, 'Desktop' is
-            # Windows PowerShell 5.1.
-            $shellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
-            $prefix += "${E}]9001;ShellType;${shellName};$($PSVersionTable.PSVersion)${B}"
+                # ── Report shell identity (OSC 9001;ShellType) ──
+                # Emitted every prompt so the terminal always knows which shell owns
+                # the pane, even after a nested shell (e.g. wsl) exits and PowerShell
+                # repaints its prompt. PSEdition 'Core' is pwsh 7+, 'Desktop' is
+                # Windows PowerShell 5.1.
+                $prefix += "${E}]9001;ShellType;${shellName};$($PSVersionTable.PSVersion)${B}"
+            }
 
             # ── Prompt ended, command input starts (OSC 133;B) ──
             $suffix = "${E}]133;B${B}"
@@ -270,24 +616,24 @@ if (-not $Global:__ShellInteg_Installed) {
             # on whether the command failed.
             $Global:__ShellInteg_Rendering = $true
             try {
-            if ($gle -eq 0) { $null = $true }
-            else { Get-Variable '__ShellInteg_NoSuchVariable__' -ErrorAction Ignore }
-            # ── Delegate to the user's ORIGINAL prompt — visual output is theirs ──
-            # Failures are caught HERE, at the delegation, so the wrapped prompt
-            # is invoked exactly once per render. Letting it escape to the outer
-            # catch would run it a second time and duplicate its side effects.
-            # An empty result is correct: the host then supplies its own prompt.
-            try     { $originalOutput = & $__ShellInteg_OriginalPrompt }
-            catch   { $originalOutput = '' }
+                if ($gle -eq 0) { $null = $true }
+                else { Get-Variable '__ShellInteg_NoSuchVariable__' -ErrorAction Ignore }
+                # ── Delegate to the user's ORIGINAL prompt — visual output is theirs ──
+                # Failures are caught HERE, at the delegation, so the wrapped prompt
+                # is invoked exactly once per render. Letting it escape to the outer
+                # catch would run it a second time and duplicate its side effects.
+                # An empty result is correct: the host then supplies its own prompt.
+                try     { $originalOutput = & $__ShellInteg_OriginalPrompt }
+                catch   { $originalOutput = '' }
             }
             finally { $Global:__ShellInteg_Rendering = $false }
 
             $Global:__ShellInteg_LastHistoryId = if ($entry) { $entry.Id } else { -1 }
-            $Global:__ShellInteg_LastErrorRecord = $Global:Error[0]
+            $Global:__ShellInteg_LastErrorRecord = if ($Global:Error.Count -gt 0) { $Global:Error[0] } else { $null }
             $Global:__ShellInteg_LastSubmittedLine = $null
 
             return "${prefix}${originalOutput}${suffix}"
-            }
+        }
         catch {
             # FAIL SAFE for failures in OUR OWN code above (Get-History, the
             # parser probe, string building). The wrapped prompt has its own
@@ -325,9 +671,13 @@ if (-not $Global:__ShellInteg_Installed) {
     }
 }
 
+Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine' -ErrorAction SilentlyContinue
+
 # Recognize restored wrappers as well as the most recent one. Weak keys avoid
 # retaining every transient renderer for the lifetime of an interactive shell.
 function Global:__ShellInteg_Rearm {
+    __ShellInteg_EnsureReadLineWrapped
+
     # An absent registry variable identifies a pre-closure session; do not migrate it.
     if (-not (Get-Variable -Name __ShellInteg_Wrappers -Scope Global -ErrorAction Ignore)) { return }
     if ($null -eq $Global:__ShellInteg_Wrapper) { return }
@@ -365,4 +715,5 @@ function Global:__ShellInteg_Rearm {
     }
 }
 
+__ShellInteg_EnsureReadLineWrapped
 __ShellInteg_Rearm
