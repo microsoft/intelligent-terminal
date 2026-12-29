@@ -75,7 +75,7 @@ try {
         [ordered]@{
             input = $request
             status = $result.status
-            findings = @($findings | Select-Object key, status, message)
+            findings = @($findings | Select-Object @{ Name = 'key'; Expression = { $_.resource } }, status, message)
         }
     }
     ConvertTo-Json -InputObject @($results) -Depth 10 -Compress

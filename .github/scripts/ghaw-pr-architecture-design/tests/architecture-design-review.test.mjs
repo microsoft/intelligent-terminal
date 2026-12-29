@@ -64,6 +64,17 @@ test('one-line and uncertain dependency changes route to review; support prose d
     assert.equal(architectureReviewPath('SUPPORT.md'), false);
 });
 
+test('PR-review workflow helper changes still route after the ownership migration', () => {
+    for (const helper of ['.github/scripts/shared/pr-review-admission.mjs',
+        '.github/scripts/ghaw-pr-localization/verify-localization.ps1']) {
+        assert.equal(architectureReviewPath(helper), true, helper);
+    }
+    for (const other of ['.github/scripts/maintenance/publish.mjs',
+        '.github/scripts/shared-other/helper.mjs', '.github/workflows/ghaw-pr-localization.lock.yml']) {
+        assert.equal(architectureReviewPath(other), false, other);
+    }
+});
+
 test('count exclusions preserve declarative changes and renames across exclusion boundaries', () => {
     const ignored = ['dep/library.cpp', 'oss/library.cpp', 'vendor/library.cpp', 'node_modules/p/index.js',
         'Generated Files/report.md', 'tools/wta/Cargo.lock', 'nested/package-lock.json',

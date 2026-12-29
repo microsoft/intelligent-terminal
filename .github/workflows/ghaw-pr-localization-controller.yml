@@ -507,7 +507,10 @@ jobs:
 
       - name: Upsert completed localization checkpoint
         id: checkpoint
-        if: steps.worker.outputs.conclusion == 'success'
+        if: >-
+          steps.worker.outputs.conclusion == 'success' &&
+          steps.snapshots.outcome == 'success' &&
+          (steps.snapshots.outputs.snapshot_status == 'PASS' || steps.snapshots.outputs.snapshot_status == 'FIXABLE')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}

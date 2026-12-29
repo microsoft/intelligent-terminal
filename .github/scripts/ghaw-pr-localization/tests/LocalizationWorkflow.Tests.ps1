@@ -405,10 +405,12 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
         }
     }
 
-    It 'keeps the worker gate and checkpoint publication tied to actual AI completion' {
+    It 'publishes a checkpoint only after worker success and completed snapshot checks' {
         $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match '(?s)Dispatch and wait for internal GHAW.*?if: steps\.plan\.outputs\.mode == ''full'' \|\| steps\.plan\.outputs\.mode == ''delta'''
-        $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+id: checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
+        $controller | Should -Match @'
+Upsert completed localization checkpoint\s+id: checkpoint\s+if: >-\s+steps\.worker\.outputs\.conclusion == 'success' &&\s+steps\.snapshots\.outcome == 'success' &&\s+\(steps\.snapshots\.outputs\.snapshot_status == 'PASS' \|\| steps\.snapshots\.outputs\.snapshot_status == 'FIXABLE'\)\s+uses:
+'@
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $repair | Should -Match '(?s)Fetch prior localization review as evidence.*?getComment\(\{ \.\.\.context\.repo, comment_id: id \}\).*?localization-prior-review\.md'
         $repair | Should -Match 'gh-aw-review-run:'

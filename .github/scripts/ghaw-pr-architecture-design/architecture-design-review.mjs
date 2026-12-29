@@ -7,7 +7,7 @@ export { verifySnapshot };
 export const architectureReviewPath = file =>
     /^(?:src|tools|build|installer)\/.+\.(?:cpp|h|hpp|inl|rs|idl|cs|xaml|ps1|py|mjs|json|toml|lock|props|targets|vcxproj|slnx?)$/.test(file) ||
     /^(?:AGENTS\.md|ARCHITECTURE\.md|Directory\.Build\.(?:props|targets)|OpenConsole\.slnx|vcpkg\.json|doc\/ORGANIZATION\.md)$/.test(file) ||
-    /^(?:doc\/specs\/|\.github\/(?:agents|skills|workflows)\/)/.test(file) && !excluded(file);
+    /^(?:doc\/specs\/|\.github\/(?:(?:agents|skills|workflows)\/|scripts\/(?:ghaw-pr-[^/]+|shared)\/))/.test(file) && !excluded(file);
 
 function excluded(filename) {
     return /^(dep|oss|vendor|node_modules|Generated Files)\//.test(filename) ||

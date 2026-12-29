@@ -211,14 +211,16 @@ Describe 'Read-only localization snapshot checks' -Tag 'Unit' {
         'Label: "Nouveau {0}"', 'Debt: "Ancien"' | Set-Content $target
         $result = Invoke-ScopedChecks @'
 [
-  {"check":"Test-PlaceholderParity","sourceFile":"tools/wta/locales/en-US.yml","targetFile":"tools/wta/locales/fr-FR.yml","keys":["Label"]},
+  {"check":"Test-PlaceholderParity","sourceFile":"tools/wta/locales/en-US.yml","targetFile":"tools/wta/locales/fr-FR.yml","keys":["Label","Debt"]},
   {"check":"Test-PlaceholderParity","sourceFile":"tools/wta/locales/en-US.yml","targetFile":"tools/wta/locales/fr-FR.yml","keys":["Label"],"at":"review-base"}
 ]
 '@
         $result.ExitCode | Should -Be 0 -Because $result.Log
         $checks = $result.Log | ConvertFrom-Json
         $checks[0].status | Should -Be 'FIXABLE'
+        ($checks[0].findings.key | Sort-Object) | Should -Be @('Debt', 'Label')
         $checks[1].status | Should -Be 'PASS'
+        $checks[1].findings.Count | Should -Be 0
     }
 
     It 'rejects checker requests for paths outside localization resources' {
