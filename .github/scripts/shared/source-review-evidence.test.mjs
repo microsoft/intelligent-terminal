@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { collectSourceReviewEvidence } from './source-review-evidence.mjs';
+import { collectSourceReviewEvidence, stageSourceReviewEvidence } from './source-review-evidence.mjs';
 
 const repo = { owner: 'owner', repo: 'repo' };
 const head = 'a'.repeat(40), base = 'b'.repeat(40);
@@ -87,4 +90,18 @@ test('wrong receipt identity and inconsistent localization counts do not become 
     const skipped = fixture('globalization');
     skipped.receipt.data.globalization.status = 'not-observed';
     assert.equal((await skipped.read()).payload.status, 'not-observed');
+});
+
+test('optional receipt staging failure leaves source processing available', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-source-evidence-test-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const notDirectory = join(dir, 'ordinary-file');
+    writeFileSync(notDirectory, 'fixture');
+    const github = { paginate: async () => [], rest: { actions: {} } };
+    assert.equal(await stageSourceReviewEvidence(github, repo, admitted, base, 'architecture',
+        join(notDirectory, 'ci-scope.json')), false);
+    const receipt = join(dir, 'ci-scope.json');
+    assert.equal(await stageSourceReviewEvidence(github, repo, admitted, base, 'architecture', receipt), true);
+    await assert.rejects(stageSourceReviewEvidence(github, repo, admitted, base, 'architecture', receipt),
+        /Unexpected existing source-review evidence path/);
 });

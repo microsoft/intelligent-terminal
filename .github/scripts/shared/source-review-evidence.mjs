@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { CI_ORIGIN_JOB, validateCiArtifact } from '../../skills/pr-security/scripts/security-review.mjs';
@@ -98,6 +98,21 @@ export async function collectSourceReviewEvidence(github, repo, { run, pr }, com
 
 export async function stageSourceReviewEvidence(github, repo, admission, comparisonBase, domain, destination) {
     const evidence = await collectSourceReviewEvidence(github, repo, admission, comparisonBase, domain);
-    mkdirSync(dirname(destination), { recursive: true });
-    writeFileSync(destination, JSON.stringify(evidence), { flag: 'wx' });
+    const pending = `${destination}.pending`;
+    let written = false;
+    try {
+        mkdirSync(dirname(destination), { recursive: true });
+        writeFileSync(pending, JSON.stringify(evidence), { flag: 'wx' });
+        written = true;
+        // Publish the full receipt atomically; an I/O failure must not leave
+        // a partial file presented to inference as an admitted receipt.
+        linkSync(pending, destination);
+        return true;
+    } catch (error) {
+        if (written && error.code === 'EEXIST') throw Error('Unexpected existing source-review evidence path.');
+        console.warn(`Optional ${domain} CI evidence could not be staged; review source with a coverage gap.`);
+        return false;
+    } finally {
+        try { if (written) rmSync(pending, { force: true }); } catch { /* The pending path is not a review input. */ }
+    }
 }
