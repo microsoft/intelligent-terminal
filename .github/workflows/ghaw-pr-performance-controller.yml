@@ -1,4 +1,4 @@
-name: Performance Review
+name: 'gh-aw PR review: Performance'
 run-name: 'Performance Review after CI ${{ github.event.workflow_run.id }}'
 
 on:
@@ -6,17 +6,17 @@ on:
     workflows: ['PR CI']
     types: [completed]
 
-permissions:
-  actions: write
-  checks: write
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   performance-review:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
     timeout-minutes: 175
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
     concurrency:
       group: ghaw-pr-performance-review-${{ github.repository }}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
       cancel-in-progress: true
@@ -51,7 +51,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { admitPerformanceCi } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-performance/performance-ci.mjs`));
             const admitted = await admitPerformanceCi(github, context, process.env.TRUSTED_CI_SHA);
             if (!admitted) { core.info('No build-backed performance review for this CI run.'); return; }
             const { pr, run } = admitted;
@@ -78,7 +78,7 @@ jobs:
           fetched_head="$(git rev-parse "$remote_ref")"
           test "$fetched_head" = "$HEAD_SHA"
           comparison_base="$(git merge-base "$BASE_SHA" "$fetched_head")"
-          node .github/workflows/ghaw-pr-performance/scripts/performance-review.mjs prepare \
+          node .github/scripts/ghaw-pr-performance/performance-review.mjs prepare \
             --output-dir "$RUNNER_TEMP/performance-scope" \
             --pr "$PR_NUMBER" --base "$comparison_base" --head "$HEAD_SHA"
           applicable="$(node -e "const s=require(process.argv[1]);process.stdout.write(String(s.applicable))" "$RUNNER_TEMP/performance-scope/performance-scope.json")"
@@ -97,9 +97,9 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const load = file => import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/${file}`));
+            const load = file => import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/${file}`));
             const { planReview } = await load('shared/incremental-review.mjs');
-            const { classifyPullRequest } = await load('ghaw-pr-performance/scripts/performance-review.mjs');
+            const { classifyPullRequest } = await load('ghaw-pr-performance/performance-review.mjs');
             const number = Number(process.env.PR_NUMBER), base = process.env.BASE_SHA, head = process.env.HEAD_SHA;
             const client = { rest: github.rest, async paginate(...args) {
               const comments = await github.paginate(...args);
@@ -310,6 +310,11 @@ jobs:
     if: ${{ !cancelled() && needs.performance-review.outputs.applicable == 'true' && (needs.performance-review.result == 'failure' || needs.performance-review.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: write
     concurrency:
       group: ghaw-pr-performance-publish-${{ github.repository }}-${{ needs.performance-review.outputs.pr_number }}
       cancel-in-progress: false
@@ -370,13 +375,13 @@ jobs:
             const path = require("path");
             const { pathToFileURL } = require("url");
             const { readReviewSummary } = await import(pathToFileURL(
-              path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/ghaw-pr-performance/scripts/performance-review.mjs")).href);
+              path.join(process.env.GITHUB_WORKSPACE, ".github/scripts/ghaw-pr-performance/performance-review.mjs")).href);
             const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
-              path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/shared/review-threads.mjs")).href);
+              path.join(process.env.GITHUB_WORKSPACE, ".github/scripts/shared/review-threads.mjs")).href);
             let reviewSummary;
             let findings = [];
             let summaryDelivered = false;
-            let head = process.env.REVIEWED_HEAD_SHA;
+            const head = process.env.REVIEWED_HEAD_SHA;
             if (process.env.WORKER_RUN_ID) {
               try {
                 const { execFileSync } = require("child_process");
@@ -389,10 +394,11 @@ jobs:
                     env: process.env, timeout: 30000, stdio: "pipe"
                   });
                 const report = splitReviewReport(readReviewSummary(path.join(directory, ".performance-summary.md")));
+                if (!report.summary.trim()) throw new Error("Worker report has no readable summary.");
                 const recordedHead = fs.readFileSync(path.join(directory, "review-head.txt"), "utf8").trim();
-                if (!/^[0-9a-f]{40}$/.test(recordedHead)) throw new Error("Worker report head is malformed.");
+                if (!/^[0-9a-f]{40}$/.test(head) || recordedHead !== head)
+                  throw new Error("Worker report head does not match the admitted revision.");
                 if (executed) {
-                  head = recordedHead;
                   ({ summary: reviewSummary, findings } = report);
                 }
                 summaryDelivered = true;
@@ -404,9 +410,7 @@ jobs:
             }
             const complete = executed && summaryDelivered;
             let conclusion = complete ? "success" : process.env.RUN_OUTCOME === "failure" ? "failure" : "action_required";
-            const outcome = head !== process.env.REVIEWED_HEAD_SHA
-              ? "Proposals committed — build and test them or revert the fixes."
-              : "Review completed — see findings and checks below.";
+            const outcome = "Review completed — see findings and checks below.";
             const scope = process.env.REVIEW_MODE === "delta" ? "Delta" : "Full";
             const evidence = [
               "<details>\n<summary>Execution and evidence</summary>",
@@ -473,17 +477,11 @@ jobs:
               external_id: `${context.runId}-${runAttempt}`,
               output: { title: "Performance review run report", summary: reportFor(complete ? "Conversation delivery pending." : incomplete) }
             });
-            let currentPr;
-            for (let attempt = 0; attempt < 6; attempt++) {
-              ({ data: currentPr } = await github.rest.pulls.get({
-                ...context.repo, pull_number: Number(process.env.PR_NUMBER)
-              }));
-              if (currentPr.head.sha === head || head === process.env.REVIEWED_HEAD_SHA ||
-                  currentPr.head.sha !== process.env.REVIEWED_HEAD_SHA || attempt === 5) break;
-              await require("timers/promises").setTimeout(2000);
-            }
             let delivered = summary;
             const existing = await readExistingReport();
+            const { data: currentPr } = await github.rest.pulls.get({
+              ...context.repo, pull_number: Number(process.env.PR_NUMBER)
+            });
             if (newerReport(existing)) {
               delivered = reportFor("Superseded — see the newer review.");
               conclusion = "cancelled";
@@ -493,6 +491,9 @@ jobs:
               core.warning("Conversation report skipped: PR state, head or base changed.");
               delivered = reportFor("Review not published — PR changed; retry on the current revision.");
               if (conclusion === "success") conclusion = "action_required";
+            } else if (!complete && existing?.body?.split(/\r?\n/, 4)[3] === "<!-- review-state: complete -->") {
+              // Keep the last completed checkpoint and publish this failure only on the current-head check and run summary.
+              delivered = `${summary}\n\nThe prior completed Conversation report was retained.`;
             } else {
               const state = conclusion === "success" ? "complete" : "incomplete";
               let body = [
@@ -502,7 +503,7 @@ jobs:
                 summary.replaceAll("@", "@\u200b")
               ].join("\n");
               if (body.length > 65536) throw new Error("Performance Conversation report exceeds GitHub's comment limit.");
-              if (state === "complete" && head === process.env.REVIEWED_HEAD_SHA)
+              if (state === "complete")
                 body = await publishReviewThreads({ github, core, workflow: "ghaw-pr-performance", body, findings, env: process.env,
                   target: { ...context.repo, pull_number: Number(process.env.PR_NUMBER) },
                   head, base: process.env.EXPECTED_BASE_SHA });

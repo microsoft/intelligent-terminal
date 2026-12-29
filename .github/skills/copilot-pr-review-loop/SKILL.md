@@ -175,7 +175,7 @@ message.
 | Trigger fails or no `copilot_work_started` event lands | Push a substantive (non-whitespace) commit — auto-assign on `synchronize` is the most reliable trigger. Persistent failure indicates Copilot Code Review may not be enabled on the repo / account (check repo Settings → Code & automation → Copilot, or account-level Copilot Pro/Pro+). |
 | No new review after waiting ~10 min | Quiet-period after recent dismissal or trivial-diff suppression. Push a substantive commit and retry. Do not blindly re-run `01-request-review.ps1` — it reports `InFlight` while Copilot is still a requested reviewer. |
 | Outdated-but-unresolved threads in the open list | Expected: unresolved state is the source of truth. Reply + resolve them like any other open thread. `10-cleanup-outdated.ps1` is only a final safety net. |
-| Unsure whether to fix or decline a finding | See [references/03-triage-criteria.md](references/03-triage-criteria.md). |
+| Unsure whether to fix or decline a finding | See [references/04-triage-criteria.md](references/04-triage-criteria.md). |
 | Need a reply phrasing for "fixed", "declined", or "drift" | See [references/06-reply-templates.md](references/06-reply-templates.md). |
 
 ## References
@@ -183,7 +183,7 @@ message.
 - [references/workflow.md](references/workflow.md) — ten-step
   procedure with per-step sub-agent budgets, return contracts, and
   the extension protocol.
-- [references/03-triage-criteria.md](references/03-triage-criteria.md) —
+- [references/04-triage-criteria.md](references/04-triage-criteria.md) —
   fix-vs-decline decision rubric.
 - [references/api-quirks.md](references/api-quirks.md) — verified
   GitHub API behavior, dead-ends, and the GraphQL traps for the

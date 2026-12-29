@@ -1,57 +1,32 @@
 # Performance PR review
 
 Review changes affecting rendering, typing, tab/pane interactions, WTA sessions,
-repeated work, memory and CI cost. Classify each finding HIGH, MEDIUM or LOW
-before deciding whether to edit it.
+repeated work, memory and CI cost. The hosted workflow reports findings; it
+does not edit product source or push to the PR.
 
 ## Ownership
 
 | Owner | Responsibility |
 | --- | --- |
-| `performance-review` agent and shared skill | Source investigation, severity, minimal corrections and the Markdown summary template. |
-| Repair worker | One separate proposal commit per eligible HIGH finding; native gh-aw branch push. |
+| `performance` agent and `performance-review` skill | Source investigation, severity, remediation advice and the Markdown summary template. |
+| Report worker | Read-only source and native evidence review; submits one bounded Markdown report. |
 | Controller | Same-repository, non-draft PR gating, immutable scope and delivery of the agent-written Markdown. |
-| Original reviewer | Build/test, acceptance and optional rollback of a proposed fix commit. |
+| [Workflow helpers](../../.github/scripts/ghaw-pr-performance) | CI receipt validation, report transport and workflow contract tests. |
+| [PR review loop](../../.github/skills/copilot-pr-review-loop/SKILL.md) | Triage findings and verify caller-authorized fixes. Hosted review does not apply them. |
 
-The agent writes the findings table, including each proposal's actual commit
-link. No script builds a second findings summary, and no JSON report/card
-protocol is required.
+The agent supplies the findings table and checks. No script builds a second
+findings summary.
 
 CI warning level does not set review importance. The reviewer starts from the
 PR diff and affected callers, uses diagnostics as evidence, and reports only
 introduced or worsened HIGH/MEDIUM costs as findings. LOW advice and unchanged
 baseline warnings are grouped in checks, not repeated as a diagnostic backlog.
 
-## Autofix policy
-
-Only high-confidence HIGH findings supported by relevant scenario evidence
-qualify for small, localized, behavior-preserving proposals. Easy replacement
-does not make an uncertain-impact optimization HIGH. MEDIUM/LOW remain advice;
-unsafe or broad changes require manual handoff.
-
-Each HIGH finding gets one minimal commit with a distinct stable identifier:
-`Propose HIGH PERF-<id>: <remedy>`. Do not combine findings, rebase, merge, amend
-or include unrelated cleanup. Existing inline tests are preserved.
-
-Automatic edits remain limited to original candidate WTA Rust files: at most
-three files, 100 added-plus-deleted lines and 16 KiB of aggregate zero-context
-diff. Dedicated tests and dependency/toolchain configuration are not repaired.
-Budgets sum every parent-to-fix-commit diff and count the union of touched files,
-not merely the final net change; later commits cannot hide an oversized rewrite.
-C++ source can be reviewed, but corrections require manual handoff.
-
-**Performance review never builds or tests the base, head or proposed fixes.**
-It consumes existing evidence from successful PR CI for the exact reviewed
-head. That evidence does not validate later proposals. The original reviewer
-owns their validation.
-
-The summary contains one shared notice below the findings table:
-
-> Proposed fixes committed without build/test. The original reviewer owns
-> validation and may revert the fix commit.
-
-That notice is not repeated per finding. Committed proposals are not described
-as verified or tested fixes.
+**Hosted Performance review never builds or tests.** It consumes existing
+evidence from successful PR CI for the exact reviewed head. Recommend small,
+behavior-preserving remedies when supported by the evidence and hand off broad
+or uncertain changes. The standalone agent and skill retain their existing
+capabilities for callers that explicitly authorize edits.
 
 ## Workflow
 
@@ -72,33 +47,22 @@ as verified or tested fixes.
    context. Mutable PR associations alone do not prove which CI ran.
    PRs changing CI implementation require manual review, not self-attested CI.
    Documentation-only PRs excluded by PR CI do not start this review.
-2. The repair worker inspects source and callers, creates a separate local
-   commit for each eligible HIGH finding, then writes the shared summary
-   template with those commit links to the framework's pre-created
-   `/tmp/gh-aw/agent/performance-summary.md`. The file is required even with no
-   findings or no eligible fixes, before requesting `noop` or push.
-3. Trusted post-processing checks the actual captured bundle's commit range
-   from the immutable reviewed head, not just the current checkout. Its tip
-   must match the recorded proposal. Existing authored C++/Cargo/documentation
-   changes stay outside this new-fix range. It does not parse Rust test items;
-   the agent preserves tests and the original reviewer checks the diff.
-4. gh-aw's existing `push-to-pull-request-branch` handler pushes one bundle.
-   `signed-commits: false` preserves the agent's separate commit IDs; fallback
-   PRs and extra CI-trigger commits are not enabled.
-5. After successful execution and artifact validation, the controller delivers
-   the agent's findings with execution links. It does not create a new findings
-   table or insert per-finding validation claims.
-
-The native push handler is fixed to the originating PR, uses its Actions token,
-restricts files to WTA source and blocks protected files. The reviewed head is
-checked before handoff; an incompatible branch advance fails the push rather
-than being automatically rebased.
+2. The worker inspects source and callers using immutable source snapshots,
+   the admitted AI patch, and checked native evidence on a read-only mount.
+   The workflow checkout remains on its trusted revision; shell, GitHub and
+   edit tools are disabled for the agent.
+3. The worker uses `submit_performance_report` to submit the shared Markdown
+   template, including when there are no actionable findings. After successful
+   threat detection, a trusted job accepts exactly one bounded report with no
+   ingestion errors and uploads it with the admitted head. The job has no
+   repository write permission.
+4. The controller checks execution and the artifact's head, then delivers the
+   agent's findings with execution links. It does not create a new findings table
+   or insert per-finding validation claims.
 
 The controller dispatches only `ghaw-pr-performance.lock.yml`, passing ordinary
 pull-request context. The worker independently verifies the live PR identity,
-immutable revisions and same-repository status before preparing a proposal.
-The shared performance-review agent and skill retain their read-only review
-capabilities for use outside this automated same-repository flow.
+immutable revisions and same-repository status before preparing evidence.
 
 ## CI performance evidence
 
@@ -151,10 +115,9 @@ warnings do not establish a newly introduced regression or a HIGH finding.
 
 ## Review coverage and recovery
 
-Review coverage includes relevant C++, XAML and Rust changes; the Rust-only
-proposal allowlist restricts edits, not investigation. Findings require an
-introduced, unintended cost in an affected scenario. Negligible or intentional
-work belongs in checks/exclusions, not filler finding rows.
+Review coverage includes relevant C++, XAML and Rust changes. Findings require
+an introduced, unintended cost in an affected scenario. Negligible or
+intentional work belongs in checks/exclusions, not filler finding rows.
 
 After a completed report, AI source review can start at its reviewed head
 when the comparison base is unchanged and the checkpoint is ancestral.
@@ -178,32 +141,36 @@ immutable PR-identity checks.
 ## Reporting
 
 The controller updates only its own marked `github-actions[bot]` comment.
-The repair worker copies the agent-written file into its summary artifact;
-`noop.message` is not the report transport. No summary is generated or rewritten
-during collection. Fork PRs do not run this workflow.
+The report job packages the collected Markdown without rendering a replacement;
+`noop.message` is not the report transport. Fork PRs do not run this workflow.
 Numeric run/attempt markers prevent an older rerun from replacing a newer
 report, including when duplicate marked comments exist: the greatest recorded
 run/attempt determines freshness and the update target. It checks the live head against the worker's recorded head before
-delivery and suppresses mentions in the Conversation copy.
+delivery and suppresses mentions in the Conversation copy. The machine contract
+uses `<!-- ghaw-pr-performance -->`, `reviewed-head`, `comparison-base`,
+`review-state` and `ghaw-pr-performance-run` markers, and the `Performance review`
+check name.
 `Performance · Review` leads with the outcome and next action, then the Full
-or Delta AI range and controller link. Findings and proposal links stay visible;
+or Delta AI range and controller link. Findings stay visible;
 checks, CI and worker evidence are expandable. Completion is not a clean verdict:
 the controller does not infer finding counts from prose or optional inline
 nominations.
 
-The checkpoint records the immutable source actually reviewed, not the tip of
-any proposed fix commits. A failed controller, cancelled or unsuccessful worker,
-or missing or invalid summary produces an incomplete checkpoint, not a basis
-for delta reuse. The check, run summary and PR comment withhold the worker's
-draft and no inline threads are posted. Inspect the linked worker's artifact
-for any partial findings. A stale head or base prevents replacing the
-Conversation report.
+The checkpoint records the immutable source actually reviewed. A failed
+controller, cancelled or unsuccessful worker, or missing or invalid summary
+does not advance the checkpoint. A published failure has a non-green check and
+run summary. It leaves any completed Conversation checkpoint intact for later
+delta reuse; if none exists, the Conversation report is marked incomplete.
+These outputs withhold the worker's draft and no inline threads are posted.
+Inspect the linked worker's artifact
+for any partial findings, if retained. A stale head or base prevents replacing
+the Conversation report.
 
 Summary artifacts must be bounded, regular UTF-8 files, not symlinks/reparse
 paths. Missing or unreadable required summaries and failed delivery do not
 produce a green check. A successful workflow check means execution/delivery
 completed; action-required delivery also fails the controller's publishing step.
-It does **not** mean the proposed changes were built or tested.
+It does **not** mean any remediation was applied or validated.
 
 Review jobs can be superseded, but report publication runs in a separate
 per-PR concurrency group with `cancel-in-progress: false` and `queue: max`.
@@ -215,28 +182,17 @@ that used a different group.
 ## Local workflow-contract checks
 
 ```powershell
-node --test .github\workflows\ghaw-pr-performance\tests\*.test.mjs
+node --test .github\scripts\ghaw-pr-performance\tests\*.test.mjs
 gh aw compile ghaw-pr-performance --validate --no-check-update
 actionlint -shellcheck= -pyflakes= -ignore 'unknown permission scope "copilot-requests"' -ignore 'unexpected key "queue" for "concurrency" section' .github\workflows\ghaw-pr-performance-controller.yml .github\workflows\ghaw-pr-performance.lock.yml
 ```
 
 The separate `performance-transport-tests.yml` workflow exercises summary
 collection, artifact download and publication with local API sinks on Linux.
-These automation checks do not run inside the reviewer or validate proposals.
+These automation checks do not run inside the reviewer or validate remediation.
 
 To exercise the CI producer with real Windows Clang-Tidy and Clippy, run
 `node --test build\scripts\ci-performance-analysis.test.mjs` from a VS x64
 developer shell with `PERFORMANCE_NATIVE_PROOF=1`. For nested local worktrees,
 set `PERFORMANCE_NATIVE_FIXTURE_ROOT` to a `Generated Files` directory beneath
 only one repository `.cargo` configuration; nested Cargo array aliases merge.
-
-## Historical evidence
-
-The [October 14 trial](https://github.com/yeelam-gordon/ghaw-pr-performance-private-20261014/pull/1)
-proved the previous native-tested implementation's agent, three Windows gates,
-exact-tree publication, bot result and cleanup. The model also promoted
-uncalled allocation advice to HIGH; that observation remains recorded.
-
-That trial used a synthetic one-test library and Luna test-model overrides.
-It does not prove production performance, Auto selection or this simplified
-commit-without-build/test policy. Historical artifacts are not rewritten.
