@@ -478,9 +478,6 @@ steps:
       WORKFLOW_SHA: ${{ github.workflow_sha }}
       BASE_SHA: ${{ needs.admission.outputs.review_base_sha }}
       HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-      HEAD_REF: ${{ fromJSON(github.event.inputs.pull_request).head.ref }}
-      REPOSITORY: ${{ github.repository }}
-      PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
     run: |
       set -euo pipefail
       test "$WORKFLOW_SHA" = "$(git rev-parse HEAD)"
@@ -499,9 +496,6 @@ steps:
         --base "$BASE_SHA" \
         --trusted-sha "$WORKFLOW_SHA" \
         --head "$HEAD_SHA" \
-        --publication-branch "$HEAD_REF" \
-        --publication-repository "$REPOSITORY" \
-        --publication-pr-number "$PR_NUMBER" \
         --output "$TRUSTED_ACCESSIBILITY/prepared.json"
       cp "$TRUSTED_ACCESSIBILITY/prepared.json" "Generated Files/$ACCESSIBILITY_RUN/prepared.json"
       git --no-pager diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" -- \
@@ -570,12 +564,11 @@ post-steps:
       set -euo pipefail
       CURRENT_HEAD_SHA="$(gh api --hostname "${GITHUB_SERVER_URL#*://}" "/repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
       TRUSTED_ACCESSIBILITY="$RUNNER_TEMP/gh-aw/accessibility-trusted"
-      candidate="$TRUSTED_ACCESSIBILITY/head"
-      test "$(git -C "$candidate" rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
-      test -z "$(git -C "$candidate" status --porcelain --untracked-files=all)"
-      git -C "$candidate" --no-replace-objects -c core.fsmonitor=false fsck --no-reflogs
+      reviewed_source="$TRUSTED_ACCESSIBILITY/head"
+      test "$(git -C "$reviewed_source" rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      test -z "$(git -C "$reviewed_source" status --porcelain --untracked-files=all)"
       python3 "$TRUSTED_ACCESSIBILITY/accessibility_review.py" validate \
-        --root "$candidate" \
+        --root "$reviewed_source" \
         --expected-head "$EXPECTED_HEAD_SHA" \
         --current-head "$CURRENT_HEAD_SHA" \
         --same-repo false \
@@ -733,4 +726,4 @@ the prepared fields described above and adding these review fields:
 
 Keep `validation` empty. The trusted post-step verifies the exact recipe,
 one-finding commit attribution, immutable identity and captured publication.
-Its attestation is a patch-policy check, not a product build/test result.
+Its attestation checks the report and immutable source, not a product build or test.

@@ -1749,6 +1749,9 @@ class WorkflowContractTests(unittest.TestCase):
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         self.assertIn('worktree add --detach', workflow)
         self.assertNotIn('git checkout -B', workflow)
+        self.assertNotIn('--publication-branch', workflow)
+        self.assertNotIn('--publication-repository', workflow)
+        self.assertNotIn('--publication-pr-number', workflow)
 
     def test_source_review_uses_ci_evidence_without_proposed_fix_runtime_gate(self):
         root = Path(__file__).parents[4]

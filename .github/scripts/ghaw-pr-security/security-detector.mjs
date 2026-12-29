@@ -12,6 +12,7 @@ const { createDetectorPublicationProof, validateDetectorResult } = securityRevie
 export const PREPARE_SHA256 = 'd825da5d300f2b5d0a03665614bd872a3e3f54a328ef188f4a7fb4ce0e507ae7';
 export const INSTALL_SHA256 = '1f35329a8662e59ba28748c8d18bc5e0dd8f2b47cc1323be067b87bb6763bc6c';
 const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [], warnings: [] };
+const NO_PATCH = Buffer.alloc(0);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function directory(path) {
   for (let current = resolve(path); ; current = dirname(current)) {
@@ -55,9 +56,9 @@ export function stageDetectorInputs(payload, inputs, environment = process.env) 
     }
   }
   const scope = JSON.parse(regular(join(payload, environment.SECURITY_SCOPE_FILE)));
+  if (scope.mode !== 'guide') throw new Error('hosted detector requires report-only scope');
   const report = regular(join(payload, 'security-findings.validated.json'));
-  const patch = scope.mode === 'repair' ? regular(join(payload, 'security-repair.patch')) : Buffer.alloc(0);
-  const binding = consumedBinding(environment, scope, report, patch);
+  const binding = consumedBinding(environment, scope, report, NO_PATCH);
   for (const name of readdirSync(inputs)) {
     if (/^aw-.*\.(patch|bundle)$/.test(name)) {
       regular(join(inputs, name));
@@ -72,19 +73,18 @@ export function stageDetectorInputs(payload, inputs, environment = process.env) 
     if (error.code !== 'ENOENT') throw error;
   }
   writeFileSync(output, report, { flag: 'wx', mode: 0o644 });
-  if (patch.length) writeFileSync(join(inputs, 'aw-security-repair.patch'), patch, { flag: 'wx', mode: 0o644 });
   writeFileSync(join(payload, 'input-binding.json'), JSON.stringify(binding), { flag: 'wx', mode: 0o644 });
   return binding;
 }
 
 export function verifyDetectorInputs(payload, inputs, environment = process.env) {
   const scope = JSON.parse(regular(join(payload, environment.SECURITY_SCOPE_FILE)));
+  if (scope.mode !== 'guide') throw new Error('hosted detector requires report-only scope');
   const report = regular(join(inputs, 'agent_output.json'));
-  const patchFiles = readdirSync(inputs).filter(name => /^aw-.*\.(patch|bundle)$/.test(name));
-  if (patchFiles.some(name => name !== 'aw-security-repair.patch') ||
-      (scope.mode === 'guide' && patchFiles.length)) throw new Error('unexpected detector patch input');
-  const patch = patchFiles.length ? regular(join(inputs, 'aw-security-repair.patch')) : Buffer.alloc(0);
-  const binding = consumedBinding(environment, scope, report, patch);
+  if (readdirSync(inputs).some(name => /^aw-.*\.(patch|bundle)$/.test(name))) {
+    throw new Error('unexpected detector patch input');
+  }
+  const binding = consumedBinding(environment, scope, report, NO_PATCH);
   if (JSON.stringify(binding) !== regular(join(payload, 'input-binding.json')).toString()) {
     throw new Error('detector inputs changed before consumption');
   }
@@ -140,7 +140,7 @@ function execute(args, captureConclusion = false) {
   }
   const result = spawnSync(join(process.env.RUNNER_TEMP, 'gh-aw', 'bin', 'threat-detect-real'), args, {
     env: { ...process.env, GITHUB_STEP_SUMMARY: join(privateDir, 'summary.md'),
-      HAS_PATCH: binding ? String(binding.patchSha256 !== digest('')) : process.env.HAS_PATCH,
+      HAS_PATCH: 'false',
       ...(captureConclusion ? {
         RUN_DETECTION: 'true',
         DETECTION_AGENTIC_EXECUTION_OUTCOME: process.env.DETECTION_EXECUTION_OUTCOME,

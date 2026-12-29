@@ -167,63 +167,15 @@ jobs:
     needs: [prepare]
     timeout-minutes: 60
 
-  finalize:
-    needs: [agent]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: read
-    steps:
-      - name: Checkout trusted report validation code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - name: Download completed guidance handoff
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghaw-pr-security-guidance-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}
-          path: ${{ runner.temp }}/security-final
-      - name: Verify the guidance still describes the current PR head
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
-          EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-        run: |
-          set -euo pipefail
-          live="$(gh api "/repos/$REPOSITORY/pulls/$PR_NUMBER")"
-          jq -e --arg head "$EXPECTED_HEAD_SHA" --arg base "$EXPECTED_BASE_SHA" --arg repo "$REPOSITORY" \
-            '.state == "open" and .head.sha == $head and .base.sha == $base and .head.repo.full_name == $repo' \
-            <<< "$live" > /dev/null
-          printf '## Security · Review\n\n**Draft only — detection and publication are pending.**\n\n' >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/security-final/security-summary.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload final trusted security artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghaw-pr-security-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}
-          path: |
-            ${{ runner.temp }}/security-final/security-scope.validated.json
-            ${{ runner.temp }}/security-final/security-findings.validated.json
-            ${{ runner.temp }}/security-final/security-summary.md
-            ${{ runner.temp }}/security-final/security-status.txt
-            ${{ runner.temp }}/security-final/security-ci-warning-dispositions.json
-          if-no-files-found: error
-          retention-days: 30
-
   detection:
-    needs: [finalize]
+    needs: [agent]
     pre-steps:
       - name: Checkout trusted detector binding code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - name: Download finalized detector inputs
+      - name: Download validated Security report for detection
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ghaw-pr-security-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}
@@ -231,6 +183,7 @@ jobs:
       - name: Install trusted exact-input detector binding
         shell: bash
         env:
+          REPORT_PRODUCER_RESULT: ${{ needs.agent.result }}
           TRUSTED_SHA: ${{ github.workflow_sha }}
           EXPECTED_WORKFLOW_SHA: ${{ github.event.inputs.expected_workflow_sha }}
           EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
@@ -240,13 +193,14 @@ jobs:
           SECURITY_SCOPE_FILE: security-scope.validated.json
         run: |
           set -euo pipefail
+          [ "$REPORT_PRODUCER_RESULT" = success ]
           node .github/scripts/ghaw-pr-security/security-detector.mjs prepare
           for key in TRUSTED_SHA EXPECTED_WORKFLOW_SHA EXPECTED_BASE_SHA EXPECTED_HEAD_SHA COMPARISON_BASE_SHA PR_NUMBER SECURITY_SCOPE_FILE; do
             printf '%s=%s\n' "$key" "${!key}" >> "$GITHUB_ENV"
           done
 
   publication_gate:
-    needs: [agent, detection, finalize]
+    needs: [agent, detection]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -385,6 +339,7 @@ steps:
       trusted_validator="$RUNNER_TEMP/security-review.mjs"
       git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review.mjs" > "$trusted_validator"
       cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review-check.mjs"
+      # The CI warning tools import ci-security.mjs, which needs this sibling module.
       cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review.mjs"
       [ "$TRUSTED_SHA" = "$EXPECTED_WORKFLOW_SHA" ]
       [ "$GITHUB_RUN_ATTEMPT" = 1 ]
@@ -515,10 +470,27 @@ post-steps:
         /tmp/gh-aw/agent/security-ci-warning-dispositions.json /tmp/gh-aw/agent/security-driver-completion.json \
         /tmp/gh-aw/agent_output.json "$output"
 
-  - name: Upload completed guidance handoff
+  - name: Verify report freshness before upload for detection
+    shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.inputs.pr_number }}
+      EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
+      EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
+    run: |
+      set -euo pipefail
+      live="$(gh api "/repos/$REPOSITORY/pulls/$PR_NUMBER")"
+      jq -e --arg head "$EXPECTED_HEAD_SHA" --arg base "$EXPECTED_BASE_SHA" --arg repo "$REPOSITORY" \
+        '.state == "open" and .head.sha == $head and .base.sha == $base and .head.repo.full_name == $repo' \
+        <<< "$live" > /dev/null
+      printf '## Security · Review\n\n**Draft only — detection and publication are pending.**\n\n' >> "$GITHUB_STEP_SUMMARY"
+      cat "$RUNNER_TEMP/security-guidance/security-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+  - name: Upload validated Security report
     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
     with:
-      name: ghaw-pr-security-guidance-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}
+      name: ghaw-pr-security-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}
       path: ${{ runner.temp }}/security-guidance
       if-no-files-found: error
       retention-days: 30

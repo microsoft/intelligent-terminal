@@ -29,6 +29,8 @@ actionable findings. A missing check or independent review is incomplete, not
 clean. Delivery of `localization-summary-<worker-attempt>` requires positive
 detector results for the same native report payload. Inspect
 `localization-draft-<worker-attempt>` for incomplete diagnostic drafts.
+The detector-gated delivery job, not the generic safe-output processor,
+supplies the completed report. Missing delivery remains incomplete.
 
 ## Review-loop intake
 

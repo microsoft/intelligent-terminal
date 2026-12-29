@@ -61,12 +61,15 @@ validation advice; it does not carry patches, source edits, commits, pushes,
 or claims of repair validation. Other callers retain the skill's separate,
 explicitly authorized repair contract.
 
-The detector attests the exact finalized report with no patch input. The
-controller verifies the detector proof, CI warning bindings, and live PR
-identity before publishing the SHA-labelled comment, eligible inline
-threads, and review status. A failed or incomplete review does not advance
-the checkpoint. An unresolved HIGH finding in a completed review still
-reports **Changes required**.
+The worker validates the report and checks PR freshness before uploading
+one artifact consumed by both the detector and the controller. The
+detector attests the exact report without a patch input. The controller
+requires the worker's validation, freshness and upload steps to have
+succeeded, and verifies the detector proof, CI warning bindings, and live
+PR identity before publishing the SHA-labelled comment, eligible inline
+threads, and review status. A failed or incomplete review does not
+advance the checkpoint. An unresolved HIGH finding in a completed review
+still reports **Changes required**.
 
 The detector consumes `agent_output.json`, not the fixed completion
 message. Successful original execution, an evaluated native conclusion,

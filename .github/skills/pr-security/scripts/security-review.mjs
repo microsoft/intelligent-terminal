@@ -1185,7 +1185,7 @@ export function verifyCiSecurity({ environment = process.env, request, artifactN
   return { run, artifacts, identity: { runId: String(run.id), runAttempt: run.run_attempt, headSha: run.head_sha } };
 }
 
-export function validatePublicationRun(run, jobs, identity) {
+export function validatePublicationRun(run, jobs, identity, { reportOnly = false } = {}) {
   if (identity.sameRepo !== true) fail('publication worker identity requires a same-repository PR');
   const worker = 'ghaw-pr-security.lock.yml';
   const title = `Security Repair ${identity.dispatchId}`;
@@ -1197,12 +1197,23 @@ export function validatePublicationRun(run, jobs, identity) {
       !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
     fail('publication worker identity or conclusion is invalid');
   }
-  const required = ['agent', 'detection', 'safe_outputs', 'publication_gate', 'finalize'];
+  const required = ['agent', 'detection', 'safe_outputs', 'publication_gate'];
+  if (!reportOnly) required.push('finalize');
   for (const name of required) {
     const matches = jobs.filter(job => job.name === name);
     if (matches.length !== 1 || matches[0].run_id !== run.id ||
         matches[0].run_attempt !== run.run_attempt || matches[0].status !== 'completed' ||
         matches[0].conclusion !== 'success') fail('publication requires successful matching source jobs');
+  }
+  if (reportOnly) {
+    const producer = jobs.find(job => job.name === 'agent');
+    for (const name of ['Validate exact-head report and driver completion',
+      'Verify report freshness before upload for detection', 'Upload validated Security report']) {
+      const steps = producer.steps?.filter(step => step.name === name);
+      if (steps?.length !== 1 || steps[0].status !== 'completed' || steps[0].conclusion !== 'success') {
+        fail('publication requires successful native report producer steps');
+      }
+    }
   }
   validateDetectorExecutionJobs(jobs, run.id, run.run_attempt);
   const gate = jobs.find(job => job.name === 'publication_gate');

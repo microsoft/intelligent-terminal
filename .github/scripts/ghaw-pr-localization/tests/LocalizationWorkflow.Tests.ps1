@@ -215,6 +215,8 @@ run(github, context, { warning: () => {} }).then(() => {
         $gate | Should -Not -BeNullOrEmpty
         $lock | Should -Match "(?s)Ingest agent output.*Ensure the worker did not edit localization resources.*Reject stale worker output before publication.*name: $([regex]::Escape($gate))"
         $lock | Should -Match '(?s)  deliver_localization_report:.*?needs\.detection\.outputs\.detection_success == ''true''.*?needs\.detection\.outputs\.detection_conclusion == ''success'''
+        $lock | Should -Not -Match '(?m)^  safe_outputs:'
+        $lock | Should -Match 'report_incomplete_handler\.cjs'
         $lock | Should -Not -Match 'Check out trusted localization verification|verify-localization\.ps1'
         $controller | Should -Match '(?s)Checkout trusted workflow policy.*?Check immutable localization snapshots.*?verify-localization\.ps1.*?Dispatch and wait'
         Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw |

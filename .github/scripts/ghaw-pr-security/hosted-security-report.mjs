@@ -112,7 +112,7 @@ export function canonicalize(scopePath, artifacts, detectorProofPath, output, en
   if (run.run_attempt !== 1) throw new Error('Hosted Security requires the original worker run attempt.');
   validatePublicationRun(run, allPages(api, `actions/runs/${runId}/attempts/${run.run_attempt}/jobs`, 'jobs'), {
     repository, runId, expectedWorkflowSha: workflowSha, sameRepo: true, dispatchId: environment.DISPATCH_ID,
-  });
+  }, { reportOnly: true });
   if (!isDeepStrictEqual(readdirSync(artifacts).sort(), [...files].sort())) {
     throw new Error('Unexpected artifact in hosted Security report handoff.');
   }

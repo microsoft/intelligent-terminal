@@ -610,7 +610,7 @@ test('native staging consumes exact final bytes and rejects missing or subsequen
   }
 });
 
-test('repair detector stages the actual patch bytes under the pinned aw patch consumer name', () => {
+test('hosted detector does not stage or accept repair inputs', () => {
   const root = mkdtempSync(join(tmpdir(), '.detector-patch-'));
   try {
     const current = buildScope(BASE, HEAD, 17, 'same-repo', 'M\0tools/wta/src/master/mod.rs\0', BASE, 'repair');
@@ -627,16 +627,10 @@ test('repair detector stages the actual patch bytes under the pinned aw patch co
     writeFileSync(join(root, 'security-findings.validated.json'), JSON.stringify(candidate));
     writeFileSync(join(root, 'security-repair.patch'), PATCH_TEXT);
     writeFileSync(join(inputs, 'aw-previous.patch'), 'Unrelated transport.');
-    stageDetectorInputs(root, inputs, environment);
-    assert.equal(readFileSync(join(inputs, 'aw-security-repair.patch'), 'utf8'), PATCH_TEXT);
-    assert.throws(() => readFileSync(join(inputs, 'aw-previous.patch')));
-    assert.doesNotThrow(() => verifyDetectorInputs(root, inputs, environment));
-    writeFileSync(join(inputs, 'aw-security-repair.patch'), `${PATCH_TEXT}\n`);
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /changed before consumption/);
-    unlinkSync(join(inputs, 'aw-security-repair.patch'));
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /changed before consumption/);
-    unlinkSync(join(root, 'security-repair.patch'));
-    assert.throws(() => stageDetectorInputs(root, inputs, environment));
+    assert.throws(() => stageDetectorInputs(root, inputs, environment), /requires report-only scope/);
+    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /requires report-only scope/);
+    assert.throws(() => readFileSync(join(inputs, 'aw-security-repair.patch')), { code: 'ENOENT' });
+    assert.throws(() => readFileSync(join(inputs, 'agent_output.json')), { code: 'ENOENT' });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -869,6 +863,43 @@ test('publication rejects wrong run, revision, source job, attempt and detector 
       gate.steps.map(step => ({ ...step, conclusion: 'failure' }))]) {
       assert.throws(() => validatePublicationRun(run, jobs.map(job => job === gate ? { ...job, steps } : job), identity), /native detector/);
     }
+  }
+});
+
+test('hosted publication uses one validated report artifact and requires its producer steps', () => {
+  const identity = { repository: 'owner/repo', runId: '123', expectedWorkflowSha: BASE,
+    sameRepo: true, dispatchId: 'fixed-dispatch' };
+  const run = { id: 123, repository: { full_name: 'owner/repo' }, head_sha: BASE, run_attempt: 1,
+    path: '.github/workflows/ghaw-pr-security.lock.yml', event: 'workflow_dispatch',
+    display_title: 'Security Repair fixed-dispatch', status: 'completed', conclusion: 'success' };
+  const names = ['Validate exact-head report and driver completion',
+    'Verify report freshness before upload for detection', 'Upload validated Security report'];
+  const worker = readFileSync(new URL('../../../workflows/ghaw-pr-security.lock.yml', import.meta.url), 'utf8');
+  const agent = worker.split(/\r?\n  agent:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
+  const download = worker.split(/\r?\n  detection:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
+  const steps = names.map(name => ({ name, conclusion: 'success', status: 'completed' }));
+  assert.doesNotMatch(worker, /^  finalize:|ghaw-pr-security-guidance-/m);
+  assert.match(download, /REPORT_PRODUCER_RESULT: \$\{\{ needs\.agent\.result \}\}/);
+  assert.match(download, /\[ "\$REPORT_PRODUCER_RESULT" = success \]/);
+  assert.match(download, /path: \$\{\{ runner\.temp \}\}\/security-payload/);
+  const staging = agent.replaceAll('\\"', '"');
+  assert(staging.includes('cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review.mjs"'),
+    'The CI warning tool needs the sibling validator module.');
+  assert(staging.includes('scripts/ci-security.mjs" > "$RUNNER_TEMP/gh-aw/ci-security.mjs"'),
+    'The CI warning tool must load the trusted implementation.');
+  const artifact = 'name: ghaw-pr-security-${{ github.event.inputs.pr_number }}-${{ github.event.inputs.expected_head_sha }}';
+  assert(agent.includes(artifact) && download.includes(artifact));
+  assert(names.every((name, i) => agent.includes(`name: ${name}`) &&
+    (i === 0 || agent.indexOf(`name: ${names[i - 1]}`) < agent.indexOf(`name: ${name}`))));
+  const verify = producerSteps => {
+    const jobs = publicationJobs(false).map(job => job.name === 'agent' ? { ...job, steps: producerSteps } : job);
+    validatePublicationRun(run, jobs, identity, { reportOnly: true });
+  };
+  assert.doesNotThrow(() => verify(steps));
+  assert.throws(() => verify(steps.slice(1)), /native report producer/);
+  assert.throws(() => verify([...steps, steps[0]]), /native report producer/);
+  for (const conclusion of ['skipped', 'failure']) {
+    assert.throws(() => verify(steps.map(step => ({ ...step, conclusion }))), /native report producer/);
   }
 });
 

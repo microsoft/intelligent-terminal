@@ -285,10 +285,8 @@ safe-outputs:
   report-failed-jobs: false
   noop:
     report-as-issue: false
-  missing-tool:
-    create-issue: false
-  missing-data:
-    create-issue: false
+  missing-tool: false
+  missing-data: false
   report-incomplete:
     create-issue: false
 
