@@ -46,7 +46,7 @@ use windows_sys::Win32::{
 use super::{
     copilot_package::{local_app_data, read_bounded, read_copilot_settings, CopilotPackage},
     copilot_servicing, normalized_path_components, paths_equivalent, provider_marketplaces,
-    try_hook_mutation_mutex, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
+    try_hook_mutation_mutex, CliKind, HookMutationMutex, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 use crate::{cli::args::HookLifecycleAction, protocol::acp::process::ProcessJob};
 
@@ -72,14 +72,12 @@ async fn acquire_for_lifecycle<T>(
     let wait_until = match action {
         HookLifecycleAction::Startup => started + BUDGET + Duration::from_secs(1),
         HookLifecycleAction::Shutdown => started + BUDGET,
-        HookLifecycleAction::PrepareServicing => return None,
     };
     while Instant::now() < wait_until {
         if let Some(locks) = try_acquire() {
             let deadline = match action {
                 HookLifecycleAction::Startup => Instant::now() + BUDGET,
                 HookLifecycleAction::Shutdown => wait_until,
-                HookLifecycleAction::PrepareServicing => return None,
             };
             return Some((locks, deadline));
         }
@@ -219,6 +217,12 @@ fn try_lease(path: &Path) -> io::Result<fs::File> {
         .open(path.with_extension("lock"))
 }
 
+fn try_lifecycle_locks(path: &Path) -> Option<(HookMutationMutex, fs::File)> {
+    let mutex = try_hook_mutation_mutex()?;
+    let lease = try_lease(path).ok()?;
+    Some((mutex, lease))
+}
+
 fn load(path: &Path) -> io::Result<State> {
     match read_bounded(path)? {
         Some(raw) => serde_json::from_slice(&raw).map_err(Into::into),
@@ -263,9 +267,9 @@ pub(crate) fn run(
     sessions_off: bool,
     settings_path: Option<&Path>,
     host_settings_path: Option<&Path>,
-) {
+) -> Option<u64> {
     crate::protocol::acp::process::configure_child_error_reporting();
-    if let Err(error) = run_inner(
+    match run_inner(
         action,
         pid,
         start,
@@ -274,7 +278,11 @@ pub(crate) fn run(
         settings_path,
         host_settings_path,
     ) {
-        tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "hook lifecycle skipped or incomplete");
+        Ok(launched) => launched,
+        Err(error) => {
+            tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "hook lifecycle skipped or incomplete");
+            None
+        }
     }
 }
 
@@ -286,7 +294,7 @@ fn run_inner(
     sessions_off: bool,
     settings_path: Option<&Path>,
     host_settings_path: Option<&Path>,
-) -> io::Result<()> {
+) -> io::Result<Option<u64>> {
     let started = Instant::now();
     let shutting_down = matches!(action, HookLifecycleAction::Shutdown);
     if settings_path.is_some_and(|path| shutting_down || sessions_off || !path.is_absolute())
@@ -307,24 +315,28 @@ fn run_inner(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let try_acquire = || {
-        let guard = try_hook_mutation_mutex()?;
-        let lease = try_lease(&state_path).ok()?;
-        Some((guard, lease))
-    };
+    let try_acquire = || try_lifecycle_locks(&state_path);
     let Some((locks, deadline, startup_sessions_off)) = runtime.block_on(acquire_initial_locks(
         action,
         started,
         try_acquire,
         normal_startup_enabled,
     )) else {
-        return Ok(());
+        return Ok(None);
     };
     let mut state = load(&state_path)?;
     let worker = std::env::current_exe()?;
     let (identity, launched) = validate_owner(&state, &worker, pid, start)?;
-    if !startup_active() || !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
-        return Ok(());
+    if !startup_active() {
+        return Ok(None);
+    }
+    if !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
+        // A newer startup (for example, another window enabling Sessions)
+        // may already have completed recovery under these same locks.
+        return Ok((!shutting_down
+            && sessions_enabled()
+            && has_live_startup_intent(&state, pid, start, launched))
+        .then_some(launched));
     }
     save(&state_path, &state)?;
     let (_locks, deadline) = if shutting_down {
@@ -346,7 +358,7 @@ fn run_inner(
             },
         ))?
         else {
-            return Ok(());
+            return Ok(None);
         };
         ready
     } else {
@@ -419,7 +431,13 @@ fn run_inner(
         )
         .await;
     });
-    Ok(())
+    Ok((!shutting_down && sessions_enabled()).then_some(launched))
+}
+
+fn has_live_startup_intent(state: &State, pid: u32, start: u64, not_before: u64) -> bool {
+    state.owners.get(&pid).is_some_and(|intent| {
+        intent.owner.start == start && intent.launched >= not_before && !intent.shutdown
+    })
 }
 
 fn startup_sessions_enabled(sessions_off: bool, settings_path: Option<&Path>) -> bool {
@@ -535,6 +553,96 @@ async fn repair_existing_source(
             provider_marketplaces::refresh_locked(kind, allowed).await
         }
         _ => Err(invalid()),
+    }
+}
+
+pub(super) fn refresh_standalone(kind: CliKind, cancel: Option<tokio::sync::watch::Receiver<()>>) {
+    match refresh_standalone_inner(kind, cancel) {
+        Ok(true) => {
+            tracing::info!(target: "agent_hooks", cli = kind.name(), "refreshed the packaged marketplace source")
+        }
+        Ok(false) => {}
+        Err(error) => {
+            tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "marketplace servicing did not complete")
+        }
+    }
+}
+
+fn refresh_standalone_inner(
+    kind: CliKind,
+    cancel: Option<tokio::sync::watch::Receiver<()>>,
+) -> io::Result<bool> {
+    let Some(package) = CopilotPackage::registered() else {
+        return Ok(false);
+    };
+    if !package.contains_worker(&std::env::current_exe()?) {
+        return Ok(false);
+    }
+    let (Some(profile), Some(source)) = (active_profile(kind), package_catalog(&package, kind))
+    else {
+        return Ok(false);
+    };
+    // Standalone repair never waits or falls back to a provider write without
+    // the receipt ledger.
+    let path = state_path().ok_or_else(invalid)?;
+    fs::create_dir_all(path.parent().ok_or_else(invalid)?)?;
+    let Some(_locks) = try_lifecycle_locks(&path) else {
+        return Ok(false);
+    };
+    let mut state = load(&path)?;
+    let Ok(exe) = which::which(kind.name()) else {
+        return Ok(false);
+    };
+    let provider = Provider {
+        kind,
+        exe,
+        profile,
+        source,
+        #[cfg(test)]
+        fixture_env: None,
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(copilot_servicing::until_cancelled(
+        cancel,
+        repair_standalone_source(
+            &path,
+            &mut state,
+            &provider,
+            || {
+                is_allowed(kind, &[])
+                    && active_profile(kind)
+                        .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
+            },
+            |old| verified_package_transition(kind, &provider.source, old),
+            async |allowed| repair_existing_source(kind, allowed).await,
+        ),
+    ))
+}
+
+async fn repair_standalone_source(
+    path: &Path,
+    state: &mut State,
+    provider: &Provider,
+    permitted: impl Fn() -> bool,
+    verified_transition: impl FnOnce(&Path) -> bool,
+    repair: impl AsyncFnOnce(&dyn Fn(&Path) -> bool) -> io::Result<bool>,
+) -> io::Result<bool> {
+    let key = state.receipt_key(provider.kind, &provider.profile);
+    if state.pending.contains_key(&key) {
+        repair_receipted_source(
+            path,
+            state,
+            &key,
+            provider,
+            permitted,
+            verified_transition,
+            repair,
+        )
+        .await
+    } else {
+        repair(&|_| permitted()).await
     }
 }
 
@@ -1127,7 +1235,7 @@ async fn finish_lost_catalog_cleanup(
     if !state.pending.contains_key(key) {
         return Err(invalid());
     }
-    // The pre-existing write-ahead receipt still describes the ordinary
+    // The existing write-ahead receipt still describes the ordinary
     // cleanup. Do not turn a rejected or interrupted force attempt into
     // permission to re-enable a plugin.
     let after = provider
@@ -1454,6 +1562,9 @@ async fn repair_receipted_source(
     let Some(receipt) = state.pending.get_mut(key) else {
         return Ok(false);
     };
+    if !paths_equivalent(&receipt.profile, &provider.profile) {
+        return Err(invalid());
+    }
     let (registered, observed) = provider.registration(false)?;
     if !pending_registered_source_needs_refresh(
         provider.kind,
@@ -1540,18 +1651,21 @@ fn verified_package_transition(kind: CliKind, current: &Path, old: &Path) -> boo
     let Some(package) = CopilotPackage::registered() else {
         return false;
     };
-    let current_package_path = if kind == CliKind::Copilot {
-        package.catalog()
-    } else {
-        package.catalog_for(kind)
-    };
     std::env::current_exe().is_ok_and(|image| package.contains_worker(&image))
-        && current_package_path
+        && package_catalog(&package, kind)
             .as_deref()
             .is_some_and(|path| paths_equivalent(path, current))
         // Servicing can move a still-registered Claude stage after plugin removal.
         // Only accept the exact stage recorded by cleanup, not arbitrary legacy caches.
         && (official_claude_stage(kind, old) || package.owns_recoverable_catalog(kind, old))
+}
+
+fn package_catalog(package: &CopilotPackage, kind: CliKind) -> Option<PathBuf> {
+    if kind == CliKind::Copilot {
+        package.catalog()
+    } else {
+        package.catalog_for(kind)
+    }
 }
 
 fn prepare_claude_receipt_payload(
@@ -2190,8 +2304,22 @@ mod tests {
         .await;
     }
 
+    #[test]
+    fn servicing_waits_for_enable_recovery_and_rejects_shutdown() {
+        let mut state = State::default();
+        let host = owner(10, 100);
+        assert!(accept_intent(&mut state, host.clone(), 110, false));
+        assert!(!has_live_startup_intent(&state, 10, 100, 130));
+        assert!(accept_intent(&mut state, host.clone(), 130, false));
+        assert!(has_live_startup_intent(&state, 10, 100, 130));
+        assert!(accept_intent(&mut state, host.clone(), 140, false));
+        assert!(has_live_startup_intent(&state, 10, 100, 130));
+        assert!(accept_intent(&mut state, host, 150, true));
+        assert!(!has_live_startup_intent(&state, 10, 100, 130));
+    }
+
     #[tokio::test]
-    async fn receipt_source_repair_persists_two_updates_without_touching_plugins() {
+    async fn standalone_receipt_repair_carries_source_to_sessions_off_startup() {
         use serde_json::json;
         use std::cell::Cell;
 
@@ -2251,44 +2379,55 @@ mod tests {
                 .join(r"wt-agent-hooks\claude");
             let mut state = load(&ledger).unwrap();
             let writes = Cell::new(0);
-            let repaired = repair_receipted_source(
-                &ledger,
-                &mut state,
-                &key,
-                &provider,
-                || true,
-                |source| paths_equivalent(source, &old),
-                async |allowed| {
-                    assert!(matches, "a mismatched receipt must not reach the provider");
-                    provider_marketplaces::refresh_claude_with(
-                        &provider.profile,
-                        &provider.source,
-                        &old,
-                        || allowed(&old),
-                        || allowed(&old),
-                        async |args| match args {
-                            ["plugin", "marketplace", "list", "--json"] => {
-                                let source = read_json(&registry_path)[MARKETPLACE_NAME]["source"]
-                                    ["path"]
-                                    .clone();
-                                Ok(serde_json::to_vec(&json!([{"name":MARKETPLACE_NAME,
-                                    "source":"directory", "path":source, "installLocation":source}]))
-                                .unwrap())
-                            }
-                            ["plugin", "marketplace", "add", target, "--scope", "user"] => {
-                                assert_eq!(Path::new(target), provider.source);
-                                writes.set(writes.get() + 1);
-                                write_json(&settings_path, &settings(Path::new(target)));
-                                write_json(&registry_path, &registry(Path::new(target)));
-                                Ok(Vec::new())
-                            }
-                            _ => panic!("unexpected Claude command: {args:?}"),
-                        },
-                    )
+            let repair = async |allowed: &dyn Fn(&Path) -> bool| {
+                assert!(matches, "a mismatched receipt must not reach the provider");
+                provider_marketplaces::refresh_claude_with(
+                    &provider.profile,
+                    &provider.source,
+                    &old,
+                    || allowed(&old),
+                    || allowed(&old),
+                    async |args| match args {
+                        ["plugin", "marketplace", "list", "--json"] => {
+                            let source = read_json(&registry_path)[MARKETPLACE_NAME]["source"]
+                                ["path"]
+                                .clone();
+                            Ok(serde_json::to_vec(&json!([{"name":MARKETPLACE_NAME,
+                                "source":"directory", "path":source, "installLocation":source}]))
+                            .unwrap())
+                        }
+                        ["plugin", "marketplace", "add", target, "--scope", "user"] => {
+                            assert_eq!(Path::new(target), provider.source);
+                            writes.set(writes.get() + 1);
+                            write_json(&settings_path, &settings(Path::new(target)));
+                            write_json(&registry_path, &registry(Path::new(target)));
+                            Ok(Vec::new())
+                        }
+                        _ => panic!("unexpected Claude command: {args:?}"),
+                    },
+                )
+                .await
+            };
+            let verified = |source: &Path| paths_equivalent(source, &old);
+            let repaired = if destination == "B" {
+                repair_standalone_source(&ledger, &mut state, &provider, || true, verified, repair)
                     .await
-                },
-            )
-            .await
+            } else {
+                assert_eq!(
+                    startup_work(true, false, |kind| kind == provider.kind)[0],
+                    (provider.kind, Work::Change(Change::RepairReceipt))
+                );
+                repair_receipted_source(
+                    &ledger,
+                    &mut state,
+                    &key,
+                    &provider,
+                    || true,
+                    verified,
+                    repair,
+                )
+                .await
+            }
             .unwrap();
             assert_eq!(repaired, matches);
             assert_eq!(writes.get(), u32::from(matches));

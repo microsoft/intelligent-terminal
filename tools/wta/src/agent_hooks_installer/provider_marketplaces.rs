@@ -15,7 +15,6 @@ use serde_json::{json, Value};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::watch,
     time::{timeout_at, Instant},
 };
 
@@ -24,38 +23,14 @@ use crate::protocol::acp::process::ProcessJob;
 use super::{
     bundle_manifest_path,
     copilot_package::{read_value, CopilotPackage},
-    copilot_servicing::until_cancelled,
-    home_dir, legacy_staging_dirs, parse_codex_marketplace_list, paths_equivalent,
-    try_hook_mutation_mutex, CliKind, Version, MARKETPLACE_NAME, PLUGIN_NAME,
+    home_dir, legacy_staging_dirs, parse_codex_marketplace_list, paths_equivalent, CliKind,
+    Version, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 
 const LIMIT: u64 = 4 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(8);
 
-pub(super) fn refresh(kind: CliKind, cancel: Option<watch::Receiver<()>>) {
-    let result = refresh_registered(kind, cancel);
-    match result {
-        Ok(true) => {
-            tracing::info!(target: "agent_hooks", cli = kind.name(), "refreshed the packaged marketplace source")
-        }
-        Ok(false) => {}
-        Err(error) => {
-            tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "marketplace servicing did not complete")
-        }
-    }
-}
-
-fn refresh_registered(kind: CliKind, cancel: Option<watch::Receiver<()>>) -> io::Result<bool> {
-    let Some(_guard) = try_hook_mutation_mutex() else {
-        return Ok(false);
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(until_cancelled(cancel, refresh_locked(kind, |_| true)))
-}
-
-/// Caller owns the WTA mutation mutex. Keep receipt-specific constraints
+/// Caller owns the lifecycle locks. Keep receipt-specific constraints
 /// in addition to the ordinary update-only ownership and policy checks.
 pub(super) async fn refresh_locked(
     kind: CliKind,

@@ -139,7 +139,7 @@ namespace winrt::TerminalApp::implementation
         _canDragDrop = ::Microsoft::Console::Utils::CanUwpDragDrop();
 
         _reloadSettings = std::make_shared<ThrottledFunc<>>(
-            DispatcherQueue::GetForCurrentThread(),
+            _hostDispatcher,
             til::throttled_func_options{
                 .delay = std::chrono::milliseconds{ 100 },
                 .debounce = true,
@@ -208,11 +208,6 @@ namespace winrt::TerminalApp::implementation
                                                         settingsPath.c_str(),
                                                         CreateProcessW,
                                                         servicing);
-            if (startup && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
-            {
-                SharedWta::Instance().HookLifecycle.PrepareServicing(
-                    wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), settingsPath.c_str());
-            }
         }
     }
     CATCH_LOG()
@@ -222,7 +217,7 @@ namespace winrt::TerminalApp::implementation
         _DispatchHookLifecycle(false, true);
     }
 
-    bool AppLogic::DispatchSessionsEnabledHookLifecycle(const std::wstring_view settingsPath) noexcept
+    bool AppLogic::DispatchSessionsEnabledHookLifecycle(const std::wstring_view settingsPath) const noexcept
     try
     {
         const auto wtaPath = _HookLifecycleWorkerPath();
@@ -230,8 +225,14 @@ namespace winrt::TerminalApp::implementation
         {
             return false;
         }
-        SharedWta::Instance().HookLifecycle.DispatchSessionsEnabled(
-            wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), settingsPath);
+        LOG_HR_IF(E_ABORT, !_hostDispatcher.TryEnqueue([wtaPath, path = std::wstring{ settingsPath }]() noexcept {
+            try
+            {
+                SharedWta::Instance().HookLifecycle.DispatchSessionsEnabled(
+                    wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), path);
+            }
+            CATCH_LOG()
+        }));
         return true;
     }
     catch (...)

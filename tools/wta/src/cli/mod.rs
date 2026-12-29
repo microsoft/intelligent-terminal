@@ -188,24 +188,16 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 servicing_event,
             } => {
                 let _ = tokio::task::spawn_blocking(move || {
-                    if matches!(action, args::HookLifecycleAction::PrepareServicing) {
-                        if let (Some(event), Some(path)) = (servicing_event, host_settings_path) {
-                            if !no_session_management && settings_path.is_none() {
-                                crate::agent_hooks_installer::marketplace_lifecycle::prepare_servicing(
-                                    owner_pid,
-                                    owner_start,
-                                    &allowed_agent_ids,
-                                    &path,
-                                    &event,
-                                );
-                            }
-                        }
+                    use crate::agent_hooks_installer::marketplace_lifecycle;
+                    let startup = matches!(action, args::HookLifecycleAction::Startup);
+                    let servicing_settings =
+                        host_settings_path.as_deref().or(settings_path.as_deref());
+                    if servicing_event.is_some()
+                        && (!startup || no_session_management || servicing_settings.is_none())
+                    {
                         return;
                     }
-                    if servicing_event.is_some() {
-                        return;
-                    }
-                    crate::agent_hooks_installer::marketplace_lifecycle::run(
+                    let launched = marketplace_lifecycle::run(
                         action,
                         owner_pid,
                         owner_start,
@@ -214,6 +206,18 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                         settings_path.as_deref(),
                         host_settings_path.as_deref(),
                     );
+                    if let (Some(launched), Some(event), Some(path)) =
+                        (launched, servicing_event.as_deref(), servicing_settings)
+                    {
+                        marketplace_lifecycle::prepare_servicing(
+                            owner_pid,
+                            owner_start,
+                            launched,
+                            &allowed_agent_ids,
+                            path,
+                            event,
+                        );
+                    }
                 })
                 .await;
                 Ok(())

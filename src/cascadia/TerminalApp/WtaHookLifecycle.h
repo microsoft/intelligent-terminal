@@ -15,8 +15,7 @@
 
 namespace winrt::TerminalApp::implementation
 {
-    // Startup/shutdown dispatch runs on the host thread. Master recovery reads
-    // the startup result and live Sessions reconciliation dispatches in background.
+    // Dispatch runs on the host thread. Master recovery reads the startup result.
     class WtaHookLifecycle
     {
     public:
@@ -42,6 +41,7 @@ namespace winrt::TerminalApp::implementation
             if (startup)
             {
                 _startup = true;
+                _detached = _LaunchStartup(wtaPath, allowedAgentIds, sessionManagement, settingsPath, false, createProcess);
             }
             else
             {
@@ -52,52 +52,70 @@ namespace winrt::TerminalApp::implementation
                     // Ordinary cleanup remains independently eligible.
                     LOG_IF_WIN32_BOOL_FALSE(SetEvent(_servicing.get()));
                 }
-            }
-
-            if (_Launch(startup ? L"startup" : L"shutdown", wtaPath, allowedAgentIds, sessionManagement,
-                        settingsPath, false, createProcess) &&
-                startup)
-            {
-                _detached = true;
+                _Launch(L"shutdown", wtaPath, allowedAgentIds, sessionManagement, settingsPath, false, createProcess);
             }
         }
 
         void DispatchSessionsEnabled(const std::wstring& wtaPath,
                                     const std::wstring_view allowedAgentIds,
                                     const std::wstring_view settingsPath,
-                                    const decltype(&CreateProcessW) createProcess = CreateProcessW) const noexcept
+                                    const decltype(&CreateProcessW) createProcess = CreateProcessW) noexcept
         {
             if (!_shutdown)
             {
-                _Launch(L"startup", wtaPath, allowedAgentIds, true, settingsPath, true, createProcess);
+                _LaunchStartup(wtaPath, allowedAgentIds, true, settingsPath, true, createProcess);
             }
         }
 
-        void PrepareServicing(const std::wstring& wtaPath,
-                              const std::wstring_view allowedAgentIds,
-                              const std::wstring_view settingsPath,
-                              const decltype(&CreateProcessW) createProcess = CreateProcessW) noexcept
+    private:
+        bool _LaunchStartup(const std::wstring& wtaPath,
+                            const std::wstring_view allowedAgentIds,
+                            const bool sessionManagement,
+                            const std::wstring_view settingsPath,
+                            const bool reconcileSessions,
+                            const decltype(&CreateProcessW) createProcess) noexcept
+        {
+            std::wstring name;
+            wil::unique_handle signal;
+            if (sessionManagement && !settingsPath.empty() && !_servicing)
+            {
+                signal = _CreateServicingSignal(name);
+            }
+            // The startup worker prepares the continuation only after recording
+            // this startup's intent and completing normal recovery.
+            if (!_Launch(L"startup", wtaPath, allowedAgentIds, sessionManagement, settingsPath,
+                         reconcileSessions, createProcess, signal ? std::wstring_view{ name } : std::wstring_view{}))
+            {
+                return false;
+            }
+            if (signal)
+            {
+                _servicing = std::move(signal);
+            }
+            return true;
+        }
+
+        static wil::unique_handle _CreateServicingSignal(std::wstring& name) noexcept
         try
         {
-            if (_shutdown || _servicing)
-            {
-                return;
-            }
             GUID id{};
             THROW_IF_FAILED(CoCreateGuid(&id));
             wchar_t guid[39]{};
             THROW_HR_IF(E_FAIL, !StringFromGUID2(id, guid, ARRAYSIZE(guid)));
-            const auto name = std::wstring{ L"Local\\wta-hook-servicing-" } + guid;
+            name = std::wstring{ L"Local\\wta-hook-servicing-" } + guid;
             wil::unique_handle event{ CreateEventW(nullptr, TRUE, FALSE, name.c_str()) };
-            if (event && GetLastError() != ERROR_ALREADY_EXISTS &&
-                _Launch(L"prepare-servicing", wtaPath, allowedAgentIds, true, settingsPath, false, createProcess, name))
+            if (!event || GetLastError() == ERROR_ALREADY_EXISTS)
             {
-                _servicing = std::move(event);
+                return {};
             }
+            return event;
         }
-        CATCH_LOG()
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            return {};
+        }
 
-    private:
         static bool _Launch(const wchar_t* action,
                             const std::wstring& wtaPath,
                             const std::wstring_view allowedAgentIds,
@@ -167,7 +185,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         bool _startup{ false };
-        std::atomic<bool> _shutdown{ false };
+        bool _shutdown{ false };
         std::atomic<bool> _detached{ false };
         wil::unique_handle _servicing;
     };

@@ -709,7 +709,6 @@ pub(crate) enum HooksAction {
 pub(crate) enum HookLifecycleAction {
     Startup,
     Shutdown,
-    PrepareServicing,
 }
 
 /// `--cli` filter for `wta hooks uninstall`.

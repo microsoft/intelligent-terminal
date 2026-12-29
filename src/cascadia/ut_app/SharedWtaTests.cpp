@@ -441,46 +441,52 @@ namespace TerminalAppUnitTests
         }
 
         // Unlike the one-time startup, turning Sessions on must start a worker
-        // even when a Sessions-off startup worker already ran.
+        // even when a Sessions-off startup worker already ran. The same worker
+        // completes recovery before it prepares the servicing continuation.
         owner.HookLifecycle.DispatchSessionsEnabled(path, L"copilot", settingsPath, RecordHookWorker);
         VERIFY_ARE_EQUAL(size_t{ 4 }, processCreationAttempts.size());
-        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action startup" + identity + L" --allowed-agent-ids=copilot --settings-path \"" + settingsPath + L"\"",
-                         processCreationAttempts[3]);
+        const auto enableCommand = L"\"" + path + L"\" hooks lifecycle --action startup" + identity +
+                                   L" --allowed-agent-ids=copilot --settings-path \"" + settingsPath + L"\"";
+        const auto prefix = enableCommand + L" --servicing-event ";
+        VERIFY_IS_TRUE(processCreationAttempts[3].starts_with(prefix));
+        const auto event = processCreationAttempts[3].substr(prefix.size());
+        wil::unique_handle signal{ OpenEventW(SYNCHRONIZE, FALSE, event.c_str()) };
+        VERIFY_IS_NOT_NULL(signal.get());
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_TIMEOUT), WaitForSingleObject(signal.get(), 0));
 
-        // Confirmed WM_ENDSESSION, then ordinary process teardown, with
-        // a changed policy. Neither a late start nor a second exit may run.
+        // Another settings reconciliation may still run, but must not arm a
+        // second executor.
+        owner.HookLifecycle.DispatchSessionsEnabled(path, L"copilot", settingsPath, RecordHookWorker);
+        VERIFY_ARE_EQUAL(size_t{ 5 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(enableCommand, processCreationAttempts[4]);
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_TIMEOUT), WaitForSingleObject(signal.get(), 0));
+
+        // The recorder never spawns a listener. Even so, a servicing close
+        // signals without waiting, and ordinary cleanup retains the full
+        // current provider allowlist.
         VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", L"C:\\SessionOnly"));
-        owner.HookLifecycle.Dispatch(false, path, L"", false, settingsPath, RecordHookWorker);
+        owner.HookLifecycle.Dispatch(false, path, L"copilot,claude,codex", true, settingsPath, RecordHookWorker, true);
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(signal.get(), 0));
         owner.HookLifecycle.Dispatch(false, path, L"", false, settingsPath, RecordHookWorker);
         owner.HookLifecycle.Dispatch(true, path, L"", false, settingsPath, RecordHookWorker);
         owner.HookLifecycle.DispatchSessionsEnabled(path, L"copilot", settingsPath, RecordHookWorker);
         owner.Shutdown();
-        VERIFY_ARE_EQUAL(size_t{ 5 }, processCreationAttempts.size());
-        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids= --no-session-management --host-settings-path \"" + settingsPath + L"\"",
-                         processCreationAttempts[4]);
+        VERIFY_ARE_EQUAL(size_t{ 6 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids=copilot,claude,codex --host-settings-path \"" + settingsPath + L"\"",
+                         processCreationAttempts[5]);
 
         processCreationAttempts.clear();
-        winrt::TerminalApp::implementation::WtaHookLifecycle servicing;
-        servicing.PrepareServicing(path, L"copilot", settingsPath, RecordHookWorker);
-        servicing.PrepareServicing(path, L"copilot", settingsPath, RecordHookWorker);
+        WtaHookLifecycle ordinaryExit;
+        ordinaryExit.Dispatch(true, path, L"copilot", true, settingsPath, RecordHookWorker);
         VERIFY_ARE_EQUAL(size_t{ 1 }, processCreationAttempts.size());
-        const auto prefix = L"\"" + path + L"\" hooks lifecycle --action prepare-servicing" + identity +
-                            L" --allowed-agent-ids=copilot --host-settings-path \"" + settingsPath + L"\" --servicing-event ";
-        VERIFY_IS_TRUE(processCreationAttempts[0].starts_with(prefix));
-        const auto event = processCreationAttempts[0].substr(prefix.size());
-        wil::unique_handle signal{ OpenEventW(SYNCHRONIZE, FALSE, event.c_str()) };
-        VERIFY_IS_NOT_NULL(signal.get());
-        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_TIMEOUT), WaitForSingleObject(signal.get(), 0));
-        // The recorder never spawns a listener. Even so, signaling succeeds
-        // and ordinary cleanup retains the full current provider allowlist.
-        servicing.Dispatch(false, path, L"copilot,claude,codex", true, settingsPath, RecordHookWorker, true);
-        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(signal.get(), 0));
-        VERIFY_ARE_EQUAL(size_t{ 2 }, processCreationAttempts.size());
-        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids=copilot,claude,codex --host-settings-path \"" + settingsPath + L"\"",
-                         processCreationAttempts[1]);
-        servicing.Dispatch(false, path, L"copilot", true, {}, RecordHookWorker);
-        servicing.Dispatch(false, path, L"copilot", true, {}, RecordHookWorker, true);
-        VERIFY_ARE_EQUAL(size_t{ 2 }, processCreationAttempts.size());
+        const auto normalPrefix = L"\"" + path + L"\" hooks lifecycle --action startup" + identity +
+                                  L" --allowed-agent-ids=copilot --host-settings-path \"" + settingsPath + L"\" --servicing-event ";
+        VERIFY_IS_TRUE(processCreationAttempts[0].starts_with(normalPrefix));
+        const auto ordinaryEvent = processCreationAttempts[0].substr(normalPrefix.size());
+        wil::unique_handle ordinarySignal{ OpenEventW(SYNCHRONIZE, FALSE, ordinaryEvent.c_str()) };
+        VERIFY_IS_NOT_NULL(ordinarySignal.get());
+        ordinaryExit.Dispatch(false, path, L"copilot", true, settingsPath, RecordHookWorker);
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_TIMEOUT), WaitForSingleObject(ordinarySignal.get(), 0));
     }
 
     void SharedWtaTests::HookWorkerFailurePreservesMasterFallback()
@@ -496,7 +502,7 @@ namespace TerminalAppUnitTests
         owner.HookLifecycle.Dispatch(false, L"missing.exe", L"", false, {}, RecordProcessCreationFailure);
         owner.HookLifecycle.Dispatch(false, L"missing.exe", L"", false, {}, RecordProcessCreationFailure);
         VERIFY_ARE_EQUAL(size_t{ 3 }, processCreationAttempts.size());
-        VERIFY_IS_TRUE(processCreationAttempts[0].ends_with(L" --host-settings-path \"" + settingsPath + L"\""));
+        VERIFY_IS_TRUE(processCreationAttempts[0].find(L" --host-settings-path \"" + settingsPath + L"\" --servicing-event ") != std::wstring::npos);
         VERIFY_IS_TRUE(processCreationAttempts[0].find(L"--no-session-management") == std::wstring::npos);
         VERIFY_IS_TRUE(processCreationAttempts[1].find(L"--master") != std::wstring::npos);
         VERIFY_IS_TRUE(processCreationAttempts[1].find(L"--detached-hook-lifecycle") == std::wstring::npos);

@@ -9,37 +9,12 @@ use super::{
     copilot_package::{read_copilot_settings, CopilotPackage},
     copilot_repoint::{plan_repoint, Repoint},
     copilot_rpc::CopilotRpc,
-    paths_equivalent, try_hook_mutation_mutex, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
+    paths_equivalent, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 
 const MAP: &str = "extraKnownMarketplaces";
 
-pub(super) fn repair(cancel: Option<tokio::sync::watch::Receiver<()>>) {
-    match repair_for_current_user(cancel) {
-        Ok(true) => {
-            tracing::info!(target: "copilot_hooks", "repaired the packaged Copilot marketplace")
-        }
-        Ok(false) => {}
-        Err(error) => tracing::debug!(
-            target: "copilot_hooks",
-            reason = ?error.kind(),
-            "Copilot marketplace servicing did not complete"
-        ),
-    }
-}
-
-fn repair_for_current_user(cancel: Option<tokio::sync::watch::Receiver<()>>) -> io::Result<bool> {
-    let Some(_guard) = try_hook_mutation_mutex() else {
-        return Ok(false);
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(until_cancelled(cancel, repair_locked(|_| true)))
-}
-
-/// Caller owns the WTA mutation mutex. A lifecycle caller can further narrow
-/// the old source; normal update repair relies on package ownership alone.
+/// Caller owns the lifecycle locks and checks any receipt for the old source.
 pub(super) async fn repair_locked(receipt_allows: impl Fn(&Path) -> bool) -> io::Result<bool> {
     if !crate::cli::native_agent::hooks_allowed("copilot") {
         return Ok(false);

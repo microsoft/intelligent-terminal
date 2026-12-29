@@ -44,7 +44,7 @@ namespace winrt::TerminalApp::implementation
         void ShutdownBackgroundServices() noexcept;
         void DispatchHookLifecycle(bool startup) noexcept;
         void DispatchServicingHookCleanup() noexcept;
-        static bool DispatchSessionsEnabledHookLifecycle(std::wstring_view settingsPath) noexcept;
+        bool DispatchSessionsEnabledHookLifecycle(std::wstring_view settingsPath) const noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
 
@@ -74,6 +74,7 @@ namespace winrt::TerminalApp::implementation
         bool _hasSettingsStartupActions{ false };
         ::TerminalApp::AppCommandlineArgs _settingsAppArgs;
 
+        const Windows::System::DispatcherQueue _hostDispatcher{ Windows::System::DispatcherQueue::GetForCurrentThread() };
         std::shared_ptr<ThrottledFunc<>> _reloadSettings;
 
         std::vector<Microsoft::Terminal::Settings::Model::SettingsLoadWarnings> _warnings{};

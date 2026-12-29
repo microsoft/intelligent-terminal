@@ -178,11 +178,12 @@ fn policy_unconfigured() -> bool {
 pub(crate) fn prepare_servicing(
     pid: u32,
     start: u64,
+    launched: u64,
     allowed: &[String],
     terminal_settings: &Path,
     event: &str,
 ) {
-    if let Err(error) = prepare(pid, start, allowed, terminal_settings, event) {
+    if let Err(error) = prepare(pid, start, launched, allowed, terminal_settings, event) {
         tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "servicing handoff not dispatched");
     }
 }
@@ -190,6 +191,7 @@ pub(crate) fn prepare_servicing(
 fn prepare(
     pid: u32,
     start: u64,
+    launched: u64,
     allowed: &[String],
     terminal_settings: &Path,
     event: &str,
@@ -222,26 +224,16 @@ fn prepare(
         .build()?;
     let config = || digest(terminal_settings);
     let preflight = async {
-        let try_acquire = || {
-            let mutex = try_hook_mutation_mutex()?;
-            let lease = try_lease(&path).ok()?;
-            let state = load(&path).ok()?;
-            // Never hold the shared mutation lock ahead of ordinary startup.
-            // Its owner intent is written before it performs startup work,
-            // and it retains the same lock until that work finishes.
-            if !state
-                .owners
-                .get(&pid)
-                .is_some_and(|intent| intent.owner.start == start && !intent.shutdown)
-            {
-                return None;
-            }
-            Some((mutex, lease, state))
-        };
-        let ((_mutex, _lease, mut state), deadline) =
-            acquire_for_lifecycle(HookLifecycleAction::Startup, Instant::now(), try_acquire)
-                .await
-                .ok_or_else(invalid)?;
+        let ((_mutex, _lease), deadline) =
+            acquire_for_lifecycle(HookLifecycleAction::Startup, Instant::now(), || {
+                try_lifecycle_locks(&path)
+            })
+            .await
+            .ok_or_else(invalid)?;
+        let mut state = load(&path)?;
+        if !has_live_startup_intent(&state, pid, start, launched) {
+            return Err(invalid());
+        }
         let (owner, _) = validate_owner(&state, &std::env::current_exe()?, pid, start)?;
         let settings = config()?.ok_or_else(invalid)?;
         if process(pid)?.as_ref() != Some(&owner)
@@ -357,7 +349,7 @@ fn prepare(
         || !policy_unconfigured()
         || config()?.as_deref() != Some(&settings)
     {
-        if let (Some(_mutex), Ok(_lease)) = (try_hook_mutation_mutex(), try_lease(&path)) {
+        if let Some(_locks) = try_lifecycle_locks(&path) {
             if let Ok(mut state) = load(&path) {
                 state.servicing.remove(&id.to_string());
                 let _ = save(&path, &state);

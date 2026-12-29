@@ -2705,6 +2705,14 @@ namespace winrt::TerminalApp::implementation
             args.append(agentId);
         }
 
+        winrt::com_ptr<AppLogic> appLogic;
+        if (scope == AgentHooksReconciliationScope::All)
+        {
+            if (auto logic = AppLogic::Current())
+            {
+                appLogic = logic->get_strong();
+            }
+        }
         co_await winrt::resume_background();
 
         if (scope == AgentHooksReconciliationScope::All)
@@ -2721,7 +2729,7 @@ namespace winrt::TerminalApp::implementation
             {
                 co_return;
             }
-            if (AppLogic::DispatchSessionsEnabledHookLifecycle(settingsPath.c_str()))
+            if (appLogic && appLogic->DispatchSessionsEnabledHookLifecycle(settingsPath.c_str()))
             {
                 co_return;
             }

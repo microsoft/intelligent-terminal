@@ -1347,12 +1347,9 @@ pub(crate) fn refresh_marketplaces(
     allowed: impl Fn(CliKind) -> bool,
     cancel: Option<tokio::sync::watch::Receiver<()>>,
 ) {
-    if allowed(CliKind::Copilot) {
-        copilot_servicing::repair(cancel.clone());
-    }
-    for kind in [CliKind::Claude, CliKind::Codex] {
+    for kind in [CliKind::Copilot, CliKind::Claude, CliKind::Codex] {
         if allowed(kind) {
-            provider_marketplaces::refresh(kind, cancel.clone());
+            marketplace_lifecycle::refresh_standalone(kind, cancel.clone());
         }
     }
 }
