@@ -4297,6 +4297,16 @@ namespace winrt::TerminalApp::implementation
         const auto selection = SelectedItem();
         const auto previousSync = std::exchange(_syncingViewportSelection, true);
         const auto endSync = wil::scope_exit([&]() noexcept { _syncingViewportSelection = previousSync; });
+        const auto removeViewportItem = [this](uint32_t index) {
+            // A newly returned tab can have a selected node even after SelectedItem
+            // was cleared during reorder. Deselect the node while it is still attached.
+            const auto tree = SidebarTree();
+            if (const auto node = tree.SelectedNode(); node && node.Content() == _viewportItems.GetAt(index))
+            {
+                tree.SelectedNode(nullptr);
+            }
+            _viewportItems.RemoveAt(index);
+        };
         for (uint32_t index = _viewportItems.Size(); index > 0; --index)
         {
             const auto item = _viewportItems.GetAt(index - 1);
@@ -4305,7 +4315,7 @@ namespace winrt::TerminalApp::implementation
             if (!(display && _displayItems.IndexOf(display, canonicalIndex)) &&
                 !(combined && item == _historySectionItem))
             {
-                _viewportItems.RemoveAt(index - 1);
+                removeViewportItem(index - 1);
             }
         }
         for (uint32_t index = 0; index < _displayItems.Size(); ++index)
@@ -4318,7 +4328,7 @@ namespace winrt::TerminalApp::implementation
             uint32_t existing{};
             if (_viewportItems.IndexOf(desired, existing))
             {
-                _viewportItems.RemoveAt(existing);
+                removeViewportItem(existing);
             }
             _viewportItems.InsertAt(index, desired);
         }
