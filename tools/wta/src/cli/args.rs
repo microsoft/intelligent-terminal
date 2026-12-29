@@ -4,8 +4,8 @@ use crate::{
     agent_hooks_installer, agent_registry, agent_sessions, agent_tools::command_resolution,
 };
 
-fn parse_agent_json(value: &str) -> Result<String, String> {
-    serde_json::from_str(value).map_err(|_| "invalid encoded agent command".to_owned())
+fn parse_agent_json(value: &str) -> Result<(String, String), String> {
+    serde_json::from_str(value).map_err(|_| "invalid encoded agent binding".to_owned())
 }
 
 #[derive(Parser, Debug)]
@@ -26,8 +26,8 @@ pub(crate) struct Cli {
     pub(crate) agent: String,
 
     /// Preserve percent references across ConPTY command-line expansion.
-    #[arg(long, hide = true, requires = "connect_master", conflicts_with = "agent", value_parser = parse_agent_json)]
-    pub(crate) agent_json: Option<String>,
+    #[arg(long, hide = true, group = "agent_identity", requires = "connect_master", conflicts_with = "agent", value_parser = parse_agent_json)]
+    pub(crate) agent_json: Option<(String, String)>,
 
     /// Canonical agent identifier (`copilot` / `claude` / `codex` / `gemini`
     /// / `opencode` / `antigravity` / `custom:<name>`). When the host (Windows Terminal) launches wta it
@@ -42,10 +42,10 @@ pub(crate) struct Cli {
     /// bare names but is fragile for adapter-style launches (`npx … claude-
     /// code-acp`) and full-path launches, so the host should always pass
     /// `--agent-id` explicitly.
-    #[arg(long)]
+    #[arg(long, group = "agent_identity")]
     pub(crate) agent_id: Option<String>,
     /// This helper was explicitly bound to a Host custom ACP catalog entry.
-    #[arg(long, hide = true, requires = "agent_id")]
+    #[arg(long, hide = true, requires = "agent_identity")]
     pub(crate) custom_agent_override: bool,
 
     /// Per-tab ACP execution source (`host` or `wsl`). Hidden because

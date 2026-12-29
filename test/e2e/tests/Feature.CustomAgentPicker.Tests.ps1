@@ -45,7 +45,9 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         }
         $script:logs = @{}
         $script:previousFixtureDir = $env:IT_PICKER_FIXTURES
+        $script:previousShim = $env:IT_ACP_SHIM
         $env:IT_PICKER_FIXTURES = $TestDrive
+        $env:IT_ACP_SHIM = Join-Path $TestDrive 'variablefixture.cmd'
         $script:gate = Join-Path $TestDrive 'pause-close'
         $script:logs.pwsh = Join-Path $TestDrive 'pwsh fixture.log'
         $script:logs.cmd = Join-Path $TestDrive 'cmd fixture.log'
@@ -122,6 +124,7 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
     }
     AfterAll {
         $env:IT_PICKER_FIXTURES = $script:previousFixtureDir
+        $env:IT_ACP_SHIM = $script:previousShim
         if ($script:app) {
             Stop-Terminal -App $script:app -RestoreSettings $false
             Wait-Until -TimeoutSec 20 -Because 'Dev package processes to exit' -Condition {
@@ -357,18 +360,20 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Select-String -LiteralPath $log -SimpleMatch '|session/new|' -Quiet | Should -BeFalse
         $pendingProcess.WaitForExit(15000) | Should -BeTrue -Because 'the rejected command has no attached tabs'
     }
-    It 'Resolves an extensionless batch command' {
-        $script:logs.batch = Join-Path $TestDrive 'batch.log'
-        Set-Content -LiteralPath (Join-Path $TestDrive 'agentfixture.cmd') -Encoding ascii -Value "@$(New-FixtureCommand $script:logs.batch)"
-        $command = '%IT_PICKER_FIXTURES%\agentfixture'
+    It 'Resolves an extensionless batch command for <Id>' -ForEach @(
+        @{ Id = 'custom:agentfixture'; Command = '%IT_PICKER_FIXTURES%\agentfixture'; Shim = 'agentfixture.cmd' }
+        @{ Id = 'custom:%it_acp_shim%'; Command = '%IT_ACP_SHIM%'; Shim = 'variablefixture.cmd' }
+    ) {
+        $script:logs.batch = Join-Path $TestDrive "$Shim.log"
+        Set-Content -LiteralPath (Join-Path $TestDrive $Shim) -Encoding ascii -Value "@$(New-FixtureCommand $script:logs.batch)"
         Set-WtSetting -App $script:app -Key acpCustomCommands -Value @($command) | Out-Null
         Wait-Until -TimeoutSec 15 -Because 'extensionless command applied' -Condition {
-            (Invoke-WtCli -App $script:app -Arguments @('get-settings','--custom-acp-commands')).'custom:agentfixture' -ceq $command
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings','--custom-acp-commands')).$Id -ceq $command
         } | Out-Null
         Wait-FixtureInitialize $script:logs.batch | Out-Null
         $pane = Open-FixtureTab 'Batch picker'
         $prior = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
-        Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text '/agent custom:agentfixture' | Out-Null
+        Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text "/agent $Id" | Out-Null
         $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $prior
         Assert-FixtureSession batch $target
     }

@@ -4669,15 +4669,23 @@ namespace winrt::TerminalApp::implementation
         // Per-tab agent identity (override or global) — the helper forwards
         // these to the multi-agent master in its `initialize` handshake so
         // master spawns/reuses the right agent CLI for THIS tab.
+        const bool encodeBinding = _IsCustomAgentId(effectiveAgentId) &&
+                                   (std::wstring_view{ agentCliPath }.find(L'%') != std::wstring_view::npos ||
+                                    std::wstring_view{ effectiveAgentId }.find(L'%') != std::wstring_view::npos);
         if (customUnavailable)
         {
-            helperCmd.append(L" --agent= --initial-view custom-unavailable");
+            helperCmd.append(L" --initial-view custom-unavailable");
         }
-        else if (_IsCustomAgentId(effectiveAgentId) && std::wstring_view{ agentCliPath }.find(L'%') != std::wstring_view::npos)
+        if (encodeBinding)
         {
             // ConPTY expands %VAR% before launching the helper. Preserve the exact
-            // configured command for validation; only the master resolves the executable.
-            auto json = Json::writeString(Json::StreamWriterBuilder{}, Json::Value{ winrt::to_string(agentCliPath) });
+            // command and ID for validation; only the master resolves the executable.
+            Json::Value binding{ Json::arrayValue };
+            binding.append(winrt::to_string(agentCliPath));
+            binding.append(winrt::to_string(effectiveAgentId));
+            Json::StreamWriterBuilder writer;
+            writer["indentation"] = "";
+            auto json = Json::writeString(writer, binding);
             for (auto pos = json.find('%'); pos != std::string::npos; pos = json.find('%', pos + 6))
             {
                 json.replace(pos, 1, "\\u0025");
@@ -4686,9 +4694,16 @@ namespace winrt::TerminalApp::implementation
         }
         else
         {
-            appendHelperFlagValue(L"--agent", agentCliPath);
+            if (customUnavailable)
+            {
+                helperCmd.append(L" --agent=");
+            }
+            else
+            {
+                appendHelperFlagValue(L"--agent", agentCliPath);
+            }
+            appendHelperFlagValue(L"--agent-id", effectiveAgentId);
         }
-        appendHelperFlagValue(L"--agent-id", effectiveAgentId);
         if (hasAgentOverride && _IsCustomAgentId(effectiveAgentId))
         {
             helperCmd.append(L" --custom-agent-override");
