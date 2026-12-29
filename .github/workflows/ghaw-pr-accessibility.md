@@ -194,7 +194,8 @@ jobs:
             for (const [key, value] of Object.entries(plan)) core.setOutput(key, value);
             // A full fallback can still consult the last report as historical
             // context. Only an eligible ancestor checkpoint defines a delta.
-            if (previous) core.setOutput('prior_comment_id', String(previous.id));
+            if (previous?.body?.split(/\r?\n/, 4)[3] === '<!-- review-state: complete -->')
+              core.setOutput('prior_comment_id', String(previous.id));
             if (plan.mode === 'skip') return;
             try {
               const verified = verifyCiSecurity({
@@ -208,8 +209,6 @@ jobs:
 
   agent:
     needs: [admission]
-    outputs:
-      used_native: ${{ steps.actual-output.outputs.used_native }}
     if: >-
       !cancelled() && needs.admission.result == 'success' &&
       needs.admission.outputs.applicable == 'true' && needs.admission.outputs.mode != 'skip'
@@ -227,6 +226,11 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - name: Read validated Accessibility report selection
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: accessibility-deep-${{ github.run_id }}
+          path: ${{ runner.temp }}/accessibility-publication
       - name: Recheck CI freshness at publication boundary
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
@@ -239,9 +243,9 @@ jobs:
           PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
           EXPECTED_WORKFLOW_SHA: ${{ github.workflow_sha }}
           NATIVE_ARTIFACT_ID: ${{ needs.admission.outputs.native_artifact_id }}
-          USED_NATIVE: ${{ needs.agent.outputs.used_native }}
         with:
           script: |
+            const { lstatSync, readFileSync } = require('node:fs');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/`);
             const { admitSourceReview } = await import(new URL('.github/scripts/shared/pr-review-admission.mjs', root));
@@ -250,7 +254,12 @@ jobs:
               head_sha: pull.head.sha, head_branch: pull.head.ref };
             if (!await admitSourceReview(github, context, process.env.EXPECTED_WORKFLOW_SHA, { pull, source }))
               throw Error('Accessibility requires current exact-head PR CI to publish.');
-            if (process.env.USED_NATIVE === 'true') {
+            const selectionPath = `${process.env.RUNNER_TEMP}/accessibility-publication/native-checks.md`;
+            const stat = lstatSync(selectionPath);
+            if (!stat.isFile() || stat.size > 16384) throw Error('Invalid accessibility report selection.');
+            const selection = /^# Native checks: (Axe\.Windows|None)\r?\n/.exec(readFileSync(selectionPath, 'utf8'))?.[1];
+            if (!selection) throw Error('Missing validated accessibility report selection.');
+            if (selection === 'Axe.Windows') {
               if (!process.env.NATIVE_ARTIFACT_ID) throw Error('Missing selected native CI artifact identity.');
               const { verifyCiSecurity } = await import(new URL('.github/skills/pr-security/scripts/security-review.mjs', root));
               const verified = verifyCiSecurity({
@@ -327,9 +336,16 @@ jobs:
               // Delta Markdown carries earlier findings not counted in this range's final.json.
               const showReport = mode === 'delta' || reviewed.length > 0;
               const existing = selectReviewComment(comments, workflow, repository);
+              const prior = existing?.body?.split(/\r?\n/, 6) ?? [];
+              const sameSnapshot = prior[1] === `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->` &&
+                prior[2] === `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`;
+              const priorId = sameSnapshot
+                ? /^<!-- accessibility-previous-comment: ([1-9]\d*) -->$/.exec(prior[5])?.[1]
+                : existing?.id;
               let body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`, '<!-- review-state: complete -->',
                 `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`,
+                ...(priorId ? [`<!-- accessibility-previous-comment: ${priorId} -->`] : []),
                 '', '## Accessibility · Review', '', `**${outcome}**`, '',
                 `Coverage: ${mode === 'full' ? 'Full' : 'Delta'} · [workflow run](${url})`, '',
                 ...(showReport ? [report.replaceAll('@', '&#64;')] : [
@@ -350,15 +366,10 @@ jobs:
                 target: { ...context.repo, pull_number: target.issue_number },
                 head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });
               if (body === null) throw Error('PR changed before accessibility checkpoint publication.');
-              const priorHead = existing?.body?.split(/\r?\n/, 2)[1];
-              if (priorHead === `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`)
+              if (priorId) body += `\n\n[Previous Accessibility checkpoint](${context.serverUrl}/${repository}/pull/${target.issue_number}#issuecomment-${priorId}) (historical review).`;
+              if (sameSnapshot)
                 await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
-              else {
-                // Leave previous findings readable even if a full fallback or
-                // clean delta cannot disposition them in the current report.
-                if (existing) body += `\n\n[Previous Accessibility checkpoint](${existing.html_url}) (historical review).`;
-                await github.rest.issues.createComment({ ...target, body });
-              }
+              else await github.rest.issues.createComment({ ...target, body });
             };
             await publish();
 
@@ -480,10 +491,6 @@ post-steps:
       python3 "$RUNNER_TEMP/gh-aw/accessibility-trusted/accessibility_handoff.py" deep \
         "Generated Files/$ACCESSIBILITY_RUN" \
         --producer-outcome "$PRODUCER_OUTCOME" --safe-outputs "$GH_AW_SAFE_OUTPUTS" "${native_args[@]}"
-      if [[ "$NATIVE_EVIDENCE_OUTCOME" == success ]] &&
-         [[ "$(head -n 1 "Generated Files/$ACCESSIBILITY_RUN/native-checks.md" | tr -d '\r')" == '# Native checks: Axe.Windows' ]]; then
-        echo "used_native=true" >> "$GITHUB_OUTPUT"
-      fi
   - name: Display delivered review
     if: always() && steps.actual-output.outcome == 'success'
     run: |

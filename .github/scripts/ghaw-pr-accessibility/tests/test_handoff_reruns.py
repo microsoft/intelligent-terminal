@@ -76,14 +76,16 @@ const workflow = 'ghaw-pr-accessibility';
 const writes = [];
 let current = head;
 let previous = base;
+let previousBase = base;
 const env = { ...process.env, GITHUB_WORKSPACE: process.cwd(), GITHUB_RUN_ATTEMPT: '2', PR_NUMBER: '17',
   EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base, COMPARISON_BASE_SHA: base, REVIEW_MODE: 'delta' };
 const context = { repo: { owner: 'org', repo: 'repo' }, serverUrl: 'https://example.org', runId: 123 };
 const github = { paginate: async method => method(), rest: {
   issues: {
     listComments: async () => [{ id: 8, user: { login: 'github-actions[bot]' },
-      html_url: 'https://example.org/org/repo/pull/17#issuecomment-8',
-      body: `<!-- ${workflow} -->\n<!-- reviewed-head: ${previous} -->\n\nEarlier unresolved focus finding.` }],
+      body: `<!-- ${workflow} -->\n<!-- reviewed-head: ${previous} -->\n<!-- comparison-base: ${previousBase} -->\n` +
+        '<!-- review-state: complete -->\n<!-- gh-aw-review-run: 123:1 -->\n' +
+        '<!-- accessibility-previous-comment: 7 -->\n\nEarlier unresolved focus finding.' }],
     updateComment: async args => writes.push(args), createComment: async args => writes.push(args),
   },
   pulls: { get: async () => ({ data: { state: 'open', draft: false, head: { sha: current }, base: { sha: base } } }) },
@@ -116,13 +118,61 @@ const run = () => new (Object.getPrototypeOf(async () => {}).constructor)(
   previous = head;
   await run();
   assert.equal(writes[2].comment_id, 8);
+  assert.match(writes[2].body, /Previous Accessibility checkpoint.*issuecomment-7/);
+  previousBase = 'd'.repeat(40);
+  await run();
+  assert.equal(writes[3].comment_id, undefined);
+  assert.match(writes[3].body, /Previous Accessibility checkpoint.*issuecomment-8/);
   current = 'c'.repeat(40);
   await assert.rejects(run, /PR changed/);
   current = head;
   files['checkpoint/deep/final.json'] = '{}';
   await assert.rejects(run, /Missing accessibility findings/);
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 4);
 })().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        subprocess.run(["node", "-e", harness], input=json.dumps(script), encoding="utf-8", cwd=ROOT, check=True)
+
+    def test_publication_revalidates_axe_only_when_the_validated_report_used_it(self):
+        publication = self.jobs["publication-admission"]
+        consumed = step_named(publication, "Read validated Accessibility report selection")
+        uploaded = step_named(self.jobs["agent"], "Upload deep review evidence even when incomplete")
+        self.assertEqual(uploaded["with"]["name"], consumed["with"]["name"])
+        script = step_named(publication, "Recheck CI freshness at publication boundary")["with"]["script"]
+        harness = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'a11y-publish-'));
+const put = (relative, text) => {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text);
+};
+const script = JSON.parse(fs.readFileSync(0, 'utf8'));
+const run = new (Object.getPrototypeOf(async () => {}).constructor)('github', 'context', 'process', 'require', script);
+const env = { GITHUB_WORKSPACE: root, RUNNER_TEMP: root, CI_RUN_ID: '4', CI_RUN_ATTEMPT: '1',
+  NATIVE_ARTIFACT_ID: '23', EXPECTED_WORKFLOW_SHA: 'b'.repeat(40) };
+const context = { payload: { inputs: { pull_request: JSON.stringify({ number: 17,
+  head: { sha: 'a'.repeat(40), ref: 'topic' } }) } } };
+global.admitted = true;
+global.nativeReads = 0;
+const receipt = 'accessibility-publication/native-checks.md';
+put('.github/scripts/shared/pr-review-admission.mjs', 'export const admitSourceReview = () => global.admitted;');
+put('.github/skills/pr-security/scripts/security-review.mjs',
+  'export function verifyCiSecurity() { global.nativeReads++; return { artifacts: [{ id: 23 }] }; }');
+(async () => {
+  put(receipt, '# Native checks: None\n\nMissing optional Axe.\n');
+  await run({}, context, { env }, require);
+  assert.equal(global.nativeReads, 0);
+  put(receipt, '# Native checks: Axe.Windows\n\nPrior CI scan used.\n');
+  await run({}, context, { env }, require);
+  assert.equal(global.nativeReads, 1);
+  env.NATIVE_ARTIFACT_ID = '24';
+  await assert.rejects(run({}, context, { env }, require), /artifact changed/);
+  global.admitted = false;
+  await assert.rejects(run({}, context, { env }, require), /requires current exact-head/);
+})().catch(error => { console.error(error); process.exitCode = 1; })
+  .finally(() => fs.rmSync(root, { recursive: true, force: true }));
 """
         subprocess.run(["node", "-e", harness], input=json.dumps(script), encoding="utf-8", cwd=ROOT, check=True)
 
