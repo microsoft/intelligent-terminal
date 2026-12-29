@@ -20,7 +20,11 @@ function WaitForServicing($parent, $event) {
         if ($parent.WaitForExit(200)) {
             # A confirmed close wins if the event and exit were both
             # delivered during the same wait. Death alone never authorizes.
-            return $event.WaitOne(0)
+            if ($event.WaitOne(0)) { return $true }
+            # This exact host exited without signaling. The continuation
+            # cannot mutate anything or publish a result after this point.
+            [IO.File]::WriteAllText([IO.Path]::ChangeExtension($plan.result, 'unsignaled'), 'unsignaled')
+            return $false
         }
     }
     return $true

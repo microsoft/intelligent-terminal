@@ -630,7 +630,9 @@ without changing your other agent settings. Neither startup nor exit waits for
 the command. Startup rechecks saved settings before restoring removed hooks or
 installing new ones. With **Session management** off, startup can still update
 the source path of an existing Terminal-owned marketplace without restoring
-or enabling hooks.
+or enabling hooks. Terminal records a verified source change alongside any
+existing cleanup record so it can keep the marketplace current across later
+updates while **Session management** remains off.
 
 Before uninstalling, close Terminal normally. Windows can prevent cleanup
 from starting or finishing if you remove a running package. A crash or forced

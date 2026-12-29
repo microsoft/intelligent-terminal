@@ -540,8 +540,11 @@ async fn repair_existing_source(
 
 fn accept_intent(state: &mut State, owner: Owner, launched: u64, shutdown: bool) -> bool {
     if state.owners.get(&owner.pid).is_some_and(|entry| {
+        // A Sessions-enable callback can launch after teardown has dispatched
+        // its worker. Shutdown still ends this host generation.
         entry.owner.start > owner.start
-            || (entry.owner.start == owner.start && (entry.shutdown || launched <= entry.launched))
+            || (entry.owner.start == owner.start
+                && (entry.shutdown || (!shutdown && launched <= entry.launched)))
     }) {
         return false;
     }
@@ -1189,20 +1192,20 @@ async fn change_provider(
         return Ok(());
     }
     if !shutdown {
-        if let Some(receipt) = state.pending.get(key) {
-            repair_receipted_source(
-                &provider,
-                receipt,
-                || {
-                    allowed()
-                        && active_profile(kind)
-                            .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
-                },
-                || verified_package_transition(kind, &source, &receipt.source),
-                async |allowed| repair_existing_source(kind, allowed).await,
-            )
-            .await?;
-        }
+        repair_receipted_source(
+            path,
+            state,
+            key,
+            &provider,
+            || {
+                allowed()
+                    && active_profile(kind)
+                        .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
+            },
+            |old| verified_package_transition(kind, &source, old),
+            async |allowed| repair_existing_source(kind, allowed).await,
+        )
+        .await?;
         if change == Change::RepairReceipt {
             return Ok(());
         }
@@ -1440,12 +1443,17 @@ async fn change_provider(
 }
 
 async fn repair_receipted_source(
+    path: &Path,
+    state: &mut State,
+    key: &str,
     provider: &Provider,
-    receipt: &Receipt,
     permitted: impl Fn() -> bool,
-    verified_transition: impl FnOnce() -> bool,
+    verified_transition: impl FnOnce(&Path) -> bool,
     repair: impl AsyncFnOnce(&dyn Fn(&Path) -> bool) -> io::Result<bool>,
 ) -> io::Result<bool> {
+    let Some(receipt) = state.pending.get_mut(key) else {
+        return Ok(false);
+    };
     let (registered, observed) = provider.registration(false)?;
     if !pending_registered_source_needs_refresh(
         provider.kind,
@@ -1453,18 +1461,32 @@ async fn repair_receipted_source(
         registered.as_deref(),
         &observed,
         &provider.source,
-    ) || !verified_transition()
+    ) || !verified_transition(&receipt.source)
     {
         return Ok(false);
     }
-    repair(&|old| {
+    if !repair(&|old| {
         permitted()
             && paths_equivalent(old, &receipt.source)
             && provider
                 .registration(false)
                 .is_ok_and(|(_, seen)| seen == observed)
     })
-    .await
+    .await?
+    {
+        return Ok(false);
+    }
+    let (registered, after) = provider.registration(false)?;
+    if after != observed
+        || !registered.is_some_and(|source| paths_equivalent(&source, &provider.source))
+    {
+        return Err(invalid());
+    }
+    // Keep the verified cleanup evidence and advance only the source, so
+    // another package update can repair this receipt without restoring it.
+    receipt.source.clone_from(&provider.source);
+    save(path, state)?;
+    Ok(true)
 }
 
 fn pending_registered_source_needs_refresh(
@@ -2169,7 +2191,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn receipt_source_repair_moves_deleted_catalog_without_touching_plugins_or_receipt() {
+    async fn receipt_source_repair_persists_two_updates_without_touching_plugins() {
         use serde_json::json;
         use std::cell::Cell;
 
@@ -2183,14 +2205,15 @@ mod tests {
             }
         }
         let _cleanup = Cleanup(root.clone());
-        let provider = Provider {
+        let mut provider = Provider {
             kind: CliKind::Claude,
             exe: PathBuf::new(),
             profile: root.join("profile"),
             source: root.join(r"WindowsApps\B\wt-agent-hooks\claude"),
             fixture_env: None,
         };
-        let old = root.join(r"WindowsApps\A\wt-agent-hooks\claude");
+        let mut old = root.join(r"WindowsApps\A\wt-agent-hooks\claude");
+        let ledger = root.join("lifecycle.json");
         let registry_path = provider.profile.join(r"plugins\known_marketplaces.json");
         let settings_path = provider.profile.join("settings.json");
         let installed_path = provider.profile.join(r"plugins\installed_plugins.json");
@@ -2203,30 +2226,38 @@ mod tests {
         let installed = json!({"version":2,"plugins":{"other@sibling":[{"version":"1.0.0"}]}});
         write_json(&installed_path, &installed);
 
-        for matches in [false, true] {
-            write_json(&settings_path, &settings(&old));
-            write_json(&registry_path, &registry(&old));
-            let receipt = Receipt {
-                profile: provider.profile.clone(),
-                source: if matches {
-                    old.clone()
-                } else {
-                    root.join("unrelated")
-                },
-                after: Some(Snapshot {
-                    registered: true,
-                    ..Snapshot::default()
-                }),
-                plugin_removal_pending: false,
-                unregister_pending: true,
-            };
-            let receipt_before = serde_json::to_vec(&receipt).unwrap();
+        write_json(&settings_path, &settings(&old));
+        write_json(&registry_path, &registry(&old));
+        let receipt = |source| Receipt {
+            profile: root.join("profile"),
+            source,
+            after: Some(Snapshot {
+                registered: true,
+                ..Snapshot::default()
+            }),
+            plugin_removal_pending: false,
+            unregister_pending: true,
+        };
+        let key = receipt_key(provider.kind, &provider.profile);
+        let mut state = State::default();
+        state
+            .pending
+            .insert(key.clone(), receipt(root.join("unrelated")));
+        save(&ledger, &state).unwrap();
+        for (matches, destination) in [(false, "B"), (true, "B"), (true, "C")] {
+            provider.source = root
+                .join("WindowsApps")
+                .join(destination)
+                .join(r"wt-agent-hooks\claude");
+            let mut state = load(&ledger).unwrap();
             let writes = Cell::new(0);
             let repaired = repair_receipted_source(
+                &ledger,
+                &mut state,
+                &key,
                 &provider,
-                &receipt,
                 || true,
-                || true,
+                |source| paths_equivalent(source, &old),
                 async |allowed| {
                     assert!(matches, "a mismatched receipt must not reach the provider");
                     provider_marketplaces::refresh_claude_with(
@@ -2265,7 +2296,22 @@ mod tests {
             assert_eq!(read_json(&settings_path), settings(expected));
             assert_eq!(read_json(&registry_path), registry(expected));
             assert_eq!(read_json(&installed_path), installed);
-            assert_eq!(serde_json::to_vec(&receipt).unwrap(), receipt_before);
+            let mut saved = load(&ledger).unwrap();
+            let expected_receipt = receipt(if matches {
+                provider.source.clone()
+            } else {
+                root.join("unrelated")
+            });
+            assert_eq!(
+                serde_json::to_value(&saved.pending[&key]).unwrap(),
+                serde_json::to_value(&expected_receipt).unwrap()
+            );
+            if matches {
+                old.clone_from(&provider.source);
+            } else {
+                saved.pending.insert(key.clone(), receipt(old.clone()));
+                save(&ledger, &saved).unwrap();
+            }
         }
     }
 
@@ -2679,6 +2725,28 @@ enabled = false
         assert!(!accept_intent(&mut state, owner(10, 100), 150, true));
         assert!(!accept_intent(&mut state, owner(11, 120), 180, false));
         assert_eq!(state.owners[&12].launched, 170);
+    }
+
+    #[test]
+    fn shutdown_dominates_later_launched_startup_in_both_lock_orders() {
+        for shutdown_first in [false, true] {
+            let mut state = State::default();
+            let host = owner(10, 100);
+            assert!(accept_intent(&mut state, host.clone(), 110, false));
+            // Both orders use the same launch times: the enable worker was
+            // launched after shutdown, but either can take the locks first.
+            if shutdown_first {
+                assert!(accept_intent(&mut state, host.clone(), 120, true));
+                assert!(!accept_intent(&mut state, host.clone(), 130, false));
+            } else {
+                assert!(accept_intent(&mut state, host.clone(), 130, false));
+                assert!(accept_intent(&mut state, host.clone(), 120, true));
+            }
+            let winner = &state.owners[&host.pid];
+            assert_eq!(winner.owner, host);
+            assert!(winner.shutdown);
+            assert_eq!(winner.launched, 120);
+        }
     }
 
     #[test]

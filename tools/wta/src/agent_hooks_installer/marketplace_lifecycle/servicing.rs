@@ -90,6 +90,34 @@ fn result_path(ledger: &Path, id: uuid::Uuid) -> PathBuf {
     ledger.with_file_name(format!("servicing-{id}.confirmed"))
 }
 
+fn retire_unsignaled(path: &Path, state: &mut State) -> io::Result<()> {
+    let mut retired = Vec::new();
+    state.servicing.retain(|id, _| {
+        let Ok(id) = uuid::Uuid::parse_str(id) else {
+            return true;
+        };
+        let result = result_path(path, id);
+        let marker = result.with_extension("unsignaled");
+        // Missing evidence is not enough: the executor may still be
+        // waiting for the host or preparing a result.
+        if matches!(result.try_exists(), Ok(false))
+            && read_bounded(&marker).is_ok_and(|raw| raw.as_deref() == Some(b"unsignaled"))
+        {
+            retired.push(marker);
+            false
+        } else {
+            true
+        }
+    });
+    if !retired.is_empty() {
+        save(path, state)?;
+        for marker in retired {
+            let _ = fs::remove_file(marker);
+        }
+    }
+    Ok(())
+}
+
 fn confirmed_profile(attempt: &Attempt, result: &Path) -> io::Result<Option<String>> {
     let settings = attempt.profile.join("settings.json");
     let raw = digest(&settings)?;
@@ -292,15 +320,7 @@ fn prepare(
             legacy,
             prepared: now(),
         };
-        state.servicing.retain(|id, old| {
-            if now().saturating_sub(old.prepared) <= MAX_AGE {
-                return true;
-            }
-            if let Ok(id) = uuid::Uuid::parse_str(id) {
-                let _ = fs::remove_file(result_path(&path, id));
-            }
-            false
-        });
+        retire_unsignaled(&path, &mut state)?;
         if state.servicing.len() >= 64 {
             return Err(invalid());
         }
@@ -484,6 +504,66 @@ pub(super) async fn reconcile(path: &Path, state: &mut State, owner: &Owner) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn servicing_cap_reclaims_only_positively_unsignaled_attempts() {
+        let root = std::env::current_exe()
+            .unwrap()
+            .with_file_name(format!("wta-servicing-cap-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _fixture = Cleanup(root.clone());
+        let path = root.join("lifecycle.json");
+        let mut state = State::default();
+        let mut insert = |prepared| {
+            let id = uuid::Uuid::new_v4();
+            state.servicing.insert(
+                id.to_string(),
+                Attempt {
+                    profile: root.join("profile"),
+                    source: root.join("source"),
+                    expected_after: String::new(),
+                    legacy: None,
+                    prepared,
+                },
+            );
+            result_path(&path, id)
+        };
+        let live = insert(now());
+        let expired = now().saturating_sub(MAX_AGE + 1);
+        let unknown = insert(expired);
+        let confirmed = insert(expired);
+        fs::write(&confirmed, b"confirmation must survive").unwrap();
+        fs::write(confirmed.with_extension("unsignaled"), b"unsignaled").unwrap();
+        let malformed = insert(now());
+        fs::write(malformed.with_extension("unsignaled"), b"partial").unwrap();
+        let mut retired = Vec::new();
+        for _ in 4..64 {
+            let marker = insert(now()).with_extension("unsignaled");
+            fs::write(&marker, b"unsignaled").unwrap();
+            retired.push(marker);
+        }
+        assert_eq!(state.servicing.len(), 64);
+        save(&path, &state).unwrap();
+
+        retire_unsignaled(&path, &mut state).unwrap();
+
+        let saved = load(&path).unwrap();
+        assert_eq!(saved.servicing.len(), 4);
+        for result in [&live, &unknown, &confirmed, &malformed] {
+            let id = result.file_stem().unwrap().to_str().unwrap();
+            assert!(saved
+                .servicing
+                .contains_key(id.strip_prefix("servicing-").unwrap()));
+        }
+        assert_eq!(fs::read(&confirmed).unwrap(), b"confirmation must survive");
+        assert!(retired.into_iter().all(|marker| !marker.exists()));
+    }
 
     #[test]
     fn servicing_scan_ignores_unrelated_hosts_and_blocks_uncertain_relevant_hosts() {
