@@ -129,7 +129,7 @@ fn normalize_locale(locale: &str) -> String {
 fn helper_config(cli: Cli) -> helper::config::HelperConfig {
     helper::config::HelperConfig {
         prompt: cli.prompt,
-        agent: cli.agent,
+        agent: cli.agent_json.unwrap_or(cli.agent),
         agent_id: cli.agent_id,
         custom_agent_override: cli.custom_agent_override,
         agent_source: cli.agent_source,

@@ -44,6 +44,8 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
             "pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
         }
         $script:logs = @{}
+        $script:previousFixtureDir = $env:IT_PICKER_FIXTURES
+        $env:IT_PICKER_FIXTURES = $TestDrive
         $script:gate = Join-Path $TestDrive 'pause-close'
         $script:logs.pwsh = Join-Path $TestDrive 'pwsh fixture.log'
         $script:logs.cmd = Join-Path $TestDrive 'cmd fixture.log'
@@ -119,6 +121,7 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         } | Out-Null
     }
     AfterAll {
+        $env:IT_PICKER_FIXTURES = $script:previousFixtureDir
         if ($script:app) {
             Stop-Terminal -App $script:app -RestoreSettings $false
             Wait-Until -TimeoutSec 20 -Because 'Dev package processes to exit' -Condition {
@@ -353,6 +356,21 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         } | Out-Null
         Select-String -LiteralPath $log -SimpleMatch '|session/new|' -Quiet | Should -BeFalse
         $pendingProcess.WaitForExit(15000) | Should -BeTrue -Because 'the rejected command has no attached tabs'
+    }
+    It 'Resolves an extensionless batch command' {
+        $script:logs.batch = Join-Path $TestDrive 'batch.log'
+        Set-Content -LiteralPath (Join-Path $TestDrive 'agentfixture.cmd') -Encoding ascii -Value "@$(New-FixtureCommand $script:logs.batch)"
+        $command = '%IT_PICKER_FIXTURES%\agentfixture'
+        Set-WtSetting -App $script:app -Key acpCustomCommands -Value @($command) | Out-Null
+        Wait-Until -TimeoutSec 15 -Because 'extensionless command applied' -Condition {
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings','--custom-acp-commands')).'custom:agentfixture' -ceq $command
+        } | Out-Null
+        Wait-FixtureInitialize $script:logs.batch | Out-Null
+        $pane = Open-FixtureTab 'Batch picker'
+        $prior = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
+        Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text '/agent custom:agentfixture' | Out-Null
+        $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $prior
+        Assert-FixtureSession batch $target
     }
     It 'Selects a Unicode custom command with a space before the extension' {
         $shim = Join-Path $TestDrive 'Ägent .cmd'

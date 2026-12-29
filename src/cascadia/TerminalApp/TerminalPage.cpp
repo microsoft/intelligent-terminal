@@ -4673,6 +4673,17 @@ namespace winrt::TerminalApp::implementation
         {
             helperCmd.append(L" --agent= --initial-view custom-unavailable");
         }
+        else if (_IsCustomAgentId(effectiveAgentId) && std::wstring_view{ agentCliPath }.find(L'%') != std::wstring_view::npos)
+        {
+            // ConPTY expands %VAR% before launching the helper. Preserve the exact
+            // configured command for validation; only the master resolves the executable.
+            auto json = Json::writeString(Json::StreamWriterBuilder{}, Json::Value{ winrt::to_string(agentCliPath) });
+            for (auto pos = json.find('%'); pos != std::string::npos; pos = json.find('%', pos + 6))
+            {
+                json.replace(pos, 1, "\\u0025");
+            }
+            appendHelperFlagValue(L"--agent-json", winrt::to_hstring(json));
+        }
         else
         {
             appendHelperFlagValue(L"--agent", agentCliPath);

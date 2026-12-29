@@ -493,11 +493,11 @@ fn resolve_custom_host_program(
     path: &std::ffi::OsStr,
     cwd: &Path,
 ) -> Result<PathBuf> {
-    // Expand only the batch executable token, before pinning it to a directory.
+    // Expand only the executable token, before probing for a batch extension.
     let expanded = if program.contains('%')
         && Path::new(program)
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+            .is_none_or(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
     {
         crate::agent_check::expand_env_vars(program)
     } else {
@@ -977,6 +977,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved, root.join("fixture.cmd"));
+        let resolved = resolve_custom_host_program(
+            r"%SystemRoot%\System32\cmd",
+            std::ffi::OsStr::new(""),
+            &std::env::current_dir().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(resolved, root.join(r"System32\cmd.exe"));
     }
 
     #[test]

@@ -4,6 +4,10 @@ use crate::{
     agent_hooks_installer, agent_registry, agent_sessions, agent_tools::command_resolution,
 };
 
+fn parse_agent_json(value: &str) -> Result<String, String> {
+    serde_json::from_str(value).map_err(|_| "invalid encoded agent command".to_owned())
+}
+
 #[derive(Parser, Debug)]
 #[command(
     name = "wta",
@@ -20,6 +24,10 @@ pub(crate) struct Cli {
     /// Agent CLI command (e.g. "copilot --acp --stdio")
     #[arg(long, default_value = agent_registry::DEFAULT_ACP_COMMAND)]
     pub(crate) agent: String,
+
+    /// Preserve percent references across ConPTY command-line expansion.
+    #[arg(long, hide = true, requires = "connect_master", conflicts_with = "agent", value_parser = parse_agent_json)]
+    pub(crate) agent_json: Option<String>,
 
     /// Canonical agent identifier (`copilot` / `claude` / `codex` / `gemini`
     /// / `opencode` / `antigravity` / `custom:<name>`). When the host (Windows Terminal) launches wta it
