@@ -7,10 +7,12 @@ import { CI_ORIGIN_JOB, validateCiArtifact } from '../../skills/pr-security/scri
 const limit = 1024 * 1024;
 const filename = 'source-review-evidence.json';
 const localeTest = 'protocol::acp::prompt_context::tests::user_locale_tag_returns_current_locale_verbatim';
+const sourceScope = [CI_ORIGIN_JOB, 'Upload source-review scope evidence', 'ci-source-scope'];
 const producers = {
-    architecture: [CI_ORIGIN_JOB, 'Upload source-review scope evidence', 'ci-source-scope'],
-    localization: [CI_ORIGIN_JOB, 'Upload source-review scope evidence', 'ci-source-scope'],
+    architecture: sourceScope,
+    localization: sourceScope,
     globalization: ['native / Rust build and unit tests', 'Upload WTA locale test evidence', 'ci-globalization-locale'],
+    globalizationLeads: sourceScope,
 };
 
 function downloadReceipt(repository, artifactId) {
@@ -28,8 +30,13 @@ function downloadReceipt(repository, artifactId) {
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const unavailable = reason => ({ status: 'unavailable', reason });
 
-function validPayload(domain, payload) {
+async function validPayload(domain, payload) {
     if (payload?.status === 'unavailable') return typeof payload.reason === 'string';
+    if (domain === 'globalizationLeads') {
+        // Other consumers use sparse policy checkouts; they don't need this catalog.
+        const { validGlobalizationLeads } = await import('../ghaw-pr-globalization/globalization-leads.mjs');
+        return validGlobalizationLeads(payload);
+    }
     if (domain === 'architecture') {
         return [payload?.changedFiles, payload?.relevantFiles, payload?.unmappedFiles].every(count) &&
             payload.relevantFiles <= payload.changedFiles && payload.unmappedFiles <= payload.changedFiles &&
@@ -67,10 +74,18 @@ function validPayload(domain, payload) {
 // by a rerun is deliberately not evidence for the newly admitted attempt.
 export async function collectSourceReviewEvidence(github, repo, { run, pr }, comparisonBase, domain,
     download = downloadReceipt) {
-    const [jobName, uploadStep, prefix] = producers[domain];
     const identity = { version: 1, repository: `${repo.owner}/${repo.repo}`, prNumber: pr.number,
         headSha: run.head_sha, comparisonBase, runId: String(run.id), runAttempt: run.run_attempt };
-    const result = payload => ({ ...identity, domain, payload });
+    const read = key => readPayload(github, repo, run, identity, key, download);
+    if (domain !== 'globalization') return { ...identity, domain, payload: await read(domain) };
+    // Independent optional producers: a skipped Rust job must not hide source
+    // leads, and a missing scope receipt must not invalidate an observed unit.
+    const [payload, leads] = await Promise.all([read(domain), read('globalizationLeads')]);
+    return { ...identity, domain, payload, leads };
+}
+
+async function readPayload(github, repo, run, identity, domain, download) {
+    const [jobName, uploadStep, prefix] = producers[domain];
     try {
         const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,
             { ...repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 });
@@ -80,7 +95,7 @@ export async function collectSourceReviewEvidence(github, repo, { run, pr }, com
             producer.head_sha !== run.head_sha || producer.status !== 'completed' || producer.conclusion !== 'success' ||
             producer.steps?.filter(step => step.name === uploadStep &&
                 step.status === 'completed' && step.conclusion === 'success').length !== 1)
-            return result(unavailable('No successful evidence producer for the admitted CI attempt.'));
+            return unavailable('No successful evidence producer for the admitted CI attempt.');
         const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
             { ...repo, run_id: run.id, per_page: 100 });
         const artifact = validateCiArtifact(artifacts, run, `${prefix}-${run.id}-${run.run_attempt}`);
@@ -89,10 +104,10 @@ export async function collectSourceReviewEvidence(github, repo, { run, pr }, com
         if (Buffer.byteLength(bytes) > limit) throw Error('Oversized evidence.');
         const receipt = JSON.parse(bytes);
         if (Object.entries(identity).some(([name, value]) => receipt?.[name] !== value) ||
-            !validPayload(domain, receipt?.data?.[domain])) throw Error('Evidence identity or shape mismatch.');
-        return result(receipt.data[domain]);
+            !await validPayload(domain, receipt?.data?.[domain])) throw Error('Evidence identity or shape mismatch.');
+        return receipt.data[domain];
     } catch {
-        return result(unavailable('Missing, stale or invalid exact-head CI evidence.'));
+        return unavailable('Missing, stale or invalid exact-head CI evidence.');
     }
 }
 

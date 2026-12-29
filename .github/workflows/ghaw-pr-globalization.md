@@ -347,6 +347,15 @@ Use it only for changes that touch that behavior; otherwise omit it. A skipped
 producer or an unobserved result is a coverage gap, not a pass. Continue the
 scoped source review.
 
+The same optional receipt's `leads` field carries deterministic ADVISORY
+candidates from the existing CI source-scope job, separate from the unit
+result. Treat each rule ID, path and line as a pointer: confirm the trigger,
+consumer and impact in the immutable diff before reporting any finding. Do
+not publish raw candidates or their count. Consult per-rule coverage; a
+quiet scan covers only the named constructs on added lines. Skipped,
+partial or unavailable coverage does not clear meaningful source changes
+or change opt-in, admission or the single read-only review.
+
 Supplemental diagnostics are optional; do not fetch them with an ungranted
 capability. If the caller supplies PR CI diagnostics from `pr-ci-native.yml`,
 match the PR CI run to the reviewed head, verify the collection and upload

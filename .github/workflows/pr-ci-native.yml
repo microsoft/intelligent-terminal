@@ -108,14 +108,16 @@ jobs:
         run: echo "Native builds will run without scoped performance diagnostics."
       - name: Check out source-review evidence tools
         id: source-tools
-        if: steps.scope.outputs.comparison_base_sha != '' && github.event.pull_request.head.repo.id == github.repository_id
+        if: steps.scope.outputs.comparison_base_sha != '' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.id == github.repository_id
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          # Execute the default-target tools, not candidate helper changes.
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           sparse-checkout: |
             .github/scripts/ghaw-pr-architecture-design/architecture-design-review.mjs
+            .github/scripts/ghaw-pr-globalization/globalization-leads.mjs
             .github/scripts/shared/review-snapshot.mjs
             .github/scripts/ghaw-pr-localization/verify-localization.ps1
             .github/skills/ensure-localization/scripts/localization_checks.ps1
@@ -127,12 +129,13 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          POLICY_SHA: ${{ github.event.pull_request.base.sha }}
           COMPARISON_BASE_SHA: ${{ steps.scope.outputs.comparison_base_sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or
+          if ($env:POLICY_SHA -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD) -cne $env:POLICY_SHA -or
               $env:COMPARISON_BASE_SHA -cnotmatch '^[0-9a-f]{40}$' -or
               $env:EXPECTED_HEAD_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source evidence endpoints.' }
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch `
@@ -148,11 +151,17 @@ jobs:
               -ComparisonBase $env:COMPARISON_BASE_SHA -ExpectedHead $env:EXPECTED_HEAD_SHA `
               -SnapshotDirectory (Join-Path $env:RUNNER_TEMP 'ci-resource-scope') -Inventory | ConvertFrom-Json -AsHashtable
           } catch { $localization = @{ status = 'unavailable'; reason = 'Immutable resource inventory could not be produced.' } }
+          try {
+            $globalizationLeads = node --input-type=module -e '
+              import { readGlobalizationLeads } from "./.github/scripts/ghaw-pr-globalization/globalization-leads.mjs";
+              console.log(JSON.stringify(readGlobalizationLeads(process.env.COMPARISON_BASE_SHA, process.env.EXPECTED_HEAD_SHA)));
+            ' | ConvertFrom-Json -AsHashtable
+          } catch { $globalizationLeads = @{ status = 'unavailable'; reason = 'Immutable globalization lead scan could not be produced.' } }
           $evidence = @{
             version = 1; repository = $env:GITHUB_REPOSITORY; prNumber = [int]$env:PR_NUMBER
             headSha = $env:EXPECTED_HEAD_SHA; comparisonBase = $env:COMPARISON_BASE_SHA
             runId = $env:GITHUB_RUN_ID; runAttempt = [int]$env:GITHUB_RUN_ATTEMPT
-            data = @{ architecture = $architecture; localization = $localization }
+            data = @{ architecture = $architecture; localization = $localization; globalizationLeads = $globalizationLeads }
           } | ConvertTo-Json -Depth 14 -Compress
           $architectureSummary = if ($null -ne $architecture.changedFiles) {
             $areas = @($architecture.areaTouches.GetEnumerator() | ForEach-Object { "$($_.Key): $($_.Value)" }) -join '; '

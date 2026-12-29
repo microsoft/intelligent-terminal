@@ -27,6 +27,11 @@ boundary before using it. Skipped, stale, incomplete, or unavailable
 diagnostics are a coverage gap, not a clean result. A completed pass with no
 relevant warnings covers only its configured scope and rules.
 
+Deterministic advisory leads are pointers, not findings. Check their trigger
+in the changed source and follow it to a consumer before reporting impact.
+A quiet or skipped catalog scan does not replace review of meaningful
+changes outside its named constructs.
+
 ## When source is not enough
 
 Use source evidence alone when it establishes the result, such as a lossy conversion before a protocol boundary. When changed code leaves a concrete RTL, layout, IME, or focus risk unresolved and the result depends on Windows behavior, propose the smallest check that can settle it:

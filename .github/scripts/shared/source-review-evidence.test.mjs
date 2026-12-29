@@ -44,9 +44,10 @@ function fixture(domain) {
     };
     f.downloads = 0;
     f.read = () => collectSourceReviewEvidence(github, repo, admitted, base, domain, (name, id) => {
-        assert.deepEqual([name, id], ['owner/repo', 83]);
+        assert.equal(name, 'owner/repo');
         f.downloads++;
-        return JSON.stringify(f.receipt);
+        assert.ok(id === 83 || (id === 84 && f.scopeReceipt));
+        return JSON.stringify(id === 83 ? f.receipt : f.scopeReceipt);
     });
     return f;
 }
@@ -54,12 +55,43 @@ function fixture(domain) {
 test('only the requested exact-head domain payload is staged', async () => {
     for (const [domain, expected] of Object.entries({ architecture, localization, globalization })) {
         const f = fixture(domain);
-        const { payload, ...identity } = await f.read();
+        const { payload, leads, ...identity } = await f.read();
         assert.deepEqual(payload, expected);
         assert.deepEqual(identity, { domain, version: 1, repository: 'owner/repo', prNumber: 31,
             headSha: head, comparisonBase: base, runId: '47', runAttempt: 2 });
         assert.equal(f.downloads, 1);
+        assert.equal(leads?.status, domain === 'globalization' ? 'unavailable' : undefined);
     }
+});
+
+test('Globalization independently stages source leads and existing Rust evidence for the same attempt', async () => {
+    const f = fixture('globalization');
+    const scope = fixture('architecture');
+    const leads = { status: 'advisory', candidates: [], coverage: [
+        { ruleId: 'GLOB-FULL-LOCALE-TAG', path: 'tools/wta/src/protocol/acp/prompt_context.rs', status: 'scanned' },
+        { ruleId: 'GLOB-WTCLI-ANSI-BSTR', path: 'src/tools/wtcli/main.cpp', status: 'skipped-unchanged' },
+        { ruleId: 'GLOB-TABSTRIP-LTR-ROW', path: 'src/cascadia/TerminalApp/TabStrip.xaml', status: 'skipped-no-added-lines' },
+        { ruleId: 'GLOB-USAGE-INVARIANT-AMOUNT', path: 'src/cascadia/TerminalApp/AgentUsage.cpp', status: 'unavailable' },
+    ] };
+    f.jobs.push(scope.jobs[0]);
+    f.artifacts.push({ ...scope.artifacts[0], id: 84 });
+    f.scopeReceipt = { ...scope.receipt, data: { globalizationLeads: leads } };
+    assert.deepEqual((await f.read()).leads, leads);
+    f.jobs[0].conclusion = 'skipped';
+    const noRust = await f.read();
+    assert.equal(noRust.payload.status, 'unavailable');
+    assert.deepEqual(noRust.leads, leads);
+    f.jobs[0].conclusion = 'success';
+    f.jobs[1].run_attempt = 1;
+    assert.equal((await f.read()).leads.status, 'unavailable');
+    f.jobs[1].run_attempt = 2;
+    f.scopeReceipt.headSha = 'c'.repeat(40);
+    assert.equal((await f.read()).leads.status, 'unavailable');
+    f.scopeReceipt.headSha = head;
+    leads.candidates.push({ ...leads.coverage[1], line: 42 });
+    const invalid = await f.read();
+    assert.equal(invalid.leads.status, 'unavailable');
+    assert.deepEqual(invalid.payload, globalization);
 });
 
 test('earlier attempts, skipped uploads, and ambiguous or expired artifacts are unavailable without download', async () => {

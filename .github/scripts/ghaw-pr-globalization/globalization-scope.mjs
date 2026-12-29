@@ -3,7 +3,7 @@
 const textBoundaries = [
     // UTF-8 CLI title matching, command palette and rendered agent text.
     /^src\/tools\/wtcli\/main\.cpp$/,
-    /^src\/cascadia\/(?:RichTabProviders\/[^/]+\.ps1|TerminalApp\/(?:AgentUsage|CommandPalette)\.(?:cpp|xaml))$/,
+    /^src\/cascadia\/(?:RichTabProviders\/[^/]+\.ps1|TerminalApp\/(?:(?:AgentUsage|CommandPalette)\.(?:cpp|xaml)|TabStrip\.xaml))$/,
     // Locale IDs/direction and shared character width/decoding.
     /^src\/cascadia\/(?:TerminalSettingsEditor\/LaunchViewModel\.(?:cpp|h)|inc\/RtlHelper\.h|ut_app\/RtlHelperTests\.cpp)$/,
     /^src\/(?:inc\/(?:til\/unicode\.h|unicode\.hpp)|til\/ut_til\/UnicodeTests\.cpp|types\/unicode_width_overrides\.xml)$/,
