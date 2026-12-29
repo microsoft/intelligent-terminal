@@ -425,7 +425,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         auto selectedId = settings.AcpAgent();
         winrt::hstring selectedCommand;
-        bool selectedConflict = false;
         if (_StartsWithCustom(selectedId))
         {
             const auto canonical = CanonicalCustomAcpAgentId(selectedId);
@@ -435,39 +434,23 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 const auto name = _DeriveId(command);
                 if (CanonicalCustomAcpAgentId(name) == canonical)
                 {
-                    if (!selectedCommand.empty())
-                    {
-                        selectedConflict = true;
-                        break;
-                    }
                     selectedCommand = command;
                     selectedId = winrt::hstring{ L"custom:" + std::wstring_view{ name } };
+                    break;
                 }
             }
         }
         if (hasLocalAgent && settings.AcpAgent() != selectedId) settings.AcpAgent(selectedId);
         _RebuildCustomEntries(list, commands, true);
-        if (!conflictingId.empty() && (selectedCommand.empty() || (selectedConflict && selectedCommand == effectiveLegacyCommand)))
-        {
-            // Keep the singular command and its precedence until the conflict is resolved.
-            // A later change of default overwrites it, so also retain it in the local list.
-            if (hasLocalLegacyValue)
-            {
-                const auto local = hasLocalCommands ? settings.AcpCustomCommands() : winrt::single_threaded_vector<winrt::hstring>();
-                if (std::ranges::find(local, effectiveLegacyCommand) == local.end())
-                {
-                    auto preserved = winrt::single_threaded_vector(std::vector<winrt::hstring>{ local.begin(), local.end() });
-                    preserved.Append(effectiveLegacyCommand);
-                    settings.AcpCustomCommands(preserved);
-                }
-            }
-            return;
-        }
         // Persist only local entries, keeping the old singular winner last before syncing another default.
         if (hasLocalLegacyValue || (hasLocalCommands && conflictingId.empty()))
         {
             settings.AcpCustomCommands(_NormalizeCustomCommands(hasLocalCommands ? plural : nullptr,
                                                                hasLocalLegacyValue ? effectiveLegacyCommand : winrt::hstring{}));
+        }
+        if (!conflictingId.empty() && selectedCommand.empty())
+        {
+            return;
         }
         if (!selectedCommand.empty())
         {
