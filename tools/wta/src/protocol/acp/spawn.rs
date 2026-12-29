@@ -488,6 +488,27 @@ fn split_custom_host_command(command: &str) -> Result<Vec<String>> {
     }
 }
 
+fn custom_program_extensions(explicit: bool, pathext: &str) -> Vec<&'static str> {
+    // The registry probes bare names before falling back to cmd's extension order.
+    let mut extensions = if explicit {
+        vec!["exe"]
+    } else {
+        vec!["exe", "cmd"]
+    };
+    for suffix in pathext.split(';') {
+        let suffix = suffix.trim().trim_start_matches('.');
+        if let Some(ext) = ["com", "bat", "cmd"]
+            .into_iter()
+            .find(|ext| suffix.eq_ignore_ascii_case(ext))
+        {
+            if !extensions.contains(&ext) {
+                extensions.push(ext);
+            }
+        }
+    }
+    extensions
+}
+
 fn resolve_custom_host_program(
     program: &str,
     path: &std::ffi::OsStr,
@@ -505,10 +526,12 @@ fn resolve_custom_host_program(
     };
     let program = Path::new(expanded.as_deref().unwrap_or(program));
     let explicit = program.parent().is_some_and(|p| !p.as_os_str().is_empty());
-    let extensions: &[&str] = match program.extension() {
-        None if !explicit => &["exe", "cmd", "com", "bat"],
-        None => &["exe", "com", "cmd", "bat"],
-        Some(ext) if ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat") => &[""],
+    let extensions = match program.extension() {
+        None => custom_program_extensions(
+            explicit,
+            &std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_owned()),
+        ),
+        Some(ext) if ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat") => vec![""],
         Some(_) => return Ok(program.to_owned()),
     };
     // Keep the registry's .exe then .cmd preference for bare names, but pin the match on
@@ -985,6 +1008,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved, root.join(r"System32\cmd.exe"));
+    }
+
+    #[test]
+    fn custom_batch_order_respects_pathext_after_registry_lookup() {
+        let order = ".COM;.EXE;.BAT;.CMD";
+        assert_eq!(
+            custom_program_extensions(true, order),
+            ["exe", "com", "bat", "cmd"]
+        );
+        assert_eq!(
+            custom_program_extensions(false, order),
+            ["exe", "cmd", "com", "bat"]
+        );
+        assert_eq!(
+            custom_program_extensions(true, ".cmd;.bat"),
+            ["exe", "cmd", "bat"]
+        );
     }
 
     #[test]
