@@ -21453,9 +21453,15 @@ async fn custom_agent_selection_requires_current_host_binding() {
     meta.agent_source = Some("wsl".into());
     assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
     meta.agent_source = Some("host".into());
-    *channel.response.lock().unwrap() = serde_json::Value::Null;
-    let read_failure = resolve_custom_agent_selection(&state, &meta).await.err().unwrap();
-    assert_eq!(read_failure.data.unwrap()["reason"], "custom_catalog_read_failed");
+    for malformed in [
+        serde_json::Value::Null,
+        serde_json::json!({"custom:qwen": 42}),
+        serde_json::json!({"custom:qwen": "qwen --acp", "custom:QWEN": "other"}),
+    ] {
+        *channel.response.lock().unwrap() = malformed;
+        let failure = resolve_custom_agent_selection(&state, &meta).await.err().unwrap();
+        assert_eq!(failure.data.unwrap()["reason"], "custom_catalog_read_failed");
+    }
     for catalog in [
         serde_json::json!({"custom:qwen":"qwen --changed"}),
         serde_json::json!({}),

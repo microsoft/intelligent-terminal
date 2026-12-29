@@ -93,6 +93,7 @@ using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Media;
 namespace AgentPolicy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
 namespace AgentYoloPolicy = ::Microsoft::Terminal::Settings::Model::AgentYoloPolicy;
+using ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands;
 
 // Keep direct pane dismissal disabled until split-pane chrome exposes the same affordance.
 static constexpr bool PaneDismissActionsEnabled = false;
@@ -3125,14 +3126,9 @@ namespace winrt::TerminalApp::implementation
         _RaiseProtocolEvent("rebind_agent", params);
     }
 
-    static Json::Value _CustomAcpCommands(const auto& globals)
-    {
-        return ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands(globals);
-    }
-
     bool TerminalPage::_IsCurrentCustomAgentOverride(const Tab& tab) const
     {
-        const auto commands = _CustomAcpCommands(_settings.GlobalSettings());
+        const auto commands = AppliedCustomAcpCommands(_settings.GlobalSettings());
         const auto id = ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(tab.AgentIdOverride());
         return tab.AgentSourceOverride() == L"host" && commands.isMember(id) &&
                commands[id].asString() == winrt::to_string(tab.AgentCustomCommandOverride());
@@ -3155,7 +3151,7 @@ namespace winrt::TerminalApp::implementation
             AgentPolicyTelemetry::AutoFixPolicyName(AgentPolicy::GetAutoFixPolicy()),
             _isVerticalLayout,
             globals.RenderAgentMarkdown(),
-            _CustomAcpCommands(globals),
+            AppliedCustomAcpCommands(globals),
         };
         // Never expose launch arguments. Even a remove/re-add gets a new opaque revision.
         const auto& last = _lastAgentRuntimeConfig;
@@ -11759,7 +11755,7 @@ namespace winrt::TerminalApp::implementation
         const bool custom = _IsCustomAgentId(agentId);
         if (custom)
         {
-            const auto commands = _CustomAcpCommands(_settings.GlobalSettings());
+            const auto commands = AppliedCustomAcpCommands(_settings.GlobalSettings());
             const auto id = winrt::to_string(agentId);
             if (source != L"host" || !wslDistro.empty() || params.isMember("model_id") || params.isMember("custom_model_selection"))
             {

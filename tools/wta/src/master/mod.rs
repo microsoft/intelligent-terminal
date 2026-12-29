@@ -5841,6 +5841,19 @@ impl CustomSelectionFailure {
 }
 
 // The history cache may lag the applied settings during admission or initialize.
+async fn read_custom_acp_catalog(
+    wt: &dyn crate::shell::wt_channel::WtChannel,
+    method: &str,
+) -> Result<HashMap<String, String>> {
+    let catalog = tokio::time::timeout(
+        HISTORY_REFRESH_INTERVAL,
+        wt.request(method, serde_json::Value::Null),
+    )
+    .await
+    .map_err(|_| anyhow!("custom ACP catalog read timed out"))??;
+    config::parse_custom_acp_agent_catalog(catalog)
+}
+
 async fn applied_custom_command(
     state: &MasterStateInner,
     id: &str,
@@ -5856,14 +5869,8 @@ async fn applied_custom_command(
             "get_custom_acp_default"
         }
     };
-    let raw = tokio::time::timeout(
-        HISTORY_REFRESH_INTERVAL,
-        wt.request(method, serde_json::Value::Null),
-    )
-    .await
-    .map_err(|_| ReadFailed)?
-    .map_err(|_| ReadFailed)?;
-    config::parse_custom_acp_agent_catalog(&raw)
+    read_custom_acp_catalog(wt.as_ref(), method)
+        .await
         .map_err(|_| ReadFailed)?
         .remove(id)
         .ok_or(Stale)
@@ -8724,17 +8731,7 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
     let Some(wt) = state.wt.as_ref() else {
         return false; // Offline explicit helper history does not require discovery authority.
     };
-    let result = async {
-        let commands = tokio::time::timeout(
-            HISTORY_REFRESH_INTERVAL,
-            wt.request("get_custom_acp_commands", serde_json::Value::Null),
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("custom ACP catalog read timed out"))??;
-        config::parse_custom_acp_agent_catalog(&commands)
-    }
-    .await;
-    match result {
+    match read_custom_acp_catalog(wt.as_ref(), "get_custom_acp_commands").await {
         Ok(commands) => {
             let mut catalog = state.custom_agent_commands.lock().await;
             if catalog.known && catalog.commands() == commands {

@@ -130,7 +130,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool IsAddingCustomDelegateAgent() const { return _isAddingCustomDelegateAgent; }
 
         winrt::hstring CustomAcpCommand() const { return _customAcpCommand; }
-        winrt::hstring CustomAcpConflict() const { return _draftAcpConflict.empty() ? _storedAcpConflict : _draftAcpConflict; }
+        winrt::hstring CustomAcpConflict() const;
         void CustomAcpCommand(const winrt::hstring& value);
         winrt::hstring CustomDelegateCommand() const { return _customDelegateCommand; }
         void CustomDelegateCommand(const winrt::hstring& value);
@@ -219,8 +219,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool _isCustomModelProvidersExpanded{ false };
         bool _isAddingCustomModelProvider{ false };
         winrt::hstring _customAcpCommand;
-        winrt::hstring _storedAcpConflict;
-        winrt::hstring _draftAcpConflict;
+        winrt::hstring _storedAcpConflictId;
+        winrt::hstring _draftAcpConflictId;
         winrt::hstring _customDelegateCommand;
         winrt::hstring _editingCustomAcpAgentId;
         winrt::hstring _editingCustomDelegateAgentId;
@@ -271,7 +271,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             const winrt::hstring& command,
             const winrt::hstring& settingsId);
         static winrt::Windows::Foundation::Collections::IVector<winrt::hstring> _NormalizeCustomCommands(
-            const winrt::Windows::Foundation::Collections::IVector<winrt::hstring>& commands);
+            const winrt::Windows::Foundation::Collections::IVector<winrt::hstring>& commands,
+            const winrt::hstring& legacy = {});
         static winrt::Windows::Foundation::Collections::IVector<winrt::hstring> _UpdateCustomCommands(
             const winrt::Windows::Foundation::Collections::IVector<winrt::hstring>& commands,
             const winrt::hstring& originalId,

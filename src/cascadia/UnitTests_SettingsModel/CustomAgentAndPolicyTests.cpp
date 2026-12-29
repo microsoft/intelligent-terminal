@@ -34,6 +34,7 @@
 #include "../TerminalApp/AgentProviderTelemetry.h"
 #include "../inc/AgentPolicy.h"
 #include "../inc/AgentRegistry.h"
+#include "../inc/CustomAcpAgentCommands.h"
 #include "../inc/CustomModelProviderUtils.h"
 #include "../inc/AgentProfileUtils.h"
 #include "../inc/ProfileSplitPolicy.h"
@@ -97,6 +98,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(AgentProfileSplitTargets);
         TEST_METHOD(CustomDelegateAgentRoundtrips);
         TEST_METHOD(CustomAgentCollectionsRoundtrip);
+        TEST_METHOD(CustomAcpAppliedCommands);
         TEST_METHOD(QuotedPathCustomCommandRoundtrips);
         TEST_METHOD(AgentTelemetryProviderBuckets);
         TEST_METHOD(AgentTelemetryProviderTransitions);
@@ -1252,6 +1254,35 @@ namespace SettingsModelUnitTests
         const auto& globals = settings->GlobalSettings();
         VERIFY_ARE_EQUAL(winrt::hstring{ L"custom:helper" }, globals.DelegateAgent());
         VERIFY_ARE_EQUAL(winrt::hstring{ L"helper.cmd --acp" }, globals.DelegateCustomCommand());
+    }
+
+    void CustomAgentAndPolicyTests::CustomAcpAppliedCommands()
+    {
+        using ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands;
+        const auto scalar = MakeSettings(R"("acpCustomCommands":"kimi acp")");
+        SetPolicy(MakePolicy());
+        const auto single = AppliedCustomAcpCommands(scalar->GlobalSettings());
+        VERIFY_ARE_EQUAL(std::string{ "kimi acp" }, single["custom:kimi"].asString());
+        const auto empty = MakeSettings(R"("acpCustomCommands":null,"acpCustomCommand":null)");
+        SetPolicy(MakePolicy());
+        VERIFY_IS_TRUE(AppliedCustomAcpCommands(empty->GlobalSettings()).empty());
+        VERIFY_THROWS(MakeSettings(R"("acpCustomCommands":[42])"), implementation::SettingsTypedDeserializationException);
+
+        const auto settings = MakeSettings(R"("acpCustomCommands":[
+            "C:\\Agents\\QWEN.cmd --acp","qwen --last","\"local .exe\" --acp","\u00c4gent.exe --acp","bad\u0000argument"
+        ])");
+        SetPolicy(MakePolicy(std::nullopt, AgentPolicy::PolicyState::Allowed));
+        const auto globals = settings->GlobalSettings();
+        auto plural = AppliedCustomAcpCommands(globals);
+        VERIFY_ARE_EQUAL(3u, plural.size());
+        VERIFY_ARE_EQUAL(std::string{ "qwen --last" }, plural["custom:qwen"].asString());
+        VERIFY_ARE_EQUAL(std::string{ R"("local .exe" --acp)" }, plural["custom:local"].asString());
+        VERIFY_IS_TRUE(plural.isMember(winrt::to_string(L"custom:\u00e4gent")));
+        globals.AcpCustomCommand(L"qwen --legacy");
+        plural["custom:qwen"] = "qwen --legacy";
+        VERIFY_IS_TRUE(AppliedCustomAcpCommands(globals) == plural);
+        SetPolicy(MakePolicy(std::nullopt, AgentPolicy::PolicyState::Blocked));
+        VERIFY_IS_TRUE(AppliedCustomAcpCommands(globals).empty());
     }
 
     void CustomAgentAndPolicyTests::CustomAgentCollectionsRoundtrip()

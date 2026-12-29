@@ -9,7 +9,6 @@
 #include "../inc/AgentHooksRestore.h"
 #include "../TerminalApp/TerminalPage.h"
 #include "../inc/AgentAvailability.h"
-#include "../inc/CustomAcpAgentCommands.h"
 #include "../UnitTests_SettingsModel/TestUtils.h"
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
 #include "CppWinrtTailored.h"
@@ -212,7 +211,16 @@ namespace TerminalAppLocalTests
     void SettingsTests::CustomAcpCaseCollisionIsReported()
     {
         VERIFY_SUCCEEDED(RunOnUIThread([&]() {
-            const CascadiaSettings settings{ LR"({"acpAgent":"custom:QWEN","acpCustomCommands":["QWEN --first","qwen --last"],"profiles":[]})", {} };
+            constexpr std::wstring_view inbox{ LR"({"profiles":[{"name":"Test"}]})" };
+            const CascadiaSettings repeated{ LR"({"acpAgent":"custom:QWEN","acpCustomCommands":["qwen --first","other","qwen --last"],"acpCustomCommand":""})", inbox };
+            const auto repeatedGlobals = repeated.GlobalSettings();
+            const Editor::AIAgentsViewModel repeatedView{ repeatedGlobals };
+            VERIFY_IS_TRUE(repeatedView.CustomAcpConflict().empty());
+            VERIFY_ARE_EQUAL(2u, repeatedGlobals.AcpCustomCommands().Size());
+            VERIFY_IS_TRUE(repeatedGlobals.AcpCustomCommands().GetAt(1) == L"qwen --last");
+            VERIFY_IS_TRUE(repeatedGlobals.HasAcpCustomCommand() && repeatedGlobals.AcpCustomCommand().empty());
+
+            const CascadiaSettings settings{ LR"({"acpAgent":"custom:QWEN","acpCustomCommands":["QWEN --first","qwen --last"]})", inbox };
             const auto globals = settings.GlobalSettings();
             const Editor::AIAgentsViewModel viewModel{ globals };
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
@@ -250,14 +258,14 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
             VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"qwen --last");
 
-            const CascadiaSettings unrelated{ LR"({"acpAgent":"custom:other","acpCustomCommands":["QWEN --first","qwen --last","other --acp"],"acpCustomCommand":"QWEN --first","profiles":[]})", {} };
+            const CascadiaSettings unrelated{ LR"({"acpAgent":"custom:other","acpCustomCommands":["QWEN --first","qwen --last","other --acp"],"acpCustomCommand":"QWEN --first"})", inbox };
             const auto otherGlobals = unrelated.GlobalSettings();
             const Editor::AIAgentsViewModel otherViewModel{ otherGlobals };
             VERIFY_IS_FALSE(otherViewModel.CustomAcpConflict().empty());
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"other --acp");
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommands().GetAt(2) == L"QWEN --first");
 
-            const CascadiaSettings clean{ LR"({"acpAgent":"custom:other","acpCustomCommands":["qwen --acp","other --acp"],"profiles":[]})", {} };
+            const CascadiaSettings clean{ LR"({"acpAgent":"custom:other","acpCustomCommands":["qwen --acp","other --acp"]})", inbox };
             const Editor::AIAgentsViewModel cleanViewModel{ clean.GlobalSettings() };
             cleanViewModel.EditCustomAcpAgent();
             cleanViewModel.CustomAcpCommand(L"QWEN --duplicate");
@@ -1974,29 +1982,6 @@ namespace TerminalAppLocalTests
             L"copilot", L"", L"gpt-5.4", std::nullopt, {}
         };
         VERIFY_ARE_EQUAL(ChangeKind::None, Page::_ClassifyAgentSettingsChange(native, native));
-
-        Json::Value catalogSettings{ Json::objectValue };
-        catalogSettings["acpCustomCommands"].append(R"("C:\Agents\QWEN.cmd" --acp)");
-        catalogSettings["acpCustomCommands"].append(Json::Value{});
-        catalogSettings["acpCustomCommands"].append("qwen --last");
-        catalogSettings["acpCustomCommands"].append(R"("local .exe" --acp)");
-        catalogSettings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
-        const auto plural = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
-        VERIFY_ARE_EQUAL(2u, plural.size());
-        VERIFY_ARE_EQUAL(std::string{ R"("local .exe" --acp)" }, plural["custom:local"].asString());
-        VERIFY_ARE_EQUAL(std::string{ "qwen --last" }, plural["custom:qwen"].asString());
-        catalogSettings["acpCustomCommand"] = "qwen --different";
-        const auto commands = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
-        VERIFY_ARE_EQUAL(std::string{ "qwen --different" }, commands["custom:qwen"].asString());
-        VERIFY_ARE_EQUAL(2u, commands.size());
-        catalogSettings["acpCustomCommands"] = "kimi acp";
-        VERIFY_ARE_EQUAL(std::string{ "kimi acp" }, ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings)["custom:kimi"].asString());
-        catalogSettings["acpCustomCommands"] = Json::Value{};
-        catalogSettings["acpCustomCommand"] = Json::Value{};
-        catalogSettings["unrelatedInvalidSetting"] = Json::Value{ Json::objectValue };
-        VERIFY_IS_TRUE(::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings).empty());
-        catalogSettings["acpCustomCommands"].append(42);
-        VERIFY_THROWS(::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings), std::invalid_argument);
 
         auto nativeHotUpdate = native;
         nativeHotUpdate.acpModel = L"gpt-5.5";

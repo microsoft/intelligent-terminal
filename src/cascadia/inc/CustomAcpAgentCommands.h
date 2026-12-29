@@ -6,27 +6,17 @@
 #include "CustomAgentId.h"
 #include <algorithm>
 #include <json/json.h>
-#include <stdexcept>
 
 namespace Microsoft::Terminal::Settings::Model
 {
-    inline Json::Value ProjectCustomAcpAgentCommands(const Json::Value& settings)
+    inline Json::Value AppliedCustomAcpCommands(const auto& globals)
     {
-        if (!settings.isObject())
-        {
-            throw std::invalid_argument("custom ACP settings root must be an object");
-        }
         Json::Value commands{ Json::objectValue };
-        const auto append = [&](const Json::Value& value) {
-            if (!value.isNull() && !value.isString())
-            {
-                throw std::invalid_argument("custom ACP command must be a string or null");
-            }
-            if (value.isNull() || value.asString().empty())
-            {
-                return;
-            }
-            const auto command = winrt::to_hstring(value.asString());
+        if (globals.IsCustomAgentPolicyLocked())
+        {
+            return commands;
+        }
+        const auto append = [&](const winrt::hstring& command) {
             const auto name = DeriveCustomAgentId(command);
             // Match the helper's trim/control checks without rejecting unrelated entries.
             if (TrimCustomAcpAgentId(name).empty() ||
@@ -36,36 +26,13 @@ namespace Microsoft::Terminal::Settings::Model
                 return;
             }
             // Settings keeps the last duplicate, then overlays the singular command.
-            commands[CanonicalCustomAcpAgentId(name)] = value;
+            commands[CanonicalCustomAcpAgentId(name)] = winrt::to_string(command);
         };
-        const auto& plural = settings["acpCustomCommands"];
-        if (plural.isArray())
-        {
-            for (const auto& command : plural)
-            {
-                append(command);
-            }
-        }
-        else
-        {
-            append(plural);
-        }
-        append(settings["acpCustomCommand"]);
-        return commands;
-    }
-
-    inline Json::Value AppliedCustomAcpCommands(const auto& globals)
-    {
-        if (globals.IsCustomAgentPolicyLocked())
-        {
-            return Json::Value{ Json::objectValue };
-        }
-        Json::Value settings{ Json::objectValue };
         for (const auto& command : globals.AcpCustomCommands())
         {
-            settings["acpCustomCommands"].append(winrt::to_string(command));
+            append(command);
         }
-        settings["acpCustomCommand"] = winrt::to_string(globals.AcpCustomCommand());
-        return ProjectCustomAcpAgentCommands(settings);
+        append(globals.AcpCustomCommand());
+        return commands;
     }
 }

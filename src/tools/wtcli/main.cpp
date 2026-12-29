@@ -18,7 +18,6 @@
 #include "../../cascadia/inc/TerminalProtocolProxyRegistration.h"
 #include "../../cascadia/inc/WslDistroName.h"
 #include "../../cascadia/inc/AgentPolicy.h"
-#include "../../cascadia/inc/CustomAcpAgentCommands.h"
 
 #include <CLI/CLI.hpp>
 
