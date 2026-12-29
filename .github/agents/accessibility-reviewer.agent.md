@@ -10,7 +10,7 @@ disable-model-invocation: false
 Review native Windows accessibility changes and make only caller-authorized
 repairs.
 Use the caller's trusted copy of the
-[`pr-accessibility` skill](../skills/pr-accessibility/SKILL.md). Review the
+[`accessibility-review` skill](../skills/accessibility-review/SKILL.md). Review the
 supplied checkout, diff, or prepared evidence. Follow the caller's immutable
 revisions, changed-file scope, trust boundary, available tools, validation
 requirements, and permitted edit paths. Return findings in the caller's

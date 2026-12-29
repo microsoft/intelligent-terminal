@@ -40,7 +40,7 @@ Start verification, independent review and PR preparation as their inputs become
 | --- | --- |
 | Behavior across components or release coverage | [Integration tests](../pr-integration-test/SKILL.md) |
 | Ownership or layering | [Architecture and design](../architecture-design-review/SKILL.md) |
-| Native UI, keyboard or focus | [Accessibility](../pr-accessibility/SKILL.md) |
+| Native UI, keyboard or focus | [Accessibility](../accessibility-review/SKILL.md) |
 | Customer-facing strings | [Localization](../ensure-localization/SKILL.md) |
 | Responsiveness or resource use | [Performance](../performance-review/SKILL.md) |
 | Trust or authorization | Review the local diff read-only. After publication, check applicable [hosted findings](../pr-security/SKILL.md) against the published head. |

@@ -224,7 +224,7 @@ class PrepareIntegrationTests(unittest.TestCase):
             subprocess.run(["git", "commit", "-qm", "Common ancestor"], cwd=root, check=True)
             ancestor = MODULE._git(root, "rev-parse", "HEAD").strip()
             subprocess.run(["git", "checkout", "-qb", "base-update"], cwd=root, check=True)
-            skill = root / ".github/skills/pr-accessibility/SKILL.md"
+            skill = root / ".github/skills/accessibility-review/SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("Trusted base policy\n", encoding="utf-8")
             (path.parent / "BaseOnly.xaml").write_bytes(b'<Button Content="Base only" />\n')
@@ -1693,7 +1693,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_exact_citation_prompt_preserves_compact_no_finding_exception(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        skill = (root / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")
+        skill = (root / ".github/skills/accessibility-review/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("For no findings, omit detailed `review_checks` or use `[]`", workflow)
         self.assertIn("Review all classified changed files and locales", workflow)
         self.assertIn("signal coverage", workflow)
@@ -1784,7 +1784,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_skill_is_staged_from_workflow_revision_before_head_checkout(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        stage = workflow.index('git show "$WORKFLOW_SHA:.github/skills/pr-accessibility/SKILL.md"')
+        stage = workflow.index('git show "$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md"')
         checkout = workflow.index('git checkout -B "$HEAD_REF" "$HEAD_SHA"')
         self.assertLess(stage, checkout)
         self.assertIn("Follow that skill", workflow)

@@ -26,7 +26,7 @@ default-branch controller → triage → Related/Uncertain: deep review
 | `ci-accessibility-payload.py` | Portable TestHost staging and actual Windows scan-result validation; no archive/hash inventory engine |
 | `ci-accessibility-scope.mjs` | Shared conservative producer/admission path predicate |
 | [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | Small deterministic Markdown routing, PR context and actual-file/producer-completion checks; no rendering or session scraping |
-| [Portable review checker](../../.github/skills/pr-accessibility/scripts/accessibility_review.py) | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
+| [Portable review checker](../../.github/skills/accessibility-review/scripts/accessibility_review.py) | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
 | Agent + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
 | Existing gh-aw framework | Native diagnostics, session logs/ZIPs and redaction |
 
@@ -130,7 +130,7 @@ Use gh-aw v0.87.10; compile and validate both accessibility workflows and
 `ghaw-pr-security` after shared-boundary changes. Run:
 
 ```powershell
-python -m unittest discover -s .github/skills/pr-accessibility/tests -p "test_*.py"
+python -m unittest discover -s .github/skills/accessibility-review/tests -p "test_*.py"
 python -m unittest discover -s .github/scripts/ghaw-pr-accessibility/tests -p "test_*.py"
 python build/scripts/test_ci_accessibility_payload.py
 node --test .github/skills/pr-security/scripts/security-review.test.mjs

@@ -461,9 +461,9 @@ steps:
       mkdir -p "Generated Files/$ACCESSIBILITY_RUN"
       TRUSTED_ACCESSIBILITY="$RUNNER_TEMP/gh-aw/accessibility-trusted"
       mkdir -p "$TRUSTED_ACCESSIBILITY"
-      git show "$WORKFLOW_SHA:.github/skills/pr-accessibility/SKILL.md" \
+      git show "$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md" \
         > "$TRUSTED_ACCESSIBILITY/SKILL.md"
-      git show "$WORKFLOW_SHA:.github/skills/pr-accessibility/scripts/accessibility_review.py" \
+      git show "$WORKFLOW_SHA:.github/skills/accessibility-review/scripts/accessibility_review.py" \
         > "$TRUSTED_ACCESSIBILITY/accessibility_review.py"
       git show "$WORKFLOW_SHA:.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py" \
         > "$TRUSTED_ACCESSIBILITY/accessibility_handoff.py"

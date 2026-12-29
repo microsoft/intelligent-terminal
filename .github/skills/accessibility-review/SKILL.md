@@ -1,6 +1,6 @@
 ---
-name: pr-accessibility
-description: 'Review and repair native Windows WinUI, XAML, C++, UI Automation, keyboard, focus, screen-reader, high-contrast, scaling, settings, tab, pane, and agent-card accessibility changes. Use for accessibility analysis of Intelligent Terminal UI pull requests and focused local accessibility checks.'
+name: accessibility-review
+description: 'Review and repair native Windows WinUI, XAML, C++, UI Automation, keyboard, focus, screen-reader, high-contrast, scaling, settings, tab, pane, and agent-card accessibility changes. Use for Intelligent Terminal accessibility review of supplied Git revisions or prepared evidence.'
 ---
 
 # Native Windows Accessibility Review
@@ -18,7 +18,7 @@ not complete accessibility conclusions.
 When the caller provides Git revisions instead of prepared evidence and
 authorizes execution, run [the source checker](./scripts/accessibility_review.py)
 against those revisions. From the repository root, run
-`python .github/skills/pr-accessibility/scripts/accessibility_review.py prepare --help`
+`python .github/skills/accessibility-review/scripts/accessibility_review.py prepare --help`
 for the inputs. Preparing source evidence does not require PR publication.
 
 The source rules are intentionally conservative:
