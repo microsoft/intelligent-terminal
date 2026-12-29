@@ -120,8 +120,6 @@ class ProducerOutputTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(dir=ROOT, prefix=".handoff-test-")
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        self.queue = self.root / "safeoutputs.jsonl"
-        self.queue.write_text('{"type":"noop"}\n', encoding="utf-8")
         self.summary = self.root / "deep-summary.md"
         self.report = {
             "version": 1, "source_sha": "a" * 40, "review_checks": [],
@@ -135,7 +133,7 @@ class ProducerOutputTests(unittest.TestCase):
     def run_producer(self, kind, path, outcome="success", no_axe=False):
         return subprocess.run(
             [sys.executable, str(SPEC.origin), kind, str(path),
-             "--producer-outcome", outcome, "--safe-outputs", str(self.queue), *(["--no-axe"] if no_axe else [])],
+             "--producer-outcome", outcome, *(["--no-axe"] if no_axe else [])],
             capture_output=True, text=True, cwd=ROOT, check=False,
         )
 
@@ -272,16 +270,6 @@ class ProducerOutputTests(unittest.TestCase):
                     self.assert_no_result(result)
                 self.assertEqual(original, path.read_text(encoding="utf-8"))
 
-    def test_native_incomplete_and_missing_queue_override_plausible_files(self):
-        for text in (None, "", '{"items":[]}\n', 'invalid\n',
-                     '{"type":"report_incomplete","reason":"infrastructure_error"}\n',
-                     '{"type":"missing_data"}\n', '{"type":"missing_tool"}\n'):
-            with self.subTest(text=text):
-                self.queue.unlink(missing_ok=True)
-                if text is not None:
-                    self.queue.write_text(text, encoding="utf-8")
-                self.assert_no_result(self.run_producer("deep", self.root))
-
     def test_unavailable_optional_axe_still_accepts_source_only_review(self):
         result = self.run_producer("deep", self.root, no_axe=True)
         self.assertEqual(0, result.returncode, result.stderr)
@@ -298,9 +286,9 @@ class CompiledGraphTests(unittest.TestCase):
 
     def test_one_source_review_requires_admission_and_nonskip_mode(self):
         condition = self.jobs["agent"]["if"]
-        self.assertIn("needs.admission.result == 'success'", condition)
-        self.assertIn("needs.admission.outputs.applicable == 'true'", condition)
-        self.assertIn("needs.admission.outputs.mode != 'skip'", condition)
+        self.assertIn("needs.review-admission.result == 'success'", condition)
+        self.assertIn("needs.review-admission.outputs.applicable == 'true'", condition)
+        self.assertIn("needs.review-admission.outputs.mode != 'skip'", condition)
         self.assertNotIn("native_artifact_id", condition)
         self.assertFalse(any("uses" in job for job in self.jobs.values()))
 
@@ -311,10 +299,10 @@ class CompiledGraphTests(unittest.TestCase):
         job = self.jobs["agent"]
         native = next(step for step in job["steps"]
                       if step.get("name") == "Download original-head CI native evidence")
-        self.assertIn("needs.admission.outputs.native_artifact_id != ''", native["if"])
+        self.assertIn("needs.review-admission.outputs.native_artifact_id != ''", native["if"])
         self.assertTrue(native["continue-on-error"])
         self.assertEqual("${{ github.event.inputs.ci_run_id }}", native["with"]["run-id"])
-        self.assertEqual("${{ needs.admission.outputs.native_artifact_id }}", native["with"]["artifact-ids"])
+        self.assertEqual("${{ needs.review-admission.outputs.native_artifact_id }}", native["with"]["artifact-ids"])
         self.assertNotIn("name", native["with"])
         self.assertEqual("read", job["permissions"]["actions"])
 
@@ -330,15 +318,15 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertIn("always()", upload["if"])
 
     def test_all_costly_entrypoints_require_ci_admission(self):
-        self.assertIn("admission", self.jobs["agent"]["needs"])
+        self.assertIn("review-admission", self.jobs["agent"]["needs"])
         self.assertNotIn("deep-admission", self.jobs)
-        admission = self.jobs["admission"]["steps"][-1]
+        admission = self.jobs["review-admission"]["steps"][-1]
         self.assertIn("verifyCiSecurity({", admission["with"]["script"])
         self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", admission["with"]["script"])
         self.assertIn("ci-accessibility-native-${run.id}-${producer.run_attempt}", admission["with"]["script"])
         self.assertIn("String(verified.artifacts[0].id)", admission["with"]["script"])
         self.assertEqual("${{ steps.admit.outputs.native_artifact_id }}",
-                         self.jobs["admission"]["outputs"]["native_artifact_id"])
+                         self.jobs["review-admission"]["outputs"]["native_artifact_id"])
         controller = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility-controller.yml").read_text())
         # PyYAML's YAML 1.1 parser represents the Actions `on` key as True.
         self.assertEqual(["PR CI"], controller[True]["workflow_run"]["workflows"])
@@ -350,6 +338,40 @@ class CompiledGraphTests(unittest.TestCase):
         dependencies = self.jobs["safe_outputs"]["needs"]
         self.assertNotIn("native-runtime", dependencies)
         self.assertNotIn("native-selection", dependencies)
+
+    def test_normalized_completion_must_be_unambiguous_before_publication(self):
+        job_name = "complete_accessibility_report"
+        gate = self.jobs[job_name]
+        self.assertEqual({}, gate["permissions"])
+        self.assertIn("needs.detection.result == 'success'", gate["if"])
+        self.assertIn(job_name, self.jobs["safe_outputs"]["needs"])
+        self.assertIn(f"needs.{job_name}.result == 'success'", self.jobs["safe_outputs"]["if"])
+        step = next(s for s in gate["steps"] if s.get("name") == "Require unambiguous Accessibility completion")
+        self.assertIn("GH_AW_AGENT_OUTPUT", step["env"])
+        script = step["run"].split("node <<'NODE'\n", 1)[1].rsplit("\nNODE", 1)[0]
+        complete = {"type": job_name}
+        incomplete = {"type": "report_incomplete"}
+        cases = [
+            (None, False), ("", False), ("invalid", False), ('{"items":[]}', False),
+            *[(json.dumps({"items": items, "errors": errors}), accepted)
+              for (items, errors, accepted) in (
+                  ([complete], [], True), ([], [], False), ([complete, complete], [], False),
+                  ([incomplete], [], False), ([complete, incomplete], [], False),
+                  ([incomplete, complete], [], False), ([complete], ["malformed input"], False),
+                  ([complete, {"type": "noop"}], [], False),
+              )],
+        ]
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            path = Path(directory) / "normalized.json"
+            for text, accepted in cases:
+                with self.subTest(text=text):
+                    if text is not None:
+                        path.write_text(text, encoding="utf-8")
+                    result = subprocess.run(
+                        ["node", "-"], input=script, capture_output=True, text=True, check=False,
+                        env={**os.environ, "GH_AW_AGENT_OUTPUT": str(path)},
+                    )
+                    self.assertEqual(accepted, result.returncode == 0, result.stderr)
 
     def test_native_consumer_uses_pinned_cross_run_download_before_models(self):
         steps = self.jobs["agent"]["steps"]

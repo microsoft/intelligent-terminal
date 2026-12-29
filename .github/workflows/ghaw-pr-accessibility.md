@@ -104,7 +104,7 @@ mcp-scripts:
       return 'Report written.';
 
 jobs:
-  admission:
+  review-admission:
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -208,13 +208,13 @@ jobs:
             }
 
   agent:
-    needs: [admission]
+    needs: [review-admission]
     if: >-
-      !cancelled() && needs.admission.result == 'success' &&
-      needs.admission.outputs.applicable == 'true' && needs.admission.outputs.mode != 'skip'
+      !cancelled() && needs.review-admission.result == 'success' &&
+      needs.review-admission.outputs.applicable == 'true' && needs.review-admission.outputs.mode != 'skip'
 
   publication-admission:
-    needs: [admission, agent]
+    needs: [review-admission, agent]
     if: needs.agent.result == 'success' && !cancelled()
     runs-on: ubuntu-latest
     permissions:
@@ -242,7 +242,7 @@ jobs:
           HEAD_REF: ${{ fromJSON(github.event.inputs.pull_request).head.ref }}
           PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
           EXPECTED_WORKFLOW_SHA: ${{ github.workflow_sha }}
-          NATIVE_ARTIFACT_ID: ${{ needs.admission.outputs.native_artifact_id }}
+          NATIVE_ARTIFACT_ID: ${{ needs.review-admission.outputs.native_artifact_id }}
         with:
           script: |
             const { lstatSync, readFileSync } = require('node:fs');
@@ -271,11 +271,11 @@ jobs:
             }
 
   safe_outputs:
-    needs: [agent, detection, publication-admission]
-    if: needs.agent.result == 'success' && needs.publication-admission.result == 'success'
+    needs: [agent, detection, publication-admission, complete_accessibility_report]
+    if: needs.agent.result == 'success' && needs.publication-admission.result == 'success' && needs.complete_accessibility_report.result == 'success'
 
   checkpoints:
-    needs: [admission, agent, safe_outputs]
+    needs: [review-admission, agent, safe_outputs]
     if: needs.safe_outputs.result == 'success' && !cancelled()
     runs-on: ubuntu-latest
     permissions:
@@ -296,8 +296,8 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
           EXPECTED_BASE_SHA: ${{ fromJSON(github.event.inputs.pull_request).base.sha }}
           PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-          COMPARISON_BASE_SHA: ${{ needs.admission.outputs.comparison_base_sha }}
-          REVIEW_MODE: ${{ needs.admission.outputs.mode }}
+          COMPARISON_BASE_SHA: ${{ needs.review-admission.outputs.comparison_base_sha }}
+          REVIEW_MODE: ${{ needs.review-admission.outputs.mode }}
         with:
           script: |
             const { lstatSync, readFileSync } = require('node:fs');
@@ -376,13 +376,13 @@ jobs:
 steps:
   - name: Download original-head CI native evidence
     id: native-evidence
-    if: needs.admission.outputs.native_artifact_id != ''
+    if: needs.review-admission.outputs.native_artifact_id != ''
     continue-on-error: true
     uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
     with:
       github-token: ${{ github.token }}
       run-id: ${{ github.event.inputs.ci_run_id }}
-      artifact-ids: ${{ needs.admission.outputs.native_artifact_id }}
+      artifact-ids: ${{ needs.review-admission.outputs.native_artifact_id }}
       path: Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/native
 
   - name: Read existing PR review context
@@ -390,10 +390,10 @@ steps:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
       PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-      PRIOR_COMMENT_ID: ${{ needs.admission.outputs.prior_comment_id }}
-      REVIEW_MODE: ${{ needs.admission.outputs.mode }}
-      REVIEW_BASE: ${{ needs.admission.outputs.review_base_sha }}
-      COMPARISON_BASE: ${{ needs.admission.outputs.comparison_base_sha }}
+      PRIOR_COMMENT_ID: ${{ needs.review-admission.outputs.prior_comment_id }}
+      REVIEW_MODE: ${{ needs.review-admission.outputs.mode }}
+      REVIEW_BASE: ${{ needs.review-admission.outputs.review_base_sha }}
+      COMPARISON_BASE: ${{ needs.review-admission.outputs.comparison_base_sha }}
     run: |
       set -euo pipefail
       python3 .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py context \
@@ -416,7 +416,7 @@ steps:
     shell: bash
     env:
       WORKFLOW_SHA: ${{ github.workflow_sha }}
-      BASE_SHA: ${{ needs.admission.outputs.review_base_sha }}
+      BASE_SHA: ${{ needs.review-admission.outputs.review_base_sha }}
       HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
     run: |
       set -euo pipefail
@@ -450,13 +450,14 @@ steps:
         "$TRUSTED_ACCESSIBILITY/head" "$HEAD_SHA"
 
 safe-outputs:
+  report-issues: false
   report-failure-as-issue: false
   report-failed-jobs: false
   noop:
     report-as-issue: false
-  missing-tool:
+  report-missing-tool:
     create-issue: false
-  missing-data:
+  report-missing-data:
     create-issue: false
   report-incomplete:
     create-issue: false
@@ -464,6 +465,28 @@ safe-outputs:
   threat-detection:
     max-ai-credits: 30
     retries: 0
+  jobs:
+    complete-accessibility-report:
+      description: Confirm one completed native Accessibility report after successful submission.
+      runs-on: ubuntu-latest
+      permissions: {}
+      steps:
+        - name: Require unambiguous Accessibility completion
+          shell: bash
+          run: |
+            set -euo pipefail
+            node <<'NODE'
+            try {
+              const { readFileSync } = require('node:fs');
+              const { isDeepStrictEqual } = require('node:util');
+              const { errors, items } = JSON.parse(readFileSync(process.env.GH_AW_AGENT_OUTPUT, 'utf8'));
+              if (!isDeepStrictEqual(errors, []) ||
+                  !isDeepStrictEqual(items, [{ type: 'complete_accessibility_report' }])) process.exitCode = 1;
+            } catch {
+              process.exitCode = 1;
+            }
+            if (process.exitCode) console.error('Accessibility did not produce one unambiguous completion.');
+            NODE
   upload-artifact:
     # Suppress the compiler's implicit create-issue output. The trusted post-step
     # owns delivery; no repository write is allowed from safe outputs.
@@ -479,7 +502,6 @@ post-steps:
     env:
       PRODUCER_OUTCOME: ${{ steps.agentic_execution.outcome }}
       NATIVE_EVIDENCE_OUTCOME: ${{ steps.native-evidence.outcome }}
-      GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
     run: |
       set -euo pipefail
       for output in final.json deep-summary.md native-checks.md; do
@@ -490,7 +512,7 @@ post-steps:
       if [[ "$NATIVE_EVIDENCE_OUTCOME" != success ]]; then native_args+=(--no-axe); fi
       python3 "$RUNNER_TEMP/gh-aw/accessibility-trusted/accessibility_handoff.py" deep \
         "Generated Files/$ACCESSIBILITY_RUN" \
-        --producer-outcome "$PRODUCER_OUTCOME" --safe-outputs "$GH_AW_SAFE_OUTPUTS" "${native_args[@]}"
+        --producer-outcome "$PRODUCER_OUTCOME" "${native_args[@]}"
   - name: Display delivered review
     if: always() && steps.actual-output.outcome == 'success'
     run: |
@@ -539,7 +561,7 @@ post-steps:
 
 # Native accessibility review
 
-This is a `${{ needs.admission.outputs.mode }}` review of immutable head
+This is a `${{ needs.review-admission.outputs.mode }}` review of immutable head
 `${{ env.ACCESSIBILITY_HEAD_SHA }}` using the prepared `comparison_base_sha`.
 Review all classified changed files and locales. Follow uncertain UI impact
 through the full diff and affected execution paths, even when the static
@@ -581,13 +603,13 @@ Supply the `native_checks_markdown` field to `submit-accessibility-report`:
 This selects relevant existing evidence, not CI scheduling. Source-only changes
 must select None when CI evidence is unavailable; explain runtime coverage gaps.
 Use `submit-accessibility-report` once to write the structured evidence, summary
-and native coverage. Chat/noop is not a file handoff. Missing, empty or crashed
+and native coverage. Chat is not a file handoff. Missing, empty or crashed
 output is **No result**. Start `findings_json`
 from the prepared report's `version`, `source_sha` and complete `runtime_checks`
 array, retaining each check's ID, SKIPPED/BLOCKED status and reason. Add findings
 from the actual review; `patch_files` must be empty. Do not change any code,
 stage, commit, push or propose a commit. Give practical changes as prose
-recommendations only. Request `noop` after report submission, or
+recommendations only. Call `complete_accessibility_report` once after report submission, or
 `report_incomplete` if required review evidence or delivery is missing. The
 trusted host maintains the checkpoint; do not claim remote publication.
 
