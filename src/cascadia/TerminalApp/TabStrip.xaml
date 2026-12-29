@@ -799,8 +799,6 @@
                        AutomationProperties.AutomationId="SidebarSearchNoMatches"
                        FontSize="14"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                       LineHeight="20"
-                       LineStackingStrategy="BlockLineHeight"
                        TextAlignment="Center"
                        TextWrapping="Wrap" />
         </Border>

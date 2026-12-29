@@ -4199,11 +4199,11 @@ namespace winrt::TerminalApp::implementation
                                const auto stored = found->second.Item.get();
                                return !stored || winrt::get_abi(stored) != winrt::get_abi(tab) || found->second.Visible;
                            });
-        const auto wasEmpty = SearchEmptyState().Visibility() == Visibility::Visible;
+        const auto announceEmpty = empty && SearchEmptyState().Visibility() != Visibility::Visible;
         SearchEmptyState().Visibility(empty ? Visibility::Visible : Visibility::Collapsed);
         const auto historyVisible = _sidebarFilters.RecentAgentSessionsVisible() && !_isRailCollapsed;
         ItemsList().Visibility(!empty && (historyVisible || _tabsVisible) ? Visibility::Visible : Visibility::Collapsed);
-        if (empty && !wasEmpty)
+        if (announceEmpty)
         {
             if (const auto automationPeer = WUX::Automation::Peers::FrameworkElementAutomationPeer::FromElement(SearchTextBox()))
             {
