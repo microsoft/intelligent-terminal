@@ -1,5 +1,36 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 
+Describe 'Restored custom default' -Tag 'Feature', 'CustomAgentPicker' {
+    It 'Restores a stashed host alias with its configured command' {
+        Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
+        if ((Get-ItTestPackage) -ne 'Dev') { throw 'Dev only' }
+        $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
+        $log = Join-Path $TestDrive 'restore.log'
+        $call = "& '$($fixture.Replace("'","''"))' -LogPath '$($log.Replace("'","''"))'"
+        $command = 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
+        $profile = [guid]::NewGuid().ToString('B')
+        $state = @{ persistedWindowLayouts = @(@{ tabLayout = @(
+            @{ action = 'newTab'; profile = $profile; tabTitle = 'Alias restore' }
+            @{ action = 'splitPane'; type = 'agentStashed'; split = 'right'; size = 0.25
+               commandline = '"wta.exe" --initial-view chat --agent-backend host:custom:RESTORE-STARTUP --agent-custom-command "' + $command + '"' }
+        ) }); persistedWorkspaces = @{} }
+        $app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+            acpAgent = 'custom:restore-startup'; acpCustomCommand = $command; acpCustomCommands = @($command)
+            firstWindowPreference = 'persistedLayout'; defaultProfile = $profile; startupActions = ''
+            agentSessionManagementEnabled = $false; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
+            'warning.confirmOnClose' = 'never'; profiles = @{ list = @(@{ guid = $profile; name = 'Restore'; commandline = 'cmd.exe /d' }) }
+        } -State $state
+        try {
+            (Get-WtTabs -App $app -WindowId $app.WindowId).title | Should -Contain 'Alias restore'
+            Wait-Until -TimeoutSec 25 -Because 'restored alias must open a real conversation' -Condition {
+                (Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch '|session/new|' -Quiet)
+            } | Out-Null
+        } finally {
+            Stop-Terminal -App $app
+        }
+    }
+}
+
 Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force

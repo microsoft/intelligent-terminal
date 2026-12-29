@@ -2162,17 +2162,24 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
+        // A host-prefixed custom default is still inherited when its command matches.
+        namespace Model = ::Microsoft::Terminal::Settings::Model;
+        const auto backend = Model::AgentPaneBackend::Parse(fields.agentIdentity);
+        const auto& savedId = backend && backend->source == Model::AgentPaneBackendSource::Host ? backend->agentId : fields.agentIdentity;
+        const auto currentId = _GetAgentPaneIdentity(tab.get());
+        const bool sameAgent = fields.agentIdentity == std::wstring_view{ currentId } ||
+                               (savedId.starts_with(L"custom:") && _IsCustomAgentId(currentId) &&
+                                Model::CanonicalCustomAcpAgentId(savedId) == Model::CanonicalCustomAcpAgentId(currentId));
+
         // Keep the saved owner available for session/load without treating it
         // as a user selection that opts out of later Settings changes.
         if (!fields.agentIdentity.empty() &&
-            (fields.agentIdentity != std::wstring_view{ _GetAgentPaneIdentity(tab.get()) } ||
-             fields.customCommand != std::wstring_view{ _GetAgentPaneCustomCommand(tab.get()) }))
+            (!sameAgent || fields.customCommand != std::wstring_view{ _GetAgentPaneCustomCommand(tab.get()) }))
         {
             // The saved identity folds a WSL pane's distro in with its agent
             // id, so split it back apart or the pane comes back on the host
             // instead of the distro it was running in.
-            namespace Model = ::Microsoft::Terminal::Settings::Model;
-            if (const auto backend = Model::AgentPaneBackend::Parse(std::wstring_view{ fields.agentIdentity }))
+            if (backend)
             {
                 tab->SetAgentOverride(
                     winrt::hstring{ backend->agentId },
