@@ -605,7 +605,8 @@ test('all trusted materialization and reconstruction workflows disable ambient r
     'ghaw-pr-security-controller.yml',
   ]) {
     const text = readFileSync(new URL(`../../../workflows/${name}`, import.meta.url), 'utf8');
-    assert.match(text, /^env:\r?\n  GIT_NO_REPLACE_OBJECTS: ['"]1['"]/m, name);
+    const globalEnv = text.match(/^env:\r?\n((?:  [^\r\n]*\r?\n)+)/m)?.[1] ?? '';
+    assert.match(globalEnv, /^  GIT_NO_REPLACE_OBJECTS: ['"]1['"]$/m, name);
   }
 });
 
