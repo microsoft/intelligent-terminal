@@ -20,6 +20,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(DefaultPasteRequestUsesDirectRoute);
         TEST_METHOD(UiJournalDistinguishesOwnerAndShutdown);
         TEST_METHOD(UiHistoryFollowsLaunchOrderAcrossRollback);
+        TEST_METHOD(CoreHistorySeparatesWindowsAndFiltersStages);
         TEST_METHOD(AgentContextMenuDoesNotBroadcastSelectionRequests);
         TEST_METHOD(AgentAvailabilityUsesDirectRoute);
         TEST_METHOD(AgentInstallationNotifiesPageAndSubscribers);
@@ -41,6 +42,40 @@ namespace TerminalAppUnitTests
         TEST_METHOD(HostClsidOverridesStaleEnvironment);
         TEST_METHOD(UnpublishedStartupRemovesInheritedClsid);
     };
+
+    void ProtocolParsingTests::CoreHistorySeparatesWindowsAndFiltersStages()
+    {
+        using namespace ::TerminalApp::UiDiagnostics;
+        using namespace ::TerminalApp::CoreDiagnostics;
+        wchar_t temp[MAX_PATH]{};
+        wchar_t file[MAX_PATH]{};
+        VERIFY_IS_TRUE(GetTempPathW(MAX_PATH, temp) != 0);
+        VERIFY_IS_TRUE(GetTempFileNameW(temp, L"cor", 0, file) != 0);
+        auto cleanup = wil::scope_exit([&] { DeleteFileW(file); });
+        Journal writer;
+        writer.Start(file, {});
+        const auto first = writer.OpenPage();
+        const auto second = writer.OpenPage();
+        VERIFY_ARE_EQUAL(0u, writer.OpenPage());
+        ::TerminalApp::Diagnostics::FirstRun fre{};
+        fre.phase = decltype(fre.phase)::Settings;
+        writer.Checkpoint(first, Capture(fre, {}, {}, 0, false));
+        writer.Checkpoint(second, Capture({}, {}, { { true, true, 1, { 1, 45, 74, 0xff, 0x101, 3 } } }, 0, true));
+        writer.Shutdown();
+        Journal reader;
+        reader.Start(file, {});
+        const auto state = reader.Read();
+        VERIFY_ARE_EQUAL(1u, state.count);
+        const auto& core = *state.history[0].core;
+        VERIFY_ARE_EQUAL(1u, core.omitted);
+        VERIFY_ARE_EQUAL(4u, core.pages[0].phase);
+        VERIFY_ARE_EQUAL(2u, core.pages[1].checkpoint);
+        const auto& channel = core.pages[1].channels[0];
+        VERIFY_ARE_EQUAL(2u, channel.count);
+        VERIFY_ARE_EQUAL(3u, channel.missing);
+        VERIFY_IS_TRUE(channel.words[1] == 45 && channel.words[2] == 0);
+        reader.Shutdown();
+    }
 
     void ProtocolParsingTests::UiJournalDistinguishesOwnerAndShutdown()
     {

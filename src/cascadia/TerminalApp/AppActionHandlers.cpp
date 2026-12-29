@@ -2014,14 +2014,7 @@ namespace winrt::TerminalApp::implementation
         return result;
     }
 
-    static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
-                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
-                                                    const uint64_t evicted,
-                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& providers,
-                                                    const uint64_t evictedPanes,
-                                                    const ::TerminalApp::Diagnostics::FirstRun& firstRun,
-                                                    const ::TerminalApp::Diagnostics::Sidebar& sidebar,
-                                                    const ::TerminalApp::UiDiagnostics::Snapshot& ui)
+    static Json::Value _DiagnosticShell(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records)
     {
         using namespace ::TerminalApp::ShellDiagnostics;
         Json::Value snapshot{ Json::arrayValue };
@@ -2049,6 +2042,51 @@ namespace winrt::TerminalApp::implementation
             }
             snapshot.append(std::move(item));
         }
+        return snapshot;
+    }
+
+    static Json::Value _DiagnosticPage(const ::TerminalApp::CoreDiagnostics::Page& page)
+    {
+        using namespace ::TerminalApp::ShellDiagnostics;
+        Json::Value result;
+        result["closing"] = page.checkpoint == 2;
+        auto& fre = result["firstRun"];
+        fre["phase"] = page.phase;
+        fre["lastProblem"] = page.problem;
+        fre["lastPolicy"] = page.policy;
+        fre["saves"] = page.saves;
+        fre["completionHandled"] = page.handled != 0;
+        fre["settingsWriteFailed"] = page.failed != 0;
+        result["evicted"] = page.evicted;
+        result["dropped"] = page.dropped;
+        std::vector<::TerminalApp::StartupDiagnostics::Snapshot> channels;
+        for (uint32_t i = 0; i < page.helpers; ++i)
+        {
+            const auto& c = page.channels[i];
+            channels.push_back({ c.acquired != 0, c.available != 0, c.missing, { c.words.begin(), c.words.begin() + c.count } });
+        }
+        result["startup"] = _DiagnosticChannels(channels);
+        std::vector<Record> records;
+        for (uint32_t i = 0; i < page.records; ++i)
+        {
+            const auto& s = page.shell[i];
+            records.push_back({ i + 1, s.completion, s.elapsedMs, s.pane, static_cast<Status>(s.status), s.published != 0,
+                                static_cast<Helper>(s.helper), s.group != 0, s.visible != 0 });
+        }
+        result["shell"] = _DiagnosticShell(records);
+        return result;
+    }
+
+    static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
+                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
+                                                    const uint64_t evicted,
+                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& providers,
+                                                    const uint64_t evictedPanes,
+                                                    const ::TerminalApp::Diagnostics::FirstRun& firstRun,
+                                                    const ::TerminalApp::Diagnostics::Sidebar& sidebar,
+                                                    const ::TerminalApp::UiDiagnostics::Snapshot& ui)
+    {
+        auto snapshot = _DiagnosticShell(records);
         Json::StreamWriterBuilder builder;
         builder["indentation"] = "";
         Json::Value root;
@@ -2089,6 +2127,15 @@ namespace winrt::TerminalApp::implementation
             item["degraded"] = run.degraded;
             item["dropped"] = run.trail.dropped;
             item["events"] = project(run.trail);
+            item["omittedWindows"] = run.core->omitted;
+            auto& windows = item["windows"] = Json::Value{ Json::arrayValue };
+            for (const auto& page : run.core->pages)
+            {
+                if (page.checkpoint)
+                {
+                    windows.append(_DiagnosticPage(page));
+                }
+            }
             history.append(std::move(item));
         }
         auto& fre = root["firstRun"];

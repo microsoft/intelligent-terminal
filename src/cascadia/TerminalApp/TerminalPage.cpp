@@ -326,6 +326,10 @@ namespace winrt::TerminalApp::implementation
 
     TerminalPage::~TerminalPage()
     {
+        if (_diagnosticTimer)
+        {
+            _diagnosticTimer.Stop();
+        }
         winrt::get_self<implementation::ContentManager>(_manager)->KeepRunningTabsChanged(_keepRunningTabsChangedToken);
         winrt::get_self<implementation::ContentManager>(_manager)->PaneWindowChanged(_paneWindowChangedToken);
         winrt::get_self<implementation::ContentManager>(_manager)->AgentCompletionChanged(_agentCompletionChangedToken);
@@ -9027,6 +9031,26 @@ namespace winrt::TerminalApp::implementation
                 _firstRun->phase = ::TerminalApp::Diagnostics::FirstRun::Phase::NotRequired;
             }
 
+            // Helper receipts arrive asynchronously. Sample on the owning dispatcher,
+            // not on Collect Logs, and persist only changed projections.
+            try
+            {
+                if (!_diagnosticPage && (_diagnosticPage = ::TerminalApp::UiDiagnostics::journal.OpenPage()) != 0)
+                {
+                    _CheckpointDiagnostics(false);
+                    _diagnosticTimer = Windows::UI::Xaml::DispatcherTimer{};
+                    _diagnosticTimer.Interval(std::chrono::seconds{ 5 });
+                    _diagnosticTimer.Tick([weak = get_weak()](auto&&, auto&&) {
+                        if (const auto page = weak.get(); page && !page->_windowPanesShutdown)
+                        {
+                            page->_CheckpointDiagnostics(false);
+                        }
+                    });
+                    _diagnosticTimer.Start();
+                }
+            }
+            CATCH_LOG()
+
             Dispatcher().RunAsync(CoreDispatcherPriority::Low, [weak = get_weak()]() {
                 if (auto self{ weak.get() })
                 {
@@ -16852,11 +16876,27 @@ namespace winrt::TerminalApp::implementation
         CloseWindowRequested.raise(*this, closingLayout);
     }
 
+    void TerminalPage::_CheckpointDiagnostics(bool closing) noexcept
+    try
+    {
+        if (_diagnosticPage)
+        {
+            ::TerminalApp::UiDiagnostics::journal.Checkpoint(_diagnosticPage, ::TerminalApp::CoreDiagnostics::Capture(
+                *_firstRun, _shellDiagnostics.Snapshot(), _startupDiagnostics.Read(), _startupDiagnostics.Evicted(), closing));
+        }
+    }
+    CATCH_LOG()
+
     void TerminalPage::ShutdownPanes()
     {
         if (std::exchange(_windowPanesShutdown, true))
         {
             return;
+        }
+        _CheckpointDiagnostics(true);
+        if (_diagnosticTimer)
+        {
+            _diagnosticTimer.Stop();
         }
         for (const auto& tab : _tabs)
         {

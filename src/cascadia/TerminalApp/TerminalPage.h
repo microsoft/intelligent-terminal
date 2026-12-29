@@ -964,6 +964,9 @@ namespace winrt::TerminalApp::implementation
 
         ::TerminalApp::ShellDiagnostics::Timeline _shellDiagnostics;
         ::TerminalApp::StartupDiagnostics::Timeline _startupDiagnostics;
+        uint32_t _diagnosticPage{};
+        Windows::UI::Xaml::DispatcherTimer _diagnosticTimer{ nullptr };
+        void _CheckpointDiagnostics(bool closing) noexcept;
         ::TerminalApp::StartupDiagnostics::Timeline _providerDiagnostics;
         using SidebarEvent = ::TerminalApp::Diagnostics::Sidebar::Event;
         ::TerminalApp::Diagnostics::Sidebar _sidebarDiagnostics;

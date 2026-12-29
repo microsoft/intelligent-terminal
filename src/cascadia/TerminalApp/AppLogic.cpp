@@ -218,7 +218,7 @@ namespace winrt::TerminalApp::implementation
             {
                 const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
                 const auto version = Package::Current().Id().Version();
-                ::TerminalApp::UiDiagnostics::journal.Start((folder + L"\\ui-diagnostics-v2.bin").c_str(),
+                ::TerminalApp::UiDiagnostics::journal.Start((folder + L"\\ui-diagnostics-v3.bin").c_str(),
                                                              { version.Major, version.Minor, version.Build, version.Revision });
             }
         }

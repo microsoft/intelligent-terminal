@@ -85,7 +85,8 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             $manifest.firstRun.phase | Should -Be 'notRequired'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
             $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $manifest.schemaVersion | Should -Be 10
+            $manifest.schemaVersion | Should -Be 11
+            $manifest.covered | Should -Contain 'windowHistory'
             $manifest.covered | Should -Contain 'uiTrail'
             $manifest.uiTrail.current.Count | Should -BeLessOrEqual 16
             $manifest.uiTrail.history.Count | Should -BeLessOrEqual 20
@@ -93,6 +94,12 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             foreach ($run in $manifest.uiTrail.history) {
                 $run.events.Count | Should -BeLessOrEqual 16
                 $historyCount += $run.events.Count
+                $run.windows.Count | Should -BeLessOrEqual 2
+                foreach ($window in $run.windows) {
+                    $window.shell.Count | Should -BeLessOrEqual 16
+                    $window.startup.Count | Should -BeLessOrEqual 130
+                    $historyCount += $window.shell.Count + $window.startup.Count
+                }
             }
             $manifest.covered | Should -Contain 'plannerContext'
             $startup.event | Should -Contain 'agentHost'

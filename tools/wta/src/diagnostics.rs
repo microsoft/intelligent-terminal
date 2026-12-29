@@ -211,22 +211,23 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
         .and_then(|n| n.checked_add(ui_lost))
         .ok_or_else(|| anyhow::anyhow!("invalid loss count"))?;
     let manifest = serde_json::json!({
-        "schemaVersion": 10,
+        "schemaVersion": 11,
         "uiTrail": trail,
         "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
-        "scope": "currentWindowAndHostUiTrail",
+        "scope": "currentWindowAndHostHistory",
         "status": if count == 0 && snapshot.first_run.phase == 0 && snapshot.sidebar.tabs == 0 { "empty" } else { "partial" },
         "recordCount": count,
         "droppedRecords": lost,
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource", "uiTrail", "lineEditing", "uiHistory"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource", "uiTrail", "lineEditing", "uiHistory", "windowHistory"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
                        "pluginRuntime", "manualHookChanges", "wslRuntime", "crashCause", "fullRunHistory", "otherWindowDetails", "analysisResults"],
         "interpretation": {
+            "windowHistory": "Prior host runs only. First two initialized windows, last known setup phase, latest two helpers (startup and auth stages only), last 16 shell events renumbered within each window. OmittedWindows and evictedHelpers count excluded windows and channels, not events. Sample is best effort at initialization and about every five seconds; windowClosing precedes pane teardown, not proof of shutdown. Later outcomes or receipts can be missing. Ordinals do not link windows, runs or streams.",
             "uiTrail": "Last 16 selected milestones per host across windows, not per tab. ShutdownObserved means the shutdown hook ran; absence is not proof of a crash. Recording is best effort, not disk durability. ReorderSynced and SelectionApplied mean calls returned. Menu requests are from Agent; acceptance includes direct handling. Flyouts include shell menus. No overflow or command execution evidence.",
             "uiHistory": "Prior exclusive writers newest first, not all launches. Up to 20 starts under seven days, three package versions including current. Busy means a sharing conflict. InvalidSlots counts damaged pairs including degraded recoveries; their last action or shutdown may be lost. Omitted counts retention exclusions at startup and collection, not lifetime losses. Event counts include retained history. No join to current helper or window.",
             "lineEditing": "Helper decoded shortcuts, not physical keys. Shift or Alt line insertion changes the draft; Alt can encode Shift. ControlJIgnored is the unhandled control chord. Not submission or rendering. First 64 startup slots only.",
@@ -260,11 +261,14 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
 }
 
 pub(crate) fn pack() -> Result<()> {
+    // 40 windows x (128 decimal u64s, 16 shell rows and metadata) < 280 KiB.
+    // Reserve another 128 KiB for live channels, shell, sidebar and UI trails.
+    const LIMIT: usize = 416 * 1024;
     let mut input = Vec::new();
     File::open("snapshot.json")?
-        .take(98305)
+        .take(LIMIT as u64 + 1)
         .read_to_end(&mut input)?;
-    ensure!(input.len() <= 98304, "oversized diagnostic snapshot");
+    ensure!(input.len() <= LIMIT, "oversized diagnostic snapshot");
     let entries = encode(&input)?;
     let file = File::options()
         .create_new(true)

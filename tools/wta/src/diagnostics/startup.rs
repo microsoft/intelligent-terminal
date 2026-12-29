@@ -330,6 +330,17 @@ pub(super) struct Channel {
 }
 
 pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, u64, usize)> {
+    project(channels, |row| {
+        serde_json::to_writer(&mut *out, &row)?;
+        out.push(b'\n');
+        Ok(())
+    })
+}
+
+pub(super) fn project(
+    channels: &[Channel],
+    mut emit: impl FnMut(serde_json::Value) -> Result<()>,
+) -> Result<(usize, u64, usize)> {
     ensure!(channels.len() <= 16, "too many startup channels");
     let mut count = 0;
     let mut missing = 0;
@@ -339,14 +350,10 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
         let helper = i + 1;
         missing += u64::from(channel.missing);
         let mut started = false;
-        serde_json::to_writer(
-            &mut *out,
-            &serde_json::json!({
-                "helper": helper, "event": if channel.acquired {"leaseAcquired"} else {"leaseFailed"},
-                "channelAvailable": channel.available, "missing": channel.missing
-            }),
-        )?;
-        out.push(b'\n');
+        emit(serde_json::json!({
+            "helper": helper, "event": if channel.acquired {"leaseAcquired"} else {"leaseFailed"},
+            "channelAvailable": channel.available, "missing": channel.missing
+        }))?;
         count += 1;
         for &word in &channel.words {
             let tag = (word & 255) as u32;
@@ -375,8 +382,7 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
                 } else {
                     super::context::decode(operation, helper, word >> 32)?
                 };
-                serde_json::to_writer(&mut *out, &row)?;
-                out.push(b'\n');
+                emit(row)?;
                 count += 1;
                 continue;
             }
@@ -423,13 +429,9 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
                 _ => ensure!(attempt == 0, "unexpected attempt count"),
             }
             started |= stage == Stage::HelperStarted;
-            serde_json::to_writer(
-                &mut *out,
-                &serde_json::json!({
-                    "helper": helper, "operation": operation, "event": stage, "elapsedMs": word >> 32, "attempts": attempt
-                }),
-            )?;
-            out.push(b'\n');
+            emit(serde_json::json!({
+                "helper": helper, "operation": operation, "event": stage, "elapsedMs": word >> 32, "attempts": attempt
+            }))?;
             count += 1;
         }
         unavailable += usize::from(!started);

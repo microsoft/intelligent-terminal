@@ -7,6 +7,8 @@
 #include <array>
 #include <cstdint>
 #include <wil/resource.h>
+#include <memory>
+#include "CoreDiagnostics.h"
 
 namespace TerminalApp::UiDiagnostics
 {
@@ -70,6 +72,7 @@ namespace TerminalApp::UiDiagnostics
         uint64_t started{};
         bool shutdown{};
         bool degraded{};
+        std::shared_ptr<const CoreDiagnostics::History> core;
     };
 
     struct Snapshot
@@ -123,21 +126,26 @@ namespace TerminalApp::UiDiagnostics
                 _file.reset();
                 return;
             }
-            Slots slots{};
-            if (info.nFileSizeHigh || info.nFileSizeLow > sizeof(slots))
+            std::unique_ptr<Slots> slots{ new (std::nothrow) Slots{} };
+            if (!slots)
+            {
+                _file.reset();
+                return;
+            }
+            if (info.nFileSizeHigh || info.nFileSizeLow > sizeof(Slots))
             {
                 _state.source = Source::Unsupported;
                 _file.reset();
                 return;
             }
             DWORD bytes{};
-            if (!ReadFile(_file.get(), slots.data(), sizeof(slots), &bytes, nullptr) || bytes != info.nFileSizeLow)
+            if (!ReadFile(_file.get(), slots->data(), sizeof(Slots), &bytes, nullptr) || bytes != info.nFileSizeLow)
             {
                 _file.reset();
                 return;
             }
             _state.source = bytes ? Source::Read : Source::Missing;
-            if (!_restore(slots, bytes))
+            if (!_restore(*slots, bytes))
             {
                 _file.reset();
                 return;
@@ -145,6 +153,35 @@ namespace TerminalApp::UiDiagnostics
             // Seed both copies so even the first interrupted observation has a fallback.
             _save(false);
             _save(false);
+        }
+
+        uint32_t OpenPage() noexcept
+        {
+            const auto lock = _lock.lock_exclusive();
+            if (!_file)
+            {
+                return 0;
+            }
+            if (_pages < _frame.core.pages.size())
+            {
+                return ++_pages;
+            }
+            if (_frame.core.omitted != UINT32_MAX)
+            {
+                ++_frame.core.omitted;
+                _save(false);
+            }
+            return 0;
+        }
+
+        void Checkpoint(uint32_t page, const CoreDiagnostics::Page& snapshot) noexcept
+        {
+            const auto lock = _lock.lock_exclusive();
+            if (_file && page && page <= _pages && snapshot.Valid() && _frame.core.pages[page - 1] != snapshot)
+            {
+                _frame.core.pages[page - 1] = snapshot;
+                _save(false);
+            }
         }
 
         void Observe(Event event) noexcept
@@ -187,6 +224,7 @@ namespace TerminalApp::UiDiagnostics
         {
             uint64_t order{};
             uint64_t started{};
+            CoreDiagnostics::History core{};
             Version version{};
             uint32_t revision{};
             uint32_t shutdown{};
@@ -209,7 +247,7 @@ namespace TerminalApp::UiDiagnostics
 
             bool Valid() const noexcept
             {
-                if (format != 2 || reserved || !order || order == UINT64_MAX || !started || !revision ||
+                if (format != 3 || !core.Valid() || reserved || !order || order == UINT64_MAX || !started || !revision ||
                     shutdown > 1 || checksum != Compute() || (trail.dropped && trail.events.back() == Event{}))
                 {
                     return false;
@@ -226,7 +264,7 @@ namespace TerminalApp::UiDiagnostics
                 return true;
             }
         };
-        static_assert(sizeof(Frame) == 64 && offsetof(Frame, checksum) == 60);
+        static_assert(sizeof(Frame) == 3304 && offsetof(Frame, checksum) == 3300);
         using Slot = std::array<Frame, 2>;
         using Slots = std::array<Slot, 21>;
 
@@ -253,7 +291,7 @@ namespace TerminalApp::UiDiagnostics
             {
                 for (const auto& frame : pair)
                 {
-                    if (frame.format > 2 && frame.checksum == frame.Compute())
+                    if (frame.format > 3 && frame.checksum == frame.Compute())
                     {
                         _state.source = Source::Unsupported;
                         return false;
@@ -335,7 +373,16 @@ namespace TerminalApp::UiDiagnostics
                 {
                     versions[used++] = f.version;
                 }
-                _state.history[_state.count++] = { f.version, f.trail, f.started, f.shutdown != 0, degraded[i] };
+                try
+                {
+                    _state.history[_state.count++] = { f.version, f.trail, f.started, f.shutdown != 0, degraded[i],
+                                                       std::make_shared<const CoreDiagnostics::History>(f.core) };
+                }
+                catch (const std::bad_alloc&)
+                {
+                    ++_state.omitted;
+                    return false;
+                }
             }
             return true;
         }
@@ -344,7 +391,7 @@ namespace TerminalApp::UiDiagnostics
         {
             if (_file)
             {
-                _frame.format = 2;
+                _frame.format = 3;
                 _frame.trail = _state.current;
                 _frame.shutdown = shutdown;
                 ++_frame.revision;
@@ -362,6 +409,7 @@ namespace TerminalApp::UiDiagnostics
         Snapshot _state;
         Frame _frame;
         uint32_t _offset{};
+        uint32_t _pages{};
         bool _started{};
     };
 
