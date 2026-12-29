@@ -19,6 +19,7 @@ namespace TerminalAppUnitTests
 
         TEST_METHOD(DefaultPasteRequestUsesDirectRoute);
         TEST_METHOD(UiJournalDistinguishesOwnerAndShutdown);
+        TEST_METHOD(UiHistoryFollowsLaunchOrderAcrossRollback);
         TEST_METHOD(AgentContextMenuDoesNotBroadcastSelectionRequests);
         TEST_METHOD(AgentAvailabilityUsesDirectRoute);
         TEST_METHOD(AgentInstallationNotifiesPageAndSubscribers);
@@ -49,13 +50,14 @@ namespace TerminalAppUnitTests
         VERIFY_IS_TRUE(GetTempPathW(MAX_PATH, temp) != 0);
         VERIFY_IS_TRUE(GetTempFileNameW(temp, L"uit", 0, file) != 0);
         auto cleanup = wil::scope_exit([&] { DeleteFileW(file); });
+        constexpr Version build{ 1, 0, 0, 1 };
         {
             Journal owner;
-            owner.Start(file);
-            VERIFY_IS_TRUE(owner.Read().prior == Prior::Missing);
+            owner.Start(file, build);
+            VERIFY_IS_TRUE(owner.Read().source == Source::Missing);
             Journal concurrent;
-            concurrent.Start(file);
-            VERIFY_IS_TRUE(concurrent.Read().prior == Prior::Unavailable);
+            concurrent.Start(file, build);
+            VERIFY_IS_TRUE(concurrent.Read().source == Source::Busy);
             for (int i = 0; i < 16; ++i)
             {
                 owner.Observe(Event::MoveForward);
@@ -63,24 +65,84 @@ namespace TerminalAppUnitTests
             owner.Observe(Event::SelectionStarted);
         }
         Journal restarted;
-        restarted.Start(file);
+        restarted.Start(file, build);
         const auto state = restarted.Read();
-        VERIFY_IS_TRUE(state.prior == Prior::ShutdownNotObserved);
-        VERIFY_ARE_EQUAL(1u, state.previous.dropped);
-        VERIFY_IS_TRUE(state.previous.events.back() == Event::SelectionStarted);
+        VERIFY_ARE_EQUAL(1u, state.count);
+        VERIFY_IS_FALSE(state.history[0].shutdown);
+        VERIFY_ARE_EQUAL(1u, state.history[0].trail.dropped);
+        VERIFY_IS_TRUE(state.history[0].trail.events.back() == Event::SelectionStarted);
         restarted.Shutdown();
         Journal clean;
-        clean.Start(file);
-        VERIFY_IS_TRUE(clean.Read().prior == Prior::ShutdownObserved);
-        VERIFY_IS_TRUE(clean.Read().previous.events.front() == Event{});
+        clean.Start(file, build);
+        VERIFY_IS_TRUE(clean.Read().history[0].shutdown);
+        VERIFY_IS_TRUE(clean.Read().history[0].trail.events.front() == Event{});
         clean.Shutdown();
         wil::unique_hfile broken{ CreateFileW(file, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr) };
         DWORD written{};
         VERIFY_IS_TRUE(WriteFile(broken.get(), "bad", 3, &written, nullptr));
         broken.reset();
         Journal damaged;
-        damaged.Start(file);
-        VERIFY_IS_TRUE(damaged.Read().prior == Prior::Invalid);
+        damaged.Start(file, build);
+        const auto recovered = damaged.Read();
+        VERIFY_ARE_EQUAL(3u, recovered.count);
+        VERIFY_ARE_EQUAL(1u, recovered.invalidSlots);
+        VERIFY_IS_TRUE(recovered.history[2].degraded);
+        VERIFY_IS_TRUE(recovered.history[0].shutdown);
+        damaged.Shutdown();
+
+        // Truncate the final revision, keeping the complete sibling and older runs.
+        broken.reset(CreateFileW(file, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        LARGE_INTEGER offset{};
+        offset.QuadPart = -12;
+        VERIFY_IS_TRUE(SetFilePointerEx(broken.get(), offset, nullptr, FILE_END));
+        VERIFY_IS_TRUE(SetEndOfFile(broken.get()));
+        broken.reset();
+        Journal truncated;
+        truncated.Start(file, build);
+        const auto partial = truncated.Read();
+        VERIFY_ARE_EQUAL(4u, partial.count);
+        VERIFY_IS_TRUE(partial.history[0].degraded);
+        VERIFY_IS_TRUE(partial.history[1].shutdown);
+        truncated.Shutdown();
+    }
+
+    void ProtocolParsingTests::UiHistoryFollowsLaunchOrderAcrossRollback()
+    {
+        using namespace ::TerminalApp::UiDiagnostics;
+        wchar_t temp[MAX_PATH]{};
+        wchar_t file[MAX_PATH]{};
+        VERIFY_IS_TRUE(GetTempPathW(MAX_PATH, temp) != 0);
+        VERIFY_IS_TRUE(GetTempFileNameW(temp, L"uit", 0, file) != 0);
+        auto cleanup = wil::scope_exit([&] { DeleteFileW(file); });
+        const auto now = Journal::Now();
+        for (const uint16_t build : std::array<uint16_t, 4>{ 1, 2, 3, 2 })
+        {
+            Journal writer;
+            writer.Start(file, { 1, 0, build, 0 }, now);
+            writer.Observe(Event::MoveForward);
+            writer.Shutdown();
+        }
+        {
+            Journal next;
+            next.Start(file, { 1, 0, 4, 0 }, now);
+            const auto state = next.Read(now);
+            VERIFY_ARE_EQUAL(3u, state.count);
+            VERIFY_ARE_EQUAL(1u, state.omitted);
+            VERIFY_ARE_EQUAL(2u, static_cast<unsigned>(state.history[0].version[2]));
+            VERIFY_ARE_EQUAL(3u, static_cast<unsigned>(state.history[1].version[2]));
+            VERIFY_ARE_EQUAL(2u, static_cast<unsigned>(state.history[2].version[2]));
+            VERIFY_ARE_EQUAL(0u, next.Read(now + 7 * 86400).count);
+            next.Shutdown();
+        }
+        for (unsigned i = 0; i < 24; ++i)
+        {
+            Journal writer;
+            writer.Start(file, { 1, 0, 4, 0 }, now + 7 * 86400);
+            const auto state = writer.Read(now + 7 * 86400);
+            VERIFY_ARE_EQUAL(std::min(i, 20u), state.count);
+            VERIFY_ARE_EQUAL(0u, state.invalidSlots);
+            writer.Shutdown();
+        }
     }
 
     void ProtocolParsingTests::AntigravityStopDistinguishesMissingAndFalseIdle()

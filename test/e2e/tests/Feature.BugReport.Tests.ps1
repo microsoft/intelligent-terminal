@@ -85,10 +85,15 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             $manifest.firstRun.phase | Should -Be 'notRequired'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
             $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $manifest.schemaVersion | Should -Be 9
+            $manifest.schemaVersion | Should -Be 10
             $manifest.covered | Should -Contain 'uiTrail'
             $manifest.uiTrail.current.Count | Should -BeLessOrEqual 16
-            $manifest.uiTrail.previous.Count | Should -BeLessOrEqual 16
+            $manifest.uiTrail.history.Count | Should -BeLessOrEqual 20
+            $historyCount = 0
+            foreach ($run in $manifest.uiTrail.history) {
+                $run.events.Count | Should -BeLessOrEqual 16
+                $historyCount += $run.events.Count
+            }
             $manifest.covered | Should -Contain 'plannerContext'
             $startup.event | Should -Contain 'agentHost'
             $manifest.covered | Should -Contain 'autoFix'
@@ -109,7 +114,7 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             ($chain.event -join ',') | Should -Match 'pipeConnected,masterReceived,.*poolResolved,handshakeComplete,historyBootstrap(Received|Failed),sessionRequested,sessionCreated,uiReady'
             $manifest.startupMissingRecords | Should -Be 0
             ($events.Count + $startup.Count + $manifest.sidebar.events.Count + $manifest.provider.events.Count +
-                $manifest.uiTrail.current.Count + $manifest.uiTrail.previous.Count) | Should -Be $manifest.recordCount
+                $manifest.uiTrail.current.Count + $historyCount) | Should -Be $manifest.recordCount
             $completed = @($events | Where-Object event -eq 'shellCompletion')
             $completed.Count | Should -BeGreaterOrEqual 2
             $completed[-2].reportedStatus | Should -Be 'zero'

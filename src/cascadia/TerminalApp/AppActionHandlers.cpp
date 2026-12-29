@@ -2054,9 +2054,19 @@ namespace winrt::TerminalApp::implementation
         Json::Value root;
         auto& trail = root["uiTrail"];
         trail["recording"] = ui.recording;
-        trail["prior"] = static_cast<unsigned>(ui.prior);
+        trail["source"] = static_cast<unsigned>(ui.source);
+        trail["invalidSlots"] = ui.invalidSlots;
+        trail["omitted"] = ui.omitted;
         trail["dropped"] = ui.current.dropped;
-        trail["previousDropped"] = ui.previous.dropped;
+        const auto version = [](const ::TerminalApp::UiDiagnostics::Version& parts) {
+            Json::Value result{ Json::arrayValue };
+            for (const auto part : parts)
+            {
+                result.append(static_cast<unsigned>(part));
+            }
+            return result;
+        };
+        trail["version"] = version(ui.version);
         const auto project = [](const auto& source) {
             Json::Value result{ Json::arrayValue };
             for (const auto event : source.events)
@@ -2069,7 +2079,18 @@ namespace winrt::TerminalApp::implementation
             return result;
         };
         trail["current"] = project(ui.current);
-        trail["previous"] = project(ui.previous);
+        auto& history = trail["history"] = Json::Value{ Json::arrayValue };
+        for (uint32_t i = 0; i < ui.count; ++i)
+        {
+            const auto& run = ui.history[i];
+            Json::Value item;
+            item["version"] = version(run.version);
+            item["shutdown"] = run.shutdown;
+            item["degraded"] = run.degraded;
+            item["dropped"] = run.trail.dropped;
+            item["events"] = project(run.trail);
+            history.append(std::move(item));
+        }
         auto& fre = root["firstRun"];
         fre["phase"] = static_cast<unsigned>(firstRun.phase);
         fre["lastProblem"] = static_cast<unsigned>(firstRun.lastProblem);

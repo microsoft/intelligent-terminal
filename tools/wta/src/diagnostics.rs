@@ -198,22 +198,20 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
     snapshot.sidebar.validate()?;
     let provider = provider::encode(&snapshot.providers, snapshot.evicted_panes)?;
-    let ui = snapshot.ui_trail;
-    let trail = ui.encode()?;
+    let (trail, ui_count, ui_lost) = snapshot.ui_trail.encode()?;
     let count = records.len()
         + startup_count
         + snapshot.sidebar.events.len()
         + provider.events.len()
-        + ui.current.len()
-        + ui.previous.len();
+        + ui_count;
     let lost = dropped
         .checked_add(missing)
         .and_then(|n| n.checked_add(provider.missing))
         .and_then(|n| n.checked_add(snapshot.sidebar.dropped))
-        .and_then(|n| n.checked_add(u64::from(ui.dropped) + u64::from(ui.previous_dropped)))
+        .and_then(|n| n.checked_add(ui_lost))
         .ok_or_else(|| anyhow::anyhow!("invalid loss count"))?;
     let manifest = serde_json::json!({
-        "schemaVersion": 9,
+        "schemaVersion": 10,
         "uiTrail": trail,
         "provider": provider,
         "sidebar": snapshot.sidebar,
@@ -225,11 +223,12 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource", "uiTrail", "lineEditing"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource", "uiTrail", "lineEditing", "uiHistory"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
                        "pluginRuntime", "manualHookChanges", "wslRuntime", "crashCause", "fullRunHistory", "otherWindowDetails", "analysisResults"],
         "interpretation": {
-            "uiTrail": "Last 16 selected milestones per host across windows, not per tab. Previous is the last exclusive package writer, not necessarily the last launch. ShutdownObserved means the shutdown hook ran; absence can mean forced termination or interrupted shutdown, not proof of a crash. Recording is best effort, not disk durability. ReorderSynced and SelectionApplied mean calls returned. Menu requests are from Agent; acceptance includes direct handling. Flyouts include shell menus. No overflow or command execution evidence.",
+            "uiTrail": "Last 16 selected milestones per host across windows, not per tab. ShutdownObserved means the shutdown hook ran; absence is not proof of a crash. Recording is best effort, not disk durability. ReorderSynced and SelectionApplied mean calls returned. Menu requests are from Agent; acceptance includes direct handling. Flyouts include shell menus. No overflow or command execution evidence.",
+            "uiHistory": "Prior exclusive writers newest first, not all launches. Up to 20 starts under seven days, three package versions including current. Busy means a sharing conflict. InvalidSlots counts damaged pairs including degraded recoveries; their last action or shutdown may be lost. Omitted counts retention exclusions at startup and collection, not lifetime losses. Event counts include retained history. No join to current helper or window.",
             "lineEditing": "Helper decoded shortcuts, not physical keys. Shift or Alt line insertion changes the draft; Alt can encode Shift. ControlJIgnored is the unhandled control chord. Not submission or rendering. First 64 startup slots only.",
             "context": "AgentHost or AgentWsl is Master selection, not launch success. PlannerContext compares pane cwd to the submitted source directory as exact text, not the live process. Output names the capture path, not agent receipt. Terminal report compares shell directory updates across non-metadata context requests on that pane; firstReport is a baseline. NoNewReport can indicate stale context or no activity. Sampling is not atomic. No cross-stream request identity.",
             "cwd": "Master cwd compares registry snapshots around selected hooks, not Sidebar rendering. Unbound means no known session for a directory change. Changed is not proof the hook alone caused it. WslSourceRejected is a bridge source check failure, not evidence of a WSL process. External hooks that never reach the bridge are not observable.",
@@ -297,7 +296,7 @@ mod tests {
     use super::*;
 
     fn empty_trail() -> serde_json::Value {
-        serde_json::json!({"prior":0,"recording":false,"current":[],"previous":[],"dropped":0,"previousDropped":0})
+        serde_json::json!({"source":0,"recording":false,"version":[0,0,0,0],"current":[],"history":[],"dropped":0,"invalidSlots":0,"omitted":0})
     }
 
     #[test]

@@ -5,12 +5,28 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Snapshot {
-    prior: u8,
+    source: u8,
+    version: [u16; 4],
+    invalid_slots: u8,
+    omitted: u8,
     recording: bool,
-    pub current: Vec<u8>,
-    pub previous: Vec<u8>,
-    pub dropped: u32,
-    pub previous_dropped: u32,
+    current: Vec<u8>,
+    dropped: u32,
+    history: Vec<Run>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Run {
+    version: [u16; 4],
+    shutdown: bool,
+    degraded: bool,
+    dropped: u32,
+    events: Vec<u8>,
+}
+
+fn version([major, minor, build, revision]: [u16; 4]) -> String {
+    format!("{major}.{minor}.{build}.{revision}")
 }
 
 // Private wire ordinals mirror UiDiagnostics.h. No arbitrary strings or IDs.
@@ -44,28 +60,51 @@ fn project(events: &[u8], dropped: u32) -> Result<Vec<&'static str>> {
 }
 
 impl Snapshot {
-    pub fn encode(&self) -> Result<Value> {
-        let prior = [
-            "unavailable",
-            "missing",
-            "invalid",
-            "shutdownObserved",
-            "shutdownNotObserved",
-        ]
-        .get(self.prior as usize)
-        .context("invalid prior state")?;
+    pub fn encode(&self) -> Result<(Value, usize, u64)> {
+        let source = ["unavailable", "missing", "read", "busy", "unsupported"]
+            .get(self.source as usize)
+            .context("invalid history source")?;
         ensure!(
-            (self.prior >= 3 || self.previous.is_empty()) && (!self.recording || self.prior != 0),
-            "inconsistent UI trail"
+            self.history.len() <= 20
+                && self.history.len() + usize::from(self.omitted) <= 21
+                && self.invalid_slots <= 21
+                && (self.source == 2 || (self.history.is_empty() && self.omitted == 0))
+                && (!self.recording || matches!(self.source, 1 | 2))
+                && self.history.iter().filter(|run| run.degraded).count()
+                    <= usize::from(self.invalid_slots),
+            "inconsistent UI history"
         );
-        Ok(json!({
-            "prior": prior,
-            "recording": self.recording,
-            "current": project(&self.current, self.dropped)?,
-            "previous": project(&self.previous, self.previous_dropped)?,
-            "dropped": self.dropped,
-            "previousDropped": self.previous_dropped
-        }))
+        let mut versions = vec![self.version];
+        let mut history = Vec::with_capacity(self.history.len());
+        let mut count = self.current.len();
+        let mut lost = u64::from(self.dropped);
+        for run in &self.history {
+            if !versions.contains(&run.version) {
+                ensure!(versions.len() < 3, "too many retained UI versions");
+                versions.push(run.version);
+            }
+            let exit = match (run.degraded, run.shutdown) {
+                (true, _) => "unknown",
+                (false, true) => "shutdownObserved",
+                (false, false) => "shutdownNotObserved",
+            };
+            history.push(json!({
+                "version": version(run.version), "exit": exit, "degraded": run.degraded,
+                "events": project(&run.events, run.dropped)?, "dropped": run.dropped
+            }));
+            count += run.events.len();
+            lost += u64::from(run.dropped);
+        }
+        Ok((
+            json!({
+                "source": source, "recording": self.recording, "version": version(self.version),
+                "invalidSlots": self.invalid_slots, "omitted": self.omitted,
+                "current": project(&self.current, self.dropped)?, "dropped": self.dropped,
+                "history": history
+            }),
+            count,
+            lost,
+        ))
     }
 }
 
@@ -76,22 +115,25 @@ mod tests {
     #[test]
     fn rejects_invalid_or_unattributed_prior_evidence() {
         let mut s: Snapshot = serde_json::from_value(json!({
-            "recording": true, "prior": 4, "current": [], "previous": [1,3,4],
-            "dropped": 0, "previousDropped": 0
+            "source": 2, "version": [1,0,2,0], "recording":true, "current":[], "dropped":0,
+            "invalidSlots":1, "omitted":0, "history":[{"version":[1,0,3,0],"shutdown":false,
+            "degraded":true,"events":[1,3,4],"dropped":0}]
         }))
         .unwrap();
-        let output = s.encode().unwrap();
-        assert_eq!(output["prior"], "shutdownNotObserved");
-        assert_eq!(output["previous"][2], "reorderSynced");
-        s.prior = 2;
+        let (output, count, lost) = s.encode().unwrap();
+        assert_eq!((count, lost), (3, 0));
+        assert_eq!(output["history"][0]["exit"], "unknown");
+        assert_eq!(output["history"][0]["version"], "1.0.3.0");
+        assert_eq!(output["history"][0]["events"][2], "reorderSynced");
+        s.source = 3;
         assert!(s.encode().is_err());
-        s.prior = 3;
-        s.previous = vec![255];
+        s.source = 2;
+        s.history[0].events = vec![255];
         assert!(s.encode().is_err());
-        s.previous = vec![1; 17];
+        s.history[0].events = vec![1; 17];
         assert!(s.encode().is_err());
-        s.previous.clear();
-        s.previous_dropped = 1;
+        s.history[0].events.clear();
+        s.history[0].dropped = 1;
         assert!(s.encode().is_err());
     }
 }
