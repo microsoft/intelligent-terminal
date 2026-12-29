@@ -81,7 +81,7 @@ function producerRoot() {
   assert.equal(JSON.parse(readFileSync(resolve(runtime, 'package.json'), 'utf8')).version, '1.0.90');
   assert.equal(hash(resolve(runtime, 'schemas/session-events.schema.json')),
     'c1b43f27c015b87bbb74072c6591227e860d6b1862aed9edecfe5aacd29a16c3');
-  assert.equal(hash(wrapper), '4024a75c37693740f8456e32ce5b5ba0f556a79c35bc49165646554be2540b51');
+  assert.equal(hash(wrapper), '809ddfb29a20320df19cc67bf8e1fed1ce2408d21b665cf1f7ccb772a2afa26a');
   // Artifacts stay under the repository's designated directory, never a user's
   // checkout/config or a shared installed runtime.
   const artifacts = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..', 'Generated Files');

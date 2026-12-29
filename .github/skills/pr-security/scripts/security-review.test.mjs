@@ -15,8 +15,6 @@ import {
   TRUSTED_GUIDANCE_ROOTS, isTrustedGuidancePath,
   CI_DEFINITION_PATHS, validateCiDefinition, validateCiRun, validateCiPull, validateCiArtifacts, verifyCiSecurity,
 } from './security-review.mjs';
-import { PREPARE_SHA256, INSTALL_SHA256, consumedBinding, stageDetectorInputs, verifyDetectorInputs,
-  completeHostDetector, validateOriginalOutcomes, validateNativeConclusionOutput } from '../../../scripts/ghaw-pr-security/security-detector.mjs';
 
 const BASE = '1'.repeat(40);
 test('native trusted guidance exclusions are exactly the four setup roots', () => {
@@ -66,8 +64,17 @@ function detectorProof(current, candidate, patch = '', workflowSha = current.obs
 }
 
 function detectorEvidence(environment, scope, bytes, patch = '') {
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  const consumed = {
+    version: 2, repository: environment.GITHUB_REPOSITORY, runId: environment.GITHUB_RUN_ID,
+    runAttempt: Number(environment.GITHUB_RUN_ATTEMPT), sourceJob: 'detection', trustedWorkflowSha: environment.TRUSTED_SHA,
+    prNumber: scope.prNumber, headSha: scope.headSha, baseSha: scope.observedBaseSha, comparisonBaseSha: scope.baseSha,
+    scopeSha256: scope.scopeSha256, mode: scope.mode, repositoryRelation: scope.repositoryRelation,
+    detectionSuccess: true, detectionConclusion: 'success', reportSha256: hash(bytes), patchSha256: hash(patch),
+    detectorVersion: 'v0.5.1', detectorSourceSha: '230b061fde8539a492c6c7d4cb9c96d1b33323d3', executionExitCode: 0,
+  };
   return {
-    executionOutcome: 'success', conclusionOutcome: 'success', consumed: consumedBinding(environment, scope, bytes, patch),
+    executionOutcome: 'success', conclusionOutcome: 'success', consumed,
     result: { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [], warnings: [] },
   };
 }
@@ -316,8 +323,9 @@ test('compiled report worker attests generated detector outputs only after detec
       assert(gate, 'native publication gate exists');
       assert.match(gate, /needs:[^\n]*(?:agent|\r?\n)/);
       assert(gate.includes('detection'));
-      assert(source.includes('Install trusted exact-input detector binding'));
-      assert(source.includes('security-detector.mjs prepare'));
+      assert(source.includes('Stage exact public Security report for detection'));
+      assert(source.includes('Attest native Security detector execution'));
+      assert(gate.includes('complete_security_report'));
       assert(gate.includes('DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}'));
       assert(gate.includes('DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}'));
       assert(gate.includes('ref: ${{ github.workflow_sha }}'));
@@ -571,71 +579,6 @@ test('actual PR report publisher preserves authored Markdown and checks live ide
   }
 });
 
-test('native staging consumes exact final bytes and rejects missing or subsequently changed inputs', () => {
-  const root = mkdtempSync(join(tmpdir(), '.detector-cli-'));
-  try {
-    const current = buildScope(BASE, HEAD, 17, 'fork', 'M\0tools/wta/src/master/mod.rs\0', BASE, 'guide');
-    const candidate = { ...createReportTemplate(current), summary: 'Native detector CLI fixture.' };
-    const scopePath = join(root, 'scope.json');
-    const reportPath = join(root, 'report.json');
-    const inputs = join(root, 'inputs');
-    mkdirSync(inputs);
-    writeFileSync(join(root, 'security-scope.json'), JSON.stringify(current));
-    writeFileSync(join(root, 'security-findings.validated.json'), JSON.stringify(candidate));
-    const environment = {
-      ...process.env, DETECTION_SUCCESS: 'true', DETECTION_CONCLUSION: 'success',
-      GITHUB_REPOSITORY: 'owner/repo', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
-      TRUSTED_SHA: BASE, EXPECTED_BASE_SHA: BASE, EXPECTED_HEAD_SHA: HEAD,
-      EXPECTED_WORKFLOW_SHA: BASE,
-      COMPARISON_BASE_SHA: BASE, PR_NUMBER: '17',
-      SECURITY_SCOPE_FILE: 'security-scope.json',
-    };
-    writeFileSync(join(inputs, 'agent_output.json'), '{"items":[{"type":"noop"}]}');
-    const binding = stageDetectorInputs(root, inputs, environment);
-    assert.equal(readFileSync(join(inputs, 'agent_output.json'), 'utf8'), JSON.stringify(candidate));
-    assert.deepEqual(verifyDetectorInputs(root, inputs, environment), binding);
-    writeFileSync(join(inputs, 'agent_output.json'), `${JSON.stringify(candidate)}\n`);
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /changed before consumption/);
-    unlinkSync(join(inputs, 'agent_output.json'));
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment));
-    writeFileSync(join(inputs, 'agent_output.json'), JSON.stringify(candidate));
-    writeFileSync(join(inputs, 'aw-unexpected.patch'), PATCH_TEXT);
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /unexpected detector patch input/);
-    unlinkSync(join(inputs, 'aw-unexpected.patch'));
-    for (const extra of [{ GITHUB_RUN_ATTEMPT: '2' }, { TRUSTED_SHA: HEAD }, { EXPECTED_HEAD_SHA: BASE }]) {
-      assert.throws(() => verifyDetectorInputs(root, inputs, { ...environment, ...extra }));
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('hosted detector does not stage or accept repair inputs', () => {
-  const root = mkdtempSync(join(tmpdir(), '.detector-patch-'));
-  try {
-    const current = buildScope(BASE, HEAD, 17, 'same-repo', 'M\0tools/wta/src/master/mod.rs\0', BASE, 'repair');
-    const candidate = { ...createReportTemplate(current), summary: 'Exact finalized patch binding.' };
-    const environment = {
-      GITHUB_REPOSITORY: 'owner/repo', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
-      TRUSTED_SHA: BASE, EXPECTED_BASE_SHA: BASE, EXPECTED_HEAD_SHA: HEAD,
-      EXPECTED_WORKFLOW_SHA: BASE,
-      COMPARISON_BASE_SHA: BASE, PR_NUMBER: '17', SECURITY_SCOPE_FILE: 'security-scope.validated.json',
-    };
-    const inputs = join(root, 'inputs');
-    mkdirSync(inputs);
-    writeFileSync(join(root, environment.SECURITY_SCOPE_FILE), JSON.stringify(current));
-    writeFileSync(join(root, 'security-findings.validated.json'), JSON.stringify(candidate));
-    writeFileSync(join(root, 'security-repair.patch'), PATCH_TEXT);
-    writeFileSync(join(inputs, 'aw-previous.patch'), 'Unrelated transport.');
-    assert.throws(() => stageDetectorInputs(root, inputs, environment), /requires report-only scope/);
-    assert.throws(() => verifyDetectorInputs(root, inputs, environment), /requires report-only scope/);
-    assert.throws(() => readFileSync(join(inputs, 'aw-security-repair.patch')), { code: 'ENOENT' });
-    assert.throws(() => readFileSync(join(inputs, 'agent_output.json')), { code: 'ENOENT' });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('analysis workers do not request unused check or security-event read scopes', () => {
   for (const name of ['ghaw-pr-security']) {
     for (const extension of ['md', 'lock.yml']) {
@@ -666,37 +609,6 @@ test('all trusted materialization and reconstruction workflows disable ambient r
   }
 });
 
-test('pinned actual preparation and installer assets match the trusted detector hook contract',
-  { skip: !process.env.SECURITY_PINNED_GHAW_RUNTIME }, () => {
-    const source = process.env.SECURITY_PINNED_GHAW_RUNTIME;
-    for (const [name, expected] of [
-      ['prepare_threat_detection_files.sh', PREPARE_SHA256], ['install_threat_detect_binary.sh', INSTALL_SHA256],
-    ]) assert.equal(createHash('sha256').update(readFileSync(join(source, 'setup', 'sh', name))).digest('hex'), expected);
-    const prepare = readFileSync(join(source, 'setup', 'sh', 'prepare_threat_detection_files.sh'), 'utf8');
-    assert(prepare.includes('copy_optional_file "${SOURCE_DIR}/agent_output.json"'));
-    assert(prepare.includes('for artifact_pattern in aw-*.patch aw-*.bundle'));
-    for (const name of ['ghaw-pr-security']) {
-      const lock = readFileSync(new URL(`../../../workflows/${name}.lock.yml`, import.meta.url), 'utf8');
-      const detection = lock.split('  detection:')[1].split(/\r?\n  [a-z_]+:/)[0];
-      assert(detection.indexOf('id: setup') < detection.indexOf('Install trusted exact-input detector binding'));
-      assert(detection.indexOf('Install trusted exact-input detector binding') < detection.indexOf('Prepare threat detection files'));
-      assert(detection.indexOf('Prepare threat detection files') < detection.indexOf('Install threat-detect binary'));
-      assert(detection.indexOf('Install threat-detect binary') < detection.indexOf('Execute threat detection with AWF'));
-      assert(detection.indexOf('Execute threat detection with AWF') < detection.indexOf('Conclude detector for publication'));
-      assert(detection.indexOf('Conclude detector for publication') < detection.indexOf('Attest original detector outcomes on host'));
-      assert(detection.indexOf('Attest original detector outcomes on host') < detection.indexOf('Upload trusted host detector completion'));
-      assert(detection.includes('DETECTION_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}'));
-      assert(detection.includes('DETECTION_CONCLUSION_OUTCOME: ${{ steps.security_detector_conclusion.outcome }}'));
-      assert(detection.includes('path: ${{ runner.temp }}/security-detector-host/security-detector-host.json'));
-      assert(!detection.includes('--mount "${RUNNER_TEMP}/security-detector-host'));
-      const hostSteps = detection.split('      - name: Conclude detector for publication')[1]
-        .split('      - name: Upload threat detection artifact')[0];
-      assert(!hostSteps.includes('continue-on-error'), 'host conclusion, attestation and upload failures remain fatal');
-      assert(!detection.includes('--mount "${RUNNER_TEMP}:${RUNNER_TEMP}'), 'detector cannot mount the parent containing host completion');
-      if (name === 'ghaw-pr-security') assert(detection.split('    steps:')[0].includes('- finalize'));
-    }
-  });
-
 test('clean pinned verdict cannot hide failed execution or failed conclusion in a green API job', () => {
   const jobs = publicationJobs(false);
   assert.doesNotThrow(() => validateDetectorExecutionJobs(jobs, 123, 1));
@@ -714,100 +626,6 @@ test('clean pinned verdict cannot hide failed execution or failed conclusion in 
       123, 1), /actual successful detector/);
   }
 });
-
-test('native host conclusion rejects exit-zero skip or warning instead of attesting a successful verdict', () => {
-  assert.doesNotThrow(() => validateNativeConclusionOutput('conclusion=success\nsuccess=true\nreason=\n'));
-  assert.doesNotThrow(() => validateNativeConclusionOutput('conclusion=success\r\nsuccess=true\r\nreason=\r\n'));
-  for (const output of [
-    '',
-    'conclusion=skipped\nsuccess=true\nreason=\n',
-    'conclusion=warning\nsuccess=true\nreason=agent_failure\n',
-    'conclusion=failure\nsuccess=false\nreason=threat_detected\n',
-    'conclusion=success\nsuccess=true\nreason=agent_failure\n',
-    'conclusion=success\nsuccess=true\nreason=\nconclusion=skipped\n',
-  ]) {
-    assert.throws(() => validateNativeConclusionOutput(output), /must evaluate a successful verdict/);
-  }
-  const helper = readFileSync(new URL('../../../scripts/ghaw-pr-security/security-detector.mjs', import.meta.url), 'utf8');
-  assert(helper.includes("RUN_DETECTION: 'true'"));
-  assert(helper.includes('DETECTION_AGENTIC_EXECUTION_OUTCOME: process.env.DETECTION_EXECUTION_OUTCOME'));
-  assert(helper.includes("GH_AW_DETECTION_CONTINUE_ON_ERROR: 'false'"));
-  assert(helper.includes('GITHUB_OUTPUT: output'));
-});
-
-test('runner original failure rejects clean verdict despite post-continue-on-error REST success and forged sandbox evidence', () => {
-  const root = mkdtempSync(join(tmpdir(), '.detector-host-outcomes-'));
-  try {
-    const host = join(root, 'host');
-    const sandbox = join(root, 'sandbox');
-    mkdirSync(host);
-    mkdirSync(sandbox);
-    const checkpoint = {
-      binding: { sourceJob: 'detection', executionExitCode: 0 },
-      executionOutcome: 'success', conclusionExitCode: 0,
-      result: { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [], warnings: [] },
-    };
-    writeFileSync(join(sandbox, 'security-consumed.json'), JSON.stringify(checkpoint));
-    writeFileSync(join(sandbox, 'detection_result.json'), JSON.stringify(checkpoint.result));
-    const forgedApi = publicationJobs(false);
-    assert.doesNotThrow(() => validateDetectorExecutionJobs(forgedApi, 123, 1),
-      'REST success can be forged and is not the original outcome authority');
-    assert.throws(() => completeHostDetector(host, 'success', 'success'), /ENOENT/,
-      'sandbox evidence cannot substitute for the protected host checkpoint');
-    writeFileSync(join(host, 'conclusion.json'), JSON.stringify(checkpoint));
-    for (const [execution, conclusion] of [
-      ['failure', 'success'], ['success', 'failure'], ['cancelled', 'success'],
-      ['skipped', 'success'], ['success', 'skipped'], ['', 'success'],
-    ]) {
-      assert.throws(() => validateOriginalOutcomes(execution, conclusion), /original detector outcomes/);
-      assert.throws(() => completeHostDetector(host, execution, conclusion), /original detector outcomes/);
-      assert.throws(() => readFileSync(join(host, 'security-detector-host.json')));
-    }
-    const completion = completeHostDetector(host, 'success', 'success');
-    assert.equal(completion.executionOutcome, 'success');
-    assert.equal(completion.conclusionOutcome, 'success');
-    assert.notEqual(join(host, 'security-detector-host.json'), join(sandbox, 'security-consumed.json'));
-    assert.throws(() => completeHostDetector(host, 'success', 'success'), /EEXIST/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('pinned native hooks install before inference and reject changed assets before mutation',
-  { skip: !process.env.SECURITY_PINNED_GHAW_RUNTIME }, () => {
-    const root = mkdtempSync(join(tmpdir(), '.detector-native-'));
-    try {
-      const actions = join(root, 'gh-aw', 'actions');
-      const payload = join(root, 'security-payload');
-      mkdirSync(actions, { recursive: true });
-      mkdirSync(payload);
-      const source = process.env.SECURITY_PINNED_GHAW_RUNTIME;
-      const names = ['prepare_threat_detection_files.sh', 'install_threat_detect_binary.sh'];
-      for (const name of names) writeFileSync(join(actions, name), readFileSync(join(source, 'setup', 'sh', name)));
-      writeFileSync(join(payload, 'security-scope.json'), '{}');
-      writeFileSync(join(payload, 'security-findings.validated.json'), '{}');
-      const invoke = () => spawnSync(process.execPath, [
-        fileURLToPath(new URL('../../../scripts/ghaw-pr-security/security-detector.mjs', import.meta.url)), 'prepare',
-      ], { env: { ...process.env, RUNNER_TEMP: root, GITHUB_PATH: join(root, 'github-path'),
-        SECURITY_SCOPE_FILE: 'security-scope.json' }, encoding: 'utf8', timeout: 30_000 });
-      const original = readFileSync(join(actions, names[1]));
-      writeFileSync(join(actions, names[1]), `${original.toString()}\nChanged asset.`);
-      assert.notEqual(invoke().status, 0);
-      assert.equal(createHash('sha256').update(readFileSync(join(actions, names[0]))).digest('hex'), PREPARE_SHA256);
-      assert.throws(() => readFileSync(join(root, 'gh-aw', 'security-detector-native', 'security-detector.mjs')));
-      writeFileSync(join(actions, names[1]), original);
-      const result = invoke();
-      assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(readFileSync(join(root, 'gh-aw', 'security-detector-native', 'security-review.mjs')),
-        readFileSync(new URL('./security-review.mjs', import.meta.url)));
-      assert(readFileSync(join(actions, names[0]), 'utf8').includes('security-detector.mjs" stage'));
-      assert(readFileSync(join(actions, names[1]), 'utf8').includes('security-detector.mjs" install-wrapper'));
-      assert(readFileSync(join(root, 'github-path'), 'utf8').includes(join(root, 'gh-aw', 'bin')));
-      assert.equal(readFileSync(join(root, 'gh-aw', 'security-payload', 'security-findings.validated.json'), 'utf8'), '{}');
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
 
 test('publication branches preserve fork guidance, same-repo repairs and no-patch no-op', () => {
   const input = { repositoryRelation: 'same-repo', mode: 'repair', findings: [], patch: [] };
@@ -879,8 +697,8 @@ test('hosted publication uses one validated report artifact and requires its pro
   const download = worker.split(/\r?\n  detection:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
   const steps = names.map(name => ({ name, conclusion: 'success', status: 'completed' }));
   assert.doesNotMatch(worker, /^  finalize:|ghaw-pr-security-guidance-/m);
-  assert.match(download, /REPORT_PRODUCER_RESULT: \$\{\{ needs\.agent\.result \}\}/);
-  assert.match(download, /\[ "\$REPORT_PRODUCER_RESULT" = success \]/);
+  assert.match(download, /needs\.agent\.result == 'success'/);
+  assert.match(agent, /hosted-security-report\.mjs verify-public/);
   assert.match(download, /path: \$\{\{ runner\.temp \}\}\/security-payload/);
   const staging = agent.replaceAll('\\"', '"');
   assert(staging.includes('cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review.mjs"'),
@@ -891,13 +709,25 @@ test('hosted publication uses one validated report artifact and requires its pro
   assert(agent.includes(artifact) && download.includes(artifact));
   assert(names.every((name, i) => agent.includes(`name: ${name}`) &&
     (i === 0 || agent.indexOf(`name: ${names[i - 1]}`) < agent.indexOf(`name: ${name}`))));
-  const verify = producerSteps => {
-    const jobs = publicationJobs(false).map(job => job.name === 'agent' ? { ...job, steps: producerSteps } : job);
+  const verify = (producerSteps, completion = { conclusion: 'success' }) => {
+    const nativeSteps = ['Stage exact public Security report for detection', 'Execute threat detection with AWF',
+      'Attest native Security detector execution', 'Upload trusted Security detector input receipt',
+      'Validate threat detection verdict files', 'Conclude threat detection']
+      .map(name => ({ name, conclusion: 'success', status: 'completed' }));
+    const jobs = publicationJobs(false).map(job => job.name === 'agent' ? { ...job, steps: producerSteps }
+      : job.name === 'detection' ? { ...job, steps: nativeSteps } : job);
+    if (completion) jobs.push({ name: 'complete_security_report', run_id: 123, run_attempt: 1,
+      status: 'completed', steps: [{ name: 'Require unambiguous Security completion',
+        status: 'completed', conclusion: 'success' }], ...completion });
     validatePublicationRun(run, jobs, identity, { reportOnly: true });
   };
   assert.doesNotThrow(() => verify(steps));
   assert.throws(() => verify(steps.slice(1)), /native report producer/);
   assert.throws(() => verify([...steps, steps[0]]), /native report producer/);
+  assert.throws(() => verify(steps, null), /successful matching source jobs/);
+  assert.throws(() => verify(steps, { conclusion: 'skipped' }), /successful matching source jobs/);
+  assert.throws(() => verify(steps, { conclusion: 'success', run_attempt: 2 }), /successful matching source jobs/);
+  assert.throws(() => verify(steps, { conclusion: 'success', steps: [] }), /normalized Security completion/);
   for (const conclusion of ['skipped', 'failure']) {
     assert.throws(() => verify(steps.map(step => ({ ...step, conclusion }))), /native report producer/);
   }
@@ -911,7 +741,7 @@ function ciFixture() {
     head_repository: { id: 42, full_name: 'owner/repo' }, head_sha: HEAD, head_branch: 'topic',
     path: '.github/workflows/pr-ci.yml', name: 'PR CI',
     workflow_id: 7, event: 'pull_request', status: 'completed', conclusion: 'success' };
-  const pull = { number: 17, state: 'open', created_at: '2026-12-01T09:00:00Z', head: { sha: HEAD, ref: 'topic',
+  const pull = { number: 17, state: 'open', draft: false, created_at: '2026-12-01T09:00:00Z', head: { sha: HEAD, ref: 'topic',
     repo: { id: 42, full_name: 'owner/repo' } },
     base: { sha: BASE, ref: 'main', repo: { id: 42, full_name: 'owner/repo' } } };
   const artifacts = ['cpp', 'rust'].map((language, index) => ({ id: 100 + index,
@@ -1531,6 +1361,7 @@ test('actual controller admission uses trusted commit association when workflow_
   const execute = new (Object.getPrototypeOf(async function () {}).constructor)(
     'github', 'context', 'core', 'process', 'require', script);
   for (const variant of ['current', 'confirmed-skip', 'jobs-unavailable', 'ambiguous', 'stale-pr', 'failed', 'replayed', 'controller-retry', 'wrong-workflow', 'fork',
+    'private', 'unknown-visibility', 'draft',
     'no-op-builds', 'changed-test-runner', 'changed-analyzer-policy', 'missing-trusted-revision', 'older-pr', 'untrusted-target']) {
     const { run, pull } = ciFixture();
     const jobs = variant === 'confirmed-skip' ? markNativeSkip(run) : [];
@@ -1540,6 +1371,7 @@ test('actual controller admission uses trusted commit association when workflow_
     if (variant === 'replayed') run.run_attempt = 3;
     if (variant === 'wrong-workflow') run.workflow_id = 8;
     if (variant === 'fork') run.head_repository.id = 99;
+    if (variant === 'draft') pull.draft = true;
     if (variant === 'stale-pr') pull.head.sha = BASE;
     if (variant === 'untrusted-target') pull.base.ref = 'untrusted-target';
     const associated = [{ ...pull, head: { ...pull.head, sha: HEAD } }];
@@ -1549,6 +1381,8 @@ test('actual controller admission uses trusted commit association when workflow_
       listJobsForWorkflowRun: 'jobs',
       getWorkflow: async () => ({ data: { id: 7, path: run.path, state: 'active' } }),
     }, repos: { listPullRequestsAssociatedWithCommit: 'associated',
+      get: async () => ({ data: { full_name: 'owner/repo',
+        visibility: variant === 'private' ? 'private' : variant === 'unknown-visibility' ? undefined : 'public' } }),
       compareCommits: async ({ base, head }) => {
         assert.equal(base, '3'.repeat(40));
         assert.equal(head, HEAD);

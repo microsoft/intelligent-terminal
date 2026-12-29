@@ -15,6 +15,7 @@ const HOSTED_TOOLS = [
   'mcpscripts/read_ci_security_findings',
   'mcpscripts/propose_ci_warning_decisions',
   'mcpscripts/submit_security_report',
+  'safeoutputs/complete_security_report',
   'safeoutputs/noop',
 ];
 
@@ -135,42 +136,20 @@ export function restoreHostedSecurityProfile(options) {
   return writePlan(planned);
 }
 
-export function installTrustedRestore({ actionsDir, ...options }) {
-  plan(options);
-  if (typeof actionsDir !== 'string' || !isAbsolute(actionsDir)) reject();
-  const actions = checkedPath(actionsDir, true);
-  if (actions === options.workspace || actions.startsWith(`${options.workspace}${sep}`) ||
-      SOURCE.startsWith(`${options.workspace}${sep}`)) reject();
-  const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
-  const script = `#!/bin/sh\nset -eu\nexec node ${quote(SOURCE)} restore --workspace ${quote(options.workspace)} --trusted-sha ${quote(options.trustedSha)}\n`;
-  const targets = ['restore_base_github_folders.sh', 'restore_inline_sub_agents.sh', 'restore_inline_skills.sh']
-    .map(name => checkedPath(join(actions, name)));
-  for (const target of targets) {
-    try {
-      if (!lstatSync(target).isFile()) reject();
-    } catch (error) {
-      if (error.code === 'ENOENT') reject();
-      throw error;
-    }
-  }
-  for (const target of targets) writeFileSync(target, script);
-}
-
 if (process.argv[1] && resolve(process.argv[1]) === SOURCE) {
   try {
     const [command, ...args] = process.argv.slice(2);
     const values = {};
     for (let index = 0; index < args.length; index += 2) {
       const key = args[index];
-      if (!['--workspace', '--trusted-sha', '--actions-dir', '--only'].includes(key) ||
+      if (!['--workspace', '--trusted-sha', '--only'].includes(key) ||
           !args[index + 1] || values[key] !== undefined) reject();
       values[key] = args[index + 1];
     }
     if (values['--only'] && !['skill', 'hosted-profile'].includes(values['--only'])) reject();
     const options = { workspace: values['--workspace'], trustedSha: values['--trusted-sha'],
       ...(values['--only'] ? { paths: [SKILL] } : {}) };
-    if (command === 'install') installTrustedRestore({ ...options, actionsDir: values['--actions-dir'] });
-    else if (command === 'restore' && !values['--actions-dir']) {
+    if (command === 'restore') {
       if (values['--only'] === 'hosted-profile') restoreHostedSecurityProfile(options);
       else restoreTrustedInputs(options);
     }

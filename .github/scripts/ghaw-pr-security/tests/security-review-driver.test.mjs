@@ -43,7 +43,7 @@ test('report authoring is transport-neutral; the hosted workflow retains the wir
   assert.doesNotMatch(profile.split(/\r?\n---\r?\n/).at(-1), /`noop`|submit-security-report/);
   assert.doesNotMatch(profile, /mcpscripts\/|safeoutputs\/|\/tmp\/gh-aw/);
   assert.match(prompt, /`submit-security-report`, as separate `report_json` and `summary_markdown`/);
-  assert.match(prompt, /exactly one terminal `noop` after acceptance/);
+  assert.match(prompt, /`complete_security_report` once after acceptance, followed by exactly one terminal\r?\n`noop`/);
   assert.match(prompt, /in `guide` mode/);
   assert.match(prompt, /omit commit\s+placeholders/);
 });
@@ -449,7 +449,10 @@ test('real native helper preserves blank lines, line endings, EOF clamping, and 
         }
         assert.throws(() => read(count + 1, count + 1), /beyond.*EOF/);
         assert.throws(() => read(1, 801), /at most 800/);
+        assert.throws(() => read(1.5, 2), /immutable base\/head/);
+        assert.throws(() => read(2 ** 53, 2 ** 53), /immutable base\/head/);
       }
+      assert.throws(() => readSecuritySource(current, 'main', PATH, 1, 2, workspace), /immutable base\/head/);
     });
   }
 });
@@ -693,7 +696,7 @@ test('candidate validation still rejects claimed final validation, weak fixes, a
 test('one profile receives only the tools and grants of the trusted phase', () => {
   const argv = ['--agent=arbitrary', '--available-tools', '*', '--excluded-tools', 'view',
     '--allow-tool', 'mcpscripts', '--allow-tool=safeoutputs', '--prompt-file', 'trusted.txt', '--output-format=text'];
-  for (const phase of ['guide', 'repair', 'reviewer']) {
+  for (const phase of ['guide', 'public-guide', 'repair', 'reviewer']) {
     const args = buildPhaseArguments(argv, phase, 'fixed reviewer prompt');
     assert(!args.includes('*'));
     assert(!args.includes('--agent=arbitrary'));
@@ -708,11 +711,13 @@ test('one profile receives only the tools and grants of the trusted phase', () =
     assert(!grants.includes('mcpscripts') && !grants.includes('safeoutputs'));
     assert.equal(grants.includes('mcpscripts(write_security_repair)'), phase === 'repair');
     assert.equal(grants.includes('safeoutputs(noop)'), phase !== 'reviewer');
+    assert.equal(grants.includes('safeoutputs(complete_security_report)'), phase === 'public-guide');
     const tools = args.slice(args.indexOf('--available-tools') + 1, args.indexOf('--deny-tool'));
-    assert.equal(tools.includes('mcpscripts-inspect_security_repair'), phase !== 'guide');
+    assert.equal(tools.includes('mcpscripts-inspect_security_repair'), ['repair', 'reviewer'].includes(phase));
     assert.equal(tools.includes('mcpscripts-write_security_repair'), phase === 'repair');
     assert.equal(tools.includes('mcpscripts-submit_security_report'), phase !== 'reviewer');
     assert.equal(tools.includes('safeoutputs-noop'), phase !== 'reviewer');
+    assert.equal(tools.includes('safeoutputs-complete_security_report'), phase === 'public-guide');
     assert(!tools.some(name => name.includes('push')));
   }
   for (const option of ['--resume', '--session-id=old', '--continue', '--allow-all-tools', '--yolo']) {

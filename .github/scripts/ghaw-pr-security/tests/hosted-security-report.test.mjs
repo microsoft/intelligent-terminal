@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { finalize, validateHostedReport } from '../hosted-security-report.mjs';
+import { attestDetector, finalize, recordDetector, stageDetector, validateHostedReport, verifyPublicSecurityPull } from '../hosted-security-report.mjs';
 import { createReportTemplate, SECURITY_NOOP_MESSAGE } from '../security-review.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -11,6 +13,8 @@ const environment = {
   PR_NUMBER: '27', EXPECTED_HEAD_SHA: 'a'.repeat(40),
   EXPECTED_BASE_SHA: 'b'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
   CI_RUN_ID: '398', CI_RUN_ATTEMPT: '1',
+  GITHUB_REPOSITORY: 'owner/repo', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
+  TRUSTED_SHA: 'e'.repeat(40), EXPECTED_WORKFLOW_SHA: 'e'.repeat(40), HEAD_REF: 'topic',
 };
 const scope = {
   version: 1, mode: 'guide', repositoryRelation: 'same-repo', applicable: true,
@@ -67,8 +71,8 @@ test('hosted guidance accepts a sourced permission recommendation, not a raw ana
 test('native handoff requires current identity, exact driver completion and CI digest, and emits no patch', t => {
   const directory = mkdtempSync(resolve('security-handoff-test-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const [scopeFile, reportFile, warningsFile, completionFile, queuedFile, output] =
-    ['scope.json', 'report.json', 'warnings.json', 'completion.json', 'queued.json', 'output']
+  const [scopeFile, reportFile, warningsFile, completionFile, output] =
+    ['scope.json', 'report.json', 'warnings.json', 'completion.json', 'output']
       .map(name => join(directory, name));
   const reportBytes = JSON.stringify(report);
   const completion = {
@@ -78,8 +82,7 @@ test('native handoff requires current identity, exact driver completion and CI d
   writeFileSync(scopeFile, JSON.stringify(scope));
   writeFileSync(reportFile, reportBytes);
   writeFileSync(warningsFile, warnings);
-  writeFileSync(queuedFile, JSON.stringify({ items: [{ type: 'noop', message: SECURITY_NOOP_MESSAGE }] }));
-  const run = (env = environment) => finalize(scopeFile, reportFile, warningsFile, completionFile, queuedFile, output, env);
+  const run = (env = environment) => finalize(scopeFile, reportFile, warningsFile, completionFile, output, env);
   writeFileSync(completionFile, JSON.stringify({ ...completion, reportSha256: '0'.repeat(64) }));
   assert.throws(() => run(), /completion does not match/);
   writeFileSync(completionFile, JSON.stringify(completion));
@@ -94,6 +97,122 @@ test('native handoff requires current identity, exact driver completion and CI d
   ]);
   assert.deepEqual(JSON.parse(readFileSync(join(output, 'security-findings.validated.json'))), report);
   assert.equal(readFileSync(join(output, 'security-summary.md'), 'utf8'), report.summaryMarkdown);
+});
+
+test('public admission requires an affirmative visibility and the exact non-draft same-repository pull', () => {
+  const repo = { visibility: 'public', full_name: environment.GITHUB_REPOSITORY, id: 1 };
+  const pull = { state: 'open', draft: false, number: scope.prNumber,
+    head: { repo, sha: scope.headSha, ref: environment.HEAD_REF }, base: { repo, sha: scope.observedBaseSha } };
+  const verify = (repository, pr) => verifyPublicSecurityPull(environment,
+    path => path === '' ? repository : pr);
+  verify(repo, pull);
+  for (const visibility of ['private', 'internal', undefined]) {
+    assert.throws(() => verify({ ...repo, visibility }, pull), /public same-repository/);
+  }
+  for (const pr of [{ ...pull, draft: true }, { ...pull, draft: undefined },
+    { ...pull, head: { ...pull.head, repo: { ...repo, id: 2 } } },
+    { ...pull, base: { ...pull.base, sha: scope.headSha } }]) {
+    assert.throws(() => verify(repo, pr), /public same-repository/);
+  }
+});
+
+test('host detector receipt binds exact mounted report, original execution, clean verdict and native conclusion', t => {
+  const root = mkdtempSync(resolve('security-detector-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const inputs = join(root, 'inputs');
+  mkdirSync(inputs);
+  const [checkpoint, result, receipt, proof, reportFile, scopeFile] =
+    ['checkpoint', 'verdict', 'receipt', 'proof', 'security-findings.validated.json', 'security-scope.validated.json']
+      .map(name => join(root, name));
+  const bytes = JSON.stringify(report) + '\n';
+  writeFileSync(reportFile, bytes);
+  writeFileSync(scopeFile, JSON.stringify({ ...scope, mode: 'repair' }));
+  assert.throws(() => stageDetector(root, inputs, checkpoint, environment), /only/);
+  writeFileSync(scopeFile, JSON.stringify(scope));
+  const patch = join(inputs, 'aw-fixture.patch');
+  writeFileSync(patch, 'not a supported Security detector input');
+  assert.throws(() => stageDetector(root, inputs, checkpoint, environment), /patch inputs/);
+  rmSync(patch);
+  stageDetector(root, inputs, checkpoint, environment);
+  const staged = join(inputs, 'comment-memory', 'security-report.md');
+  assert.equal(readFileSync(staged, 'utf8'), bytes);
+  const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, warnings: [], reasons: [] };
+  writeFileSync(result, JSON.stringify(clean));
+  const record = outcome => recordDetector(root, inputs, checkpoint, result, receipt,
+    { ...environment, DETECTION_EXECUTION_OUTCOME: outcome });
+  assert.throws(() => record('failure'), /exact staged/);
+  writeFileSync(staged, bytes + '\n');
+  assert.throws(() => record('success'), /exact staged/);
+  writeFileSync(staged, bytes);
+  writeFileSync(result, JSON.stringify({ ...clean, warnings: [{ message: 'unreadable evidence' }] }));
+  assert.throws(() => record('success'), /clean verdict/);
+  writeFileSync(result, JSON.stringify(clean));
+  record('success');
+  const attest = extra => attestDetector(root, receipt, proof,
+    { ...environment, DETECTION_SUCCESS: 'true', DETECTION_CONCLUSION: 'success', ...extra });
+  assert.throws(() => attest({ DETECTION_CONCLUSION: 'skipped' }), /Missing matching/);
+  assert.throws(() => attest({ GITHUB_RUN_ATTEMPT: '2' }), /detector identity/);
+  assert.throws(() => attest({ GITHUB_RUN_ID: '124' }), /Missing matching/);
+  writeFileSync(reportFile, bytes + '\n');
+  assert.throws(() => attest({}), /Missing matching/);
+  writeFileSync(reportFile, bytes);
+  attest({});
+  const consumed = JSON.parse(readFileSync(proof, 'utf8'));
+  assert.equal(consumed.reportSha256, digest(bytes));
+  assert.equal(consumed.headSha, scope.headSha);
+  assert.equal(consumed.conclusionOutcome, 'success');
+});
+
+const installed = process.env.SECURITY_GHAW_INSTALLED_ACTIONS;
+test('matching native detector discovers the exact staged report without replacing normalized output',
+  { skip: !installed }, t => {
+    const root = mkdtempSync(resolve('security-detector-native-test-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const inputs = join(root, 'threat-detection-inputs');
+    const normalized = '{"items":[{"type":"complete_security_report"}],"errors":[]}';
+    writeFileSync(join(root, 'agent_output.json'), normalized);
+    const prepare = spawnSync(process.env.SECURITY_TEST_BASH || 'bash', [
+      join(installed, 'prepare_threat_detection_files.sh'), '--no-activation', root, join(root, 'threat-detection'),
+    ], { encoding: 'utf8' });
+    // The setup contract stages one normalized output separately from our report.
+    assert.equal(prepare.status, 0, prepare.stderr);
+    const reportBytes = `${JSON.stringify(report)}\n`;
+    writeFileSync(join(root, 'security-scope.validated.json'), JSON.stringify(scope));
+    writeFileSync(join(root, 'security-findings.validated.json'), reportBytes);
+    stageDetector(root, inputs, join(root, 'checkpoint'), environment);
+    const load = createRequire(join(installed, 'threat_artifacts.cjs'));
+    const { memory, outputPath } = load('./threat_artifacts.cjs').loadArtifacts(inputs);
+    assert.equal(memory.files.length, 1);
+    assert.equal(readFileSync(memory.files[0], 'utf8'), reportBytes);
+    assert.equal(readFileSync(outputPath, 'utf8'), normalized);
+  });
+
+test('normalized Security completion rejects missing, malformed, duplicate and mixed outcomes', t => {
+  const lock = readFileSync(new URL('../../../workflows/ghaw-pr-security.lock.yml', import.meta.url), 'utf8');
+  const gate = lock.split(/\r?\n  complete_security_report:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
+  assert.match(gate, /permissions: \{\}/);
+  assert.match(gate, /needs\.detection\.result == 'success'/);
+  const script = gate.split("node <<'NODE'")[1].split(/\r?\n\s*NODE/)[0];
+  const root = mkdtempSync(resolve('security-normalized-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'normalized.json');
+  const marker = { type: 'complete_security_report' };
+  const noop = { type: 'noop', message: SECURITY_NOOP_MESSAGE };
+  const incomplete = { type: 'report_incomplete' };
+  for (const [data, accepted] of [
+    [undefined, false], ['invalid', false], [JSON.stringify({ items: [marker, noop] }), false],
+    ...[[[marker, noop], [], true], [[marker], [], false], [[noop], [], false],
+      [[marker, marker, noop], [], false], [[marker, noop, noop], [], false],
+      [[marker, incomplete, noop], [], false], [[incomplete, marker, noop], [], false],
+      [[marker, { type: 'noop', message: 'not canonical' }], [], false],
+      [[marker, noop], ['ingestion error'], false]].map(([items, errors, expected]) =>
+      [JSON.stringify({ items, errors }), expected]),
+  ]) {
+    if (data !== undefined) writeFileSync(path, data);
+    const outcome = spawnSync(process.execPath, ['-'], { input: script,
+      env: { ...process.env, GH_AW_AGENT_OUTPUT: path }, encoding: 'utf8' });
+    assert.equal(outcome.status === 0, accepted, outcome.stderr || data);
+  }
 });
 
 test('hosted Security workflow retains report publication but wires no source mutation', () => {
