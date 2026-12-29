@@ -1,9 +1,15 @@
 ---
-description: 'Design, author, and verify reliable GitHub Agentic Workflows without duplicating review logic or adding unnecessary runtime work.'
-applyTo: '.github/workflows/**/*.md, .github/workflows/**/*.yml, .github/scripts/**'
+description: 'Author and verify this repository’s gh-aw pull request review workflows and their helpers.'
+applyTo: '.github/workflows/ghaw-pr-*.md, .github/workflows/ghaw-pr-*-controller.yml, .github/workflows/ghaw-pr-*.lock.yml, .github/scripts/ghaw-pr-*/**'
 ---
 
-# GitHub Agentic Workflow Best Practices
+# PR gh-aw instructions
+
+This guide covers this repository's gh-aw pull request reviews: workflow
+sources, controllers, generated locks, and workflow-owned scripts and tests.
+When changing a shared helper for one of these reviews, apply the relevant
+rules to that change; the guide does not automatically apply to shared folders
+or unrelated Actions workflows.
 
 ## Mandatory contract
 
