@@ -220,12 +220,19 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(repeatedGlobals.AcpCustomCommands().GetAt(1) == L"qwen --last");
             VERIFY_IS_TRUE(repeatedGlobals.HasAcpCustomCommand() && repeatedGlobals.AcpCustomCommand().empty());
 
+            const CascadiaSettings cleared{ LR"({"acpAgent":"custom:other","acpCustomCommands":["QWEN --first","qwen --last","other --acp"],"acpCustomCommand":""})", inbox };
+            const auto clearedGlobals = cleared.GlobalSettings();
+            const Editor::AIAgentsViewModel clearedView{ clearedGlobals };
+            VERIFY_IS_FALSE(clearedView.CustomAcpConflict().empty());
+            VERIFY_IS_TRUE(clearedGlobals.HasAcpCustomCommand() && clearedGlobals.AcpCustomCommand().empty());
+
             const CascadiaSettings settings{ LR"({"acpAgent":"custom:QWEN","acpCustomCommands":["QWEN --first","qwen --last"]})", inbox };
             const auto globals = settings.GlobalSettings();
             const Editor::AIAgentsViewModel viewModel{ globals };
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
             VERIFY_ARE_EQUAL(2u, globals.AcpCustomCommands().Size());
             VERIFY_IS_TRUE(viewModel.CurrentAcpAgent().CustomCommand() == L"qwen --last");
+            VERIFY_IS_TRUE(globals.AcpCustomCommand() == L"qwen --last");
             size_t variants = 0;
             for (const auto& entry : viewModel.AcpAgentList())
             {
