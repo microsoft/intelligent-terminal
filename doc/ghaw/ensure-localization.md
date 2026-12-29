@@ -1,48 +1,50 @@
-# Localization review and repair
+# Hosted Localization review
 
 The [controller](../../.github/workflows/ghaw-pr-localization-controller.yml)
-plans same-repository reviews after successful `PR CI` for the live head. The
-detached worker checks the exact CI run and attempt again before inference.
-**Full** starts at the PR comparison base;
-**Delta** starts at the previous reviewed head and carries forward applicable
-findings and limitations. When no in-scope files changed since that review,
-the check retains the prior verdict without claiming a fresh AI review.
-Native verification still covers the full PR when resources changed.
+admits same-repository reviews after successful `PR CI` for the live head. It
+runs deterministic, read-only checks on committed resource snapshots across
+the full PR diff. Findings such as placeholder or key mismatches are reported
+as `FIXABLE`; a check that cannot complete blocks the review. Formatting-only
+changes can skip inference.
+
+The [worker](../../.github/workflows/ghaw-pr-localization.md) revalidates the
+exact CI run and attempt before inference. **Full** starts at the PR merge base;
+**Delta** starts at the last report-only checkpoint and carries forward
+applicable findings and limitations. Legacy repair checkpoints are not review
+baselines. If no in-scope files changed since the checkpoint, the check retains
+the prior verdict without claiming a fresh review of the current head.
 
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
-owns portable file checks and can run without Actions or a PR. The workflow
-owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/ghaw-pr-localization):
-the worker loads them from the trusted workflow revision, and the controller
-uses the native verifier from its trusted checkout for snapshot-only checks.
+owns the portable file checks. The hosted worker uses the trusted skill and
+checker through a bounded snapshot tool, the immutable resource patches, and a fresh, file-inspection-only
+projection for independent semantic review. English-source changes expand to
+shipped counterparts; localized-only changes are reviewed against their source.
+Neither hosted reviewer edits resources, creates patches, or writes PR branches.
+The [standalone Localization agent](../../.github/agents/localization.agent.md)
+still supports caller-authorized repair.
 
-The [Localization agent](../../.github/agents/localization.agent.md) is the
-only reusable profile. The hosted worker repairs first and then runs its
-`localization-verification` projection in a fresh native task. The projection
-can inspect files and search, but cannot run shell commands, edit, or
-delegate. It uses `ensure-localization` to derive expected scope from the
-original patches on a read-only mount, not the repairer's key list.
+The [report](../../.github/workflows/shared/localization-summary.md) begins
+with `Localization · Review`. A completed report can be clean or contain
+actionable findings. A missing check or independent review is incomplete, not
+clean. Delivery of `localization-summary-<worker-attempt>` requires positive
+detector results for the same native report payload. Inspect
+`localization-draft-<worker-attempt>` for incomplete diagnostic drafts.
 
-The local `localization` selector still supports repair. The old standalone
-`localization-verifier` / `Localization Verifier` selector and profile path
-are removed, not aliases. For standalone verification, start a fresh caller
-with only file inspection and search tools and ask it to follow
-`ensure-localization`'s Independent verification procedure with the original
-patch and final checker evidence. Do not select ordinary `localization`
-without a runtime tool restriction and assume read-only access.
-Commit subjects still end in `[localization-expert]` so the controller can
-recognize completion commits across versions.
+## Review-loop intake
 
-The [worker](../../.github/workflows/ghaw-pr-localization.md) writes the
-[summary](../../.github/workflows/shared/localization-summary.md) for Actions
-and PR publication. `Localization · Review` means read-only; `Localization · Repair`
-means edits were prepared, not necessarily pushed. The bold outcome and next
-action precede coverage and any actionable findings. Expand **Localization
-evidence** for scoped keys, checks, independent review, changes and limitations.
+Use the completed `Localization review` check on the exact PR head. Verify the
+GitHub Actions check app and the linked controller run's workflow path
+(`.github/workflows/ghaw-pr-localization-controller.yml`) and attempt. The
+controller sets check `external_id` to
+`ensure-localization:v1:<controller-run-id>:<attempt>:<state>`.
+Only `complete` with a successful check and controller run indicates a fresh,
+validated full or delta report. `skipped` and `incomplete` do not authorize
+intake. `complete` does not mean there were no findings.
 
-The summary does not authorize a write. Missing checks or independent review
-mean incomplete work, not a clean result. If the worker fails, Actions reports
-the failure instead of publishing its draft; look for diagnostics in the
-worker run's `localization-summary` artifact. Only a successful worker with
-validated revisions can update the PR checkpoint. Its four machine-readable
-lines precede the heading; the optional thread appendix is not part of the
-published PR summary.
+When consuming the bot-authored Conversation checkpoint, require the matching
+`<!-- ensure-localization -->`, exact `reviewed-head`, expected
+`comparison-base`, `<!-- review-state: complete -->`, and
+`<!-- gh-aw-review-run: <controller-run-id>:<attempt> -->` header. The
+controller publishes the check only after checkpoint publication succeeds and
+the live PR still matches the reviewed head and base. Do not substitute an
+arbitrary review comment or a worker's diagnostic artifact.

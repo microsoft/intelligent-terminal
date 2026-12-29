@@ -146,8 +146,11 @@ jobs:
     if: needs.agent.result == 'success' && needs.detection.result == 'success'
     permissions:
       contents: read
-      issues: write
       pull-requests: write
+  conclusion:
+    permissions:
+      contents: read
+      pull-requests: read
 
 pre-agent-steps:
   - name: Recheck the admitted CI attempt before inference
@@ -171,7 +174,7 @@ pre-agent-steps:
       profile=.github/agents/architecture-design.agent.md
       git restore --source="$WORKFLOW_SHA" --worktree -- "$profile"
       grep -Eq "^tools: \\['read', 'search', 'execute'\\]"$'\r?$' "$profile"
-      sed -bEi "s|^tools: [^\r]*(\r?)$|tools: ['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']\1|" "$profile"
+      sed -bEi "s|^tools: [^\r]*(\r?)$|tools: ['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']\1|" "$profile"
   - name: Prepare the PR diff and source
     shell: bash
     env:
@@ -221,7 +224,8 @@ safe-outputs:
           const { pathToFileURL } = require('node:url');
           const output = '/tmp/gh-aw/agent_output.json';
           const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
-          if (errors?.length || !Array.isArray(items) || items.length !== 1 || items[0]?.type !== 'add_comment' ||
+          if (errors?.length || !Array.isArray(items) || items.length !== 1 ||
+              items[0]?.type !== 'submit_pull_request_review' ||
               typeof items[0].body !== 'string' || !items[0].body.trim())
             throw Error('Architecture review did not produce a complete report.');
           const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/`);
@@ -241,10 +245,11 @@ safe-outputs:
           if (!/^[0-9a-f]{40}$/.test(base)) throw Error('Missing admitted comparison base.');
           const mode = process.env.REVIEW_MODE;
           if (!['full', 'delta'].includes(mode)) throw Error('Missing admitted review mode.');
-          // Pinned gh-aw strips HTML markers from add-comment bodies. Stamp
-          // the already-sanitized, detector-approved report at this boundary.
+          // Stamp the already-sanitized, detector-approved report here. Only
+          // this trusted publisher chooses the comment or review destination.
           let body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${expected.head.sha} -->`,
-            `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->', '',
+            `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->',
+            `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`, '',
             `## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})`, '',
             summary.replaceAll('@', '@\u200b'), '',
             `Workflow: ${context.serverUrl}/${context.payload.repository.full_name}/actions/runs/${context.runId}`].join('\n');
@@ -255,9 +260,11 @@ safe-outputs:
           if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
           else await github.rest.issues.createComment({ ...target, body });
           writeFileSync(output, JSON.stringify({ items: [] }));
-  add-comment:
+  submit-pull-request-review:
     target: ${{ needs.prepare.outputs.pr_number }}
     max: 1
+    allowed-events: [COMMENT]
+    commit-id: ${{ needs.prepare.outputs.head }}
   noop:
     report-as-issue: false
   missing-tool: false
@@ -301,7 +308,9 @@ Counting exclusions are not review exclusions; inspect supporting excluded
 changes where they affect a traced design consequence.
 
 Deliver the reviewer's completed report as the body of exactly one
-`add_comment` on the triggering PR, including a complete no-findings report.
+`submit_pull_request_review` with event `COMMENT` on the triggering PR,
+including a complete no-findings report. The trusted publisher consumes the
+body and owns review and checkpoint delivery.
 For this PR comment only, the shared Report format takes precedence over the
 imported agent and skill's layout guidance. Keep the skill's review content
 and evidence requirements. The publisher adds the heading, range type and

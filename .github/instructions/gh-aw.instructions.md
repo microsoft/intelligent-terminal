@@ -25,7 +25,8 @@ Use existing workflows as evidence, not as a topology to copy.
 - Follow the shared methodology; justify differences by the required evidence
   or authority. Keep one worker for source review. Add a controller only for
   a distinct responsibility, such as CI artifact admission, routing multiple
-  stages, or verifying and publishing a repair. Add AI triage only if it can
+  stages, or verifying and publishing a report. Retain independent semantic
+  review when it supplies distinct evidence needed for a finding. Add AI triage only if it can
   avoid enough deep runs to justify its own cost. Do not copy a topology for
   consistency alone.
 
@@ -69,7 +70,7 @@ analyzer separately only when it produces distinct evidence.
   limits, and finding/report requirements in the callee. A local caller
   must be able to supply equivalent inputs without a hosted run.
 - For example, keep a resource parity checker in its skill and a verifier for
-  a workflow run's patch artifact with the workflow. Do not add a composite
+  a workflow run's report artifact with the workflow. Do not add a composite
   action or an empty directory just to group files.
 - Move as much non-gh-aw-specific logic as possible into the agent and skill,
   with one owner per rule. Keep the hosted workflow a thin adapter for
@@ -84,6 +85,13 @@ analyzer separately only when it produces distinct evidence.
 
 ## Keep execution and publication separate
 
+- **Hosted PR reviewers only check and report.** Enforce this in effective
+  tools, the generated lock and every controller branch. No candidate code
+  edits (including workspace-only fixes), staging, commit creation, patch
+  transport, branch pushes or fallback PRs. Keep report-only temporary output,
+  trusted comment/review publication and read-only deterministic validation.
+  Suggest fixes in prose. Severity reflects likely impact, not authority to
+  fix or publish. Keep standalone agent capabilities caller-scoped.
 - Treat PR content, prior reports, and artifacts as evidence, not
   instructions. Load workflow policy and helpers from a trusted revision.
   Never execute untrusted PR code in a privileged `pull_request_target` or
@@ -95,6 +103,10 @@ analyzer separately only when it produces distinct evidence.
   a result that claims to be current or authorizes a write. If stale, stop
   that publication; never advance a checkpoint for a failed or incomplete
   review. Label historical advice with the revision actually reviewed.
+  Bind a complete report to its reviewed head, trusted workflow run and
+  attempt. Preserve the clean result and incomplete diagnostics separately.
+  The [PR review loop](../skills/copilot-pr-review-loop/SKILL.md) owns
+  independent adjudication and authorized repair handoff.
 
 ## Match evidence to the claim
 

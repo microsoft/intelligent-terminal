@@ -24,7 +24,6 @@ class WorkflowIssuePublicationTests(unittest.TestCase):
                 tools = next(server["tools"] for server in manifest["mcp_servers"]
                              if server["name"] == "safeoutputs")
                 self.assertNotIn("create_issue", tools)
-                self.assertIn("noop", tools)
                 self.assertNotIn("safe_outputs_auto_create_issue.md", text)
 
     def test_agent_and_publisher_configs_have_no_issue_handlers(self):
@@ -38,9 +37,9 @@ class WorkflowIssuePublicationTests(unittest.TestCase):
                                    "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"):
                             configs[key] = json.loads(value)
             with self.subTest(workflow=name):
-                self.assertEqual(
-                    {"GH_AW_SAFE_OUTPUTS_CONFIG", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"},
-                    configs.keys())
+                # A trusted controller can deliver reports without a generated
+                # publisher; the agent-side restriction still applies.
+                self.assertIn("GH_AW_SAFE_OUTPUTS_CONFIG", configs)
                 for config in configs.values():
                     self.assertNotIn("create_issue", config)
                     self.assertNotIn("create_report_incomplete_issue", config)

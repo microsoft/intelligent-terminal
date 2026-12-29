@@ -11,6 +11,16 @@ Describe 'Copilot review status summary parsing' -Tag 'Unit' {
             @{ Owner = $Owner; Repo = $Repo }
         }
 
+        function Invoke-GhGraphQL {
+            param([string[]]$GhArgs, [string]$Context)
+            if ($GhArgs -notcontains 'id=copilot-review-id') { throw 'Unexpected review body request.' }
+            @{ data = @{ node = @{
+                id = 'copilot-review-id'
+                author = @{ login = 'copilot-pull-request-reviewer' }
+                body = $script:reviewBody
+            } } }
+        }
+
         function Invoke-Gh {
             param([string[]]$GhArgs)
             if ($GhArgs[1] -eq 'user') {
@@ -27,10 +37,10 @@ Describe 'Copilot review status summary parsing' -Tag 'Unit' {
                     headRefOid = 'current-head'
                     state = 'OPEN'
                     reviews = @{ nodes = @(@{
+                        id = 'copilot-review-id'
                         author = @{ login = 'copilot-pull-request-reviewer' }
                         state = 'COMMENTED'
                         submittedAt = '2026-10-07T12:07:41Z'
-                        body = $script:reviewBody
                         commit = @{ oid = $script:reviewSha }
                     }) }
                     reviewRequests = @{ nodes = @(if ($script:pending) {

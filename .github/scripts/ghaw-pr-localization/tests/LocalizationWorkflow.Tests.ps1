@@ -117,12 +117,11 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $repair | Should -Match '\.github/skills/ensure-localization/SKILL\.md'
-        $repair | Should -Match 'appropriate native incomplete outcome'
+        $repair | Should -Match 'use\s+`report_incomplete` instead'
         $repair | Should -Match 'shared/localization-summary\.md'
         $repair | Should -Match 'independent review'
-        $repair | Should -Match 'actual returned `PASS` before requesting any branch write'
-        $repair | Should -Match 'agent_type: "localization-verification"`, `mode: "sync"'
-        $repair | Should -Match '(?m)^  - \.github/agents/localization\.agent\.md\r?$'
+        $repair | Should -Match '(?s)agent_type:\s*"localization-verification"`, `mode: "sync"'
+        $repair | Should -Not -Match '(?m)^  - \.github/agents/localization\.agent\.md\r?$'
         $agentRoot = Join-Path $script:workflowRoot '../agents'
         @(Get-ChildItem -LiteralPath $agentRoot -Filter 'localization*.agent.md').Name |
             Should -BeExactly 'localization.agent.md'
@@ -133,17 +132,17 @@ run(github, context, { warning: () => {} }).then(() => {
         $verifier | Should -Match '(?m)^tools: \[view, grep, glob\]\r?$'
         $verifier | Should -Match '(?m)^strict-tools-list: true\r?$'
         $verifier | Should -Match '(?m)^user-invocable: false\r?$'
-        $verifier | Should -Match 'ensure-localization/SKILL\.md'
-        $lock | Should -Match 'GH_AW_AGENT_FILE: "\.github/agents/localization\.agent\.md"'
+        $verifier | Should -Match '/localization-review/SKILL\.md'
+        $lock | Should -Not -Match 'GH_AW_AGENT_FILE: "\.github/agents/localization\.agent\.md"'
         $lock | Should -Match 'Restore inline sub-agents from activation artifact'
-        $lock | Should -Match '(?s)Restore inline sub-agents from activation artifact.*Bind trusted Localization profiles and original patches.*Execute GitHub Copilot CLI'
+        $lock | Should -Match '(?s)Restore inline sub-agents from activation artifact.*Bind trusted Localization reviewer and original patches.*Execute GitHub Copilot CLI'
         $lock | Should -Match 'group: localization-expert-'
         $repair | Should -Not -Match 'localization-review-gate'
-        $repair | Should -Match '(?s)allowed-files:.*src/cascadia/\*\*/Resources/\*\.resw.*tools/wta/locales/\*\.yml'
-        $repair | Should -Match 'protected-files: blocked'
-        $repair | Should -Match 'fallback-as-pull-request: false'
-        $repair | Should -Match 'needs\.agent\.result == ''success'''
-        $lock | Should -Match '(?ms)^  safe_outputs:.*?permissions:\s+contents:\s+write\s+pull-requests:\s+read'
+        $repair | Should -Not -Match 'push-to-pull-request-branch|patch-format|allowed-files'
+        $repair | Should -Match 'needs\.detection\.outputs\.detection_success == ''true'' && needs\.detection\.outputs\.detection_conclusion == ''success'''
+        $lock | Should -Match 'deliver_localization_report'
+        $lock | Should -Not -CMatch '(?m)(contents|issues):\s+write|create_issue|push_to_pull_request_branch|--allow-tool write|shell\(git (add|commit|checkout|merge|rm|switch)'
+        $lock | Should -Not -Match '--allow-tool shell|shell\(pwsh'
     }
 
     It 'captures original review and comparison patches before inference on a read-only mount' {
@@ -151,16 +150,16 @@ run(github, context, { warning: () => {} }).then(() => {
         $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $repair | Should -Match '/localization-review:/tmp/gh-aw/localization-review:ro'
         $lock | Should -Match '/localization-review:/tmp/gh-aw/localization-review:ro'
-        $compiledRun = [regex]::Match($lock, '(?m)^ +name: Bind trusted Localization profiles and original patches\r?\n +run: (".*")\r?$').Groups[1].Value |
+        $compiledRun = [regex]::Match($lock, '(?m)^ +name: Bind trusted Localization reviewer and original patches\r?\n +run: (".*")\r?$').Groups[1].Value |
             ConvertFrom-Json
         foreach ($workflow in @($repair, $compiledRun)) {
-            $workflow | Should -Match 'git restore --source="\$WORKFLOW_SHA" --worktree -- \.github/agents \.github/skills/ensure-localization'
-            $workflow | Should -Match 'cp -- \.github/skills/ensure-localization/SKILL\.md "\$evidence/SKILL\.md"'
+            $workflow | Should -Match 'git show "\$WORKFLOW_SHA:\.github/skills/ensure-localization/SKILL\.md" > "\$evidence/SKILL\.md"'
+            $workflow | Should -Match 'git show "\$WORKFLOW_SHA:\.github/skills/ensure-localization/scripts/localization_checks\.ps1"'
             $workflow | Should -Match '"\$REVIEW_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/review\.patch"'
             $workflow | Should -Match '"\$COMPARISON_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/comparison\.patch"'
         }
-        $repair | Should -Match 'actual final checker evidence'
-        $repair | Should -Match 'not a parent-selected patch'
+        $repair | Should -Match 'actual checker evidence'
+        $repair | Should -Match 'derive scope independently'
     }
 
     It 'admits only successful same-repository PR CI before dispatch and does not restore fork workers' {
@@ -202,55 +201,33 @@ run(github, context, { warning: () => {} }).then(() => {
         { Invoke-WorkerFreshnessCheck -CurrentHead ('a' * 40) -ApiExitCode 1 } | Should -Throw '*Failed to read the current head SHA*'
     }
 
-    It 'retains deletion-only historical evidence without expanding localized-only scope' {
+    It 'retains historical evidence and reviews localized-only changes against the authority' {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $repair | Should -Match 'no English-derived scope'
-        $repair | Should -Match 'historical evidence only'
+        $repair | Should -Match 'historical\s+evidence only'
         $repair | Should -Match 'pre-deletion snapshots'
-        $repair | Should -Match 'Localized-only edits or deletions do not independently create'
+        $repair | Should -Match '(?s)review localized-only edits and deletions against their source authority'
     }
 
-    It 'runs trusted native verification before freshness and gates safe outputs on job success' {
+    It 'runs trusted immutable snapshot checks before dispatch and gates reports on native completion' {
         $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $gate = [regex]::Match($controller, 'step\.name === "([^"]+)"\s*&&').Groups[1].Value
         $gate | Should -Not -BeNullOrEmpty
-        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?\.github/scripts/ghaw-pr-localization/verify-localization\.ps1.*?Reject stale worker output before publication") |
-            Should -BeTrue
-        $lock | Should -Match '(?s)  safe_outputs:.*?needs\.agent\.result == ''success'''
-        $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $repair | Should -Match 'path: \$\{\{ steps\.verification-path\.outputs\.path \}\}'
-        $repair | Should -Match '(?s)cd "\$GITHUB_WORKSPACE/\$VERIFICATION_PATH".*?\.github/scripts/ghaw-pr-localization/verify-localization\.ps1'
-        $repair | Should -Match 'patch-format: am'
+        $lock | Should -Match "(?s)Ingest agent output.*Ensure the worker did not edit localization resources.*Reject stale worker output before publication.*name: $([regex]::Escape($gate))"
+        $lock | Should -Match '(?s)  deliver_localization_report:.*?needs\.detection\.outputs\.detection_success == ''true''.*?needs\.detection\.outputs\.detection_conclusion == ''success'''
+        $lock | Should -Not -Match 'Check out trusted localization verification|verify-localization\.ps1'
+        $controller | Should -Match '(?s)Checkout trusted workflow policy.*?Check immutable localization snapshots.*?verify-localization\.ps1.*?Dispatch and wait'
         Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw |
             Should -Not -Match '\[regex\]|ReadAllText'
     }
 
-    It 'stages the sandbox initializer from the trusted workflow revision' {
+    It 'stages bounded checks from the trusted workflow revision' {
         foreach ($file in @($script:repairPath, $script:lockPath)) {
             $workflow = Get-Content -LiteralPath $file -Raw
-            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/scripts/ghaw-pr-localization'
-            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/scripts/ghaw-pr-localization/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
+            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}'
+            $workflow | Should -Match 'git show.*WORKFLOW_SHA:\.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks\.ps1'
+            $workflow | Should -Match 'LOCALIZATION_HEAD=.*HEAD_SHA.*'
         }
-    }
-
-    It 'executes the documented preflight with the staged initializer and fails if it is missing' {
-        $repair = Get-Content -LiteralPath $script:repairPath -Raw
-        $match = [regex]::Match($repair, '(?m)^pwsh -NoProfile -NonInteractive -Command ''(?<command>.*)''$')
-        $match.Success | Should -BeTrue
-        $initializer = Join-Path $PSScriptRoot '../Initialize-LocalizationPowerShell.ps1'
-        $command = $match.Groups['command'].Value.Replace('/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', "'$initializer'")
-        $repoRoot = (Resolve-Path (Join-Path $script:workflowRoot '../..')).Path
-        Push-Location $repoRoot
-        try {
-            $output = & pwsh -NoProfile -NonInteractive -Command $command 2>&1
-            $LASTEXITCODE | Should -Be 0
-            ($output | Out-String) | Should -Match '"check":"Test-ResourceSyntax".*"status":"PASS"'
-            $missing = Join-Path $TestDrive 'missing-initializer.ps1'
-            $output = & pwsh -NoProfile -NonInteractive -Command $command.Replace($initializer, $missing) 2>&1
-            $LASTEXITCODE | Should -Not -Be 0
-            ($output | Out-String) | Should -Not -Match '"status":"PASS"'
-        } finally { Pop-Location }
     }
 
     It 'cancels only the correlated detached run, including delayed dispatch and completion races' {
@@ -322,11 +299,13 @@ run(github, context, { warning: () => {} }).then(() => {
         foreach ($case in @(
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success' }
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success'; ListFallback = $true }
-            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; SafeOutputs = 'skipped'; Expected = 'failure' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Delivery = 'skipped'; Expected = 'failure' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Detector = 'failure'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = ''; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = 'failure'; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'skipped'; Gate = ''; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'failure'; Gate = 'success'; Run = 'failure'; Expected = 'failure' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; WrongWorkflow = $true }
         )) {
             $caseLiteral = ConvertTo-Json -InputObject $case -Compress
             $nodeScript = @"
@@ -374,16 +353,22 @@ const github = {
     },
     getWorkflowRun: async ({ run_id }) => {
       assert.equal(run_id, 20);
-      return { data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20' } };
+      return { data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20',
+        path: fixture.WrongWorkflow ? '.github/workflows/other.yml' : '.github/workflows/ghaw-pr-localization.lock.yml',
+        event: 'workflow_dispatch', head_branch: 'main', display_title: 'Ensure Localization ' + dispatchId, run_attempt: 3 } };
     },
-    listJobsForWorkflowRun: () => {}
+    listJobsForWorkflowRunAttempt: () => {}
   } },
-  paginate: async () => [
-    { name: 'agent', status: 'completed', conclusion: fixture.Agent,
-      steps: fixture.Gate ? [{ name: 'Require complete localization outcome before publication', status: 'completed', conclusion: fixture.Gate }] : [] },
-    { name: 'detection', status: 'completed', conclusion: fixture.Agent === 'skipped' ? 'skipped' : 'success' },
-    { name: 'safe_outputs', status: 'completed', conclusion: fixture.SafeOutputs ?? 'success' }
-  ]
+  paginate: async (method, args) => {
+    assert.equal(method, github.rest.actions.listJobsForWorkflowRunAttempt);
+    assert.equal(args.attempt_number, 3);
+    return [
+      { name: 'agent', status: 'completed', conclusion: fixture.Agent },
+      { name: 'detection', status: 'completed', conclusion: fixture.Detector ?? 'success' },
+      { name: 'deliver_localization_report', status: 'completed', conclusion: fixture.Delivery ?? 'success',
+        steps: fixture.Gate ? [{ name: 'Require complete localization report before publication', status: 'completed', conclusion: fixture.Gate }] : [] }
+    ];
+  }
 };
 const outputs = {};
 run(github, context, { setOutput: (key, value) => outputs[key] = value, warning: () => {} })
@@ -391,10 +376,14 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
     assert.equal(dispatched, 1);
     assert.equal(listed, fixture.ListFallback ? 1 : 0);
     assert.equal(outputs.run_id, '20');
+    assert.equal(outputs.run_attempt, '3');
     assert.equal(outputs.worker, 'ghaw-pr-localization.lock.yml');
     assert.equal(outputs.conclusion, fixture.Expected);
   })
-  .catch(error => { console.error(error.message); process.exitCode = 1; });
+  .catch(error => {
+    if (fixture.WrongWorkflow) assert.match(error.message, /worker identity did not match/);
+    else { console.error(error.message); process.exitCode = 1; }
+  });
 "@
             $path = Join-Path $TestDrive 'worker-outcome.js'
             [IO.File]::WriteAllText($path, $nodeScript)
@@ -406,25 +395,23 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
     It 'keeps the worker gate and checkpoint publication tied to actual AI completion' {
         $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match '(?s)Dispatch and wait for internal GHAW.*?if: steps\.plan\.outputs\.mode == ''full'' \|\| steps\.plan\.outputs\.mode == ''delta'''
-        $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
+        $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+id: checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $repair | Should -Match '(?s)Fetch prior localization review as evidence.*?getComment\(\{ \.\.\.context\.repo, comment_id: id \}\).*?localization-prior-review\.md'
-        $repair | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$EXPECTED_HEAD_SHA"'
+        $repair | Should -Match 'gh-aw-review-run:'
+        $controller | Should -Match '(?s)reportMarker.*?decideReview\(\{.*?test\(reportMarker.*?\? prior : undefined'
     }
 
     It 'publishes the final PR-head check after checkpoint and thread publication using the controller outcome' {
         $controller = Get-Content -LiteralPath $script:controllerPath -Raw
-        $controller | Should -Match "id: resolve_final_head\s+if: steps\.worker\.outputs\.conclusion == 'success'"
-        $verify = [regex]::Match($controller, '(?ms)^      - name: Verify full localization files without worker output\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
-        $verify | Should -Match "steps\.gate\.outputs\.has_resources == 'true' && \(steps\.plan\.outputs\.mode == 'skip'"
+        $controller | Should -Not -Match 'resolve_final_head|repair_verified|localization-expert'
+        $verify = [regex]::Match($controller, '(?ms)^      - name: Check immutable localization snapshots\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
+        $verify | Should -Match "steps\.gate\.outputs\.has_resources == 'true'"
         $verify | Should -Match 'COMPARISON_BASE_SHA: \$\{\{ steps\.gate\.outputs\.comparison_base_sha \}\}'
-        $finalHeadBinding = 'FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| fromJSON\(steps\.ci\.outputs\.pull \|\| ''\{\}''\)\.head\.sha \}\}'
-        $verify | Should -Match $finalHeadBinding
-        $verify | Should -Match '(?s)\.github/scripts/ghaw-pr-localization/verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
+        $verify | Should -Match '(?s)\.github/scripts/ghaw-pr-localization/verify-localization\.ps1.*?-ComparisonBase \$env:COMPARISON_BASE_SHA -ExpectedHead \$env:HEAD_SHA'
         $check = [regex]::Match($controller, '(?ms)^      - name: Publish localization check on the PR head\r?\n(?<step>.*?)(?=^      - name:|\z)').Groups['step'].Value
         $check | Should -Match "if: .*!cancelled\(\).*steps\.ci\.outputs\.pull != ''.*steps\.gate\.outputs\.has_resources == 'true'.*steps\.gate\.outcome == 'failure'"
         $check | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
-        $check | Should -Match $finalHeadBinding
         $check | Should -Match 'REVIEW_STATUS: \$\{\{ job\.status \}\}'
         $check | Should -Match 'WORKER_RUN_ID: \$\{\{ steps\.worker\.outputs\.run_id \}\}'
         $body = ($check -split 'script: \|\r?\n', 2)[1] -replace '(?m)^            ', ''
@@ -444,7 +431,7 @@ const github = { rest: { pulls: { get: async args => {
   checks: { create: async check => checks.push(check) } } };
 const core = { summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
 const env = { ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: head }, base: { sha: base } }),
-  FINAL_HEAD_SHA: head, REVIEW_MODE: 'skip', HAS_RESOURCES: 'true', REVIEW_STATUS: 'success',
+  REVIEW_MODE: 'skip', SNAPSHOT_STATUS: 'PASS', REVIEW_STATUS: 'success',
   GITHUB_SERVER_URL: 'https://github.example.test', GITHUB_RUN_ATTEMPT: '2',
   CONTROLLER_RUN_URL: 'https://github.example.test/test/repo/actions/runs/10' };
 const publish = () => run(github, context, core, { env }, () => assert.fail('Skip or failure must not read a worker artifact'));
@@ -454,27 +441,26 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   assert.equal(checks[0].name, 'Localization review');
   assert.equal(checks[0].status, 'completed');
   assert.equal(checks[0].details_url, env.CONTROLLER_RUN_URL);
-  assert.equal(checks[0].external_id, '10');
+  assert.equal(checks[0].external_id, 'ensure-localization:v1:10:2:skipped');
   assert.equal(checks[0].conclusion, 'success');
   assert.equal(checks[0].output.summary, summaries[0]);
   const retained = '## Localization · Review\n\n**AI review skipped. Prior AI verdict retained.**\n\nCoverage: Delta — no in-scope files changed since the last completed review. ';
-  assert.equal(summaries[0], retained + 'Full PR localization verification passed.');
-  env.HAS_RESOURCES = 'false';
+  assert.equal(summaries[0], retained + 'Full PR snapshot checks passed.');
+  env.SNAPSHOT_STATUS = 'FIXABLE';
   await publish();
-  assert.equal(summaries[1], retained + 'No localization files changed in the full PR diff.');
-  env.HAS_RESOURCES = 'true';
+  assert.match(summaries[1], /Full PR snapshot checks found actionable issues/);
   env.REVIEW_MODE = 'delta';
   env.WORKER_CONCLUSION = 'success';
-  env.FINAL_HEAD_SHA = pull.head.sha = 'e'.repeat(40);
   // Checkpoint or thread publication can fail even after the worker succeeds.
   env.REVIEW_STATUS = 'failure';
   env.WORKER_RUN_ID = '20';
   await publish();
-  assert.equal(checks[2].head_sha, env.FINAL_HEAD_SHA);
+  assert.equal(checks[2].head_sha, head);
+  assert.equal(checks[2].external_id, 'ensure-localization:v1:10:2:incomplete');
   assert.equal(checks[2].conclusion, 'failure');
   assert.equal(checks[2].details_url, env.CONTROLLER_RUN_URL);
   const incomplete = '**Localization review incomplete. This is not a verdict.**\n\n' +
-    'Target SHA: ' + env.FINAL_HEAD_SHA + '\n\n' +
+    'Target SHA: ' + head + '\n\n' +
     'Inspect the failing gate in the [controller run](https://github.example.test/test/repo/actions/runs/10/attempts/2). ' +
     'Do not assume a previous report applies to this SHA.';
   assert.equal(checks[2].output.summary, incomplete +
@@ -487,30 +473,35 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
     assert.equal(checks.at(-1).conclusion, 'failure');
     assert.equal(checks.at(-1).output.summary, incomplete);
   }
-  pull.head.sha = head;
+  pull.head.sha = 'e'.repeat(40);
   await assert.rejects(publish(), /head or base changed/);
-  pull.head.sha = env.FINAL_HEAD_SHA;
+  pull.head.sha = head;
   assert.equal(checks.length, 5);
   env.WORKER_CONCLUSION = 'success';
   env.REVIEW_STATUS = 'success';
   env.RUNNER_TEMP = 'runner-temp';
+  // A successful worker without a published checkpoint is not a complete report.
+  await publish();
+  assert.equal(checks.at(-1).external_id, 'ensure-localization:v1:10:2:incomplete');
+  env.CHECKPOINT_ID = '123';
   await run(github, context, core, { env }, name => {
     if (name === 'path') return require(name);
     assert.equal(name, 'fs');
     return { readFileSync: () => 'Verified worker summary.' };
   });
-  assert.equal(checks.at(-1).head_sha, env.FINAL_HEAD_SHA);
+  assert.equal(checks.at(-1).head_sha, head);
   assert.equal(checks.at(-1).conclusion, 'success');
+  assert.equal(checks.at(-1).external_id, 'ensure-localization:v1:10:2:complete');
   assert.equal(checks.at(-1).output.summary, 'Verified worker summary.');
   pull.head.sha = 'd'.repeat(40);
   await assert.rejects(publish(), /head or base changed/);
-  pull.head.sha = env.FINAL_HEAD_SHA;
+  pull.head.sha = head;
   pull.base.sha = 'c'.repeat(40);
   await assert.rejects(publish(), /head or base changed/);
   pull.base.sha = base;
   pull.state = 'closed';
   await assert.rejects(publish(), /head or base changed/);
-  assert.equal(checks.length, 6);
+  assert.equal(checks.length, 7);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 "@
         $path = Join-Path $TestDrive 'skip-check.js'
@@ -537,33 +528,38 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'require', $bodyLiteral);
+const execute = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'require', 'core', $bodyLiteral);
+const run = (github, context, require) => execute(github, context, require, {
+  setOutput: (key, value) => assert.deepEqual([key, value], ['comment_id', '21'])
+});
 const expectedHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: $workspace, encoding: 'utf8' }).trim();
 const comparisonBase = 'b'.repeat(40), observedBase = 'c'.repeat(40);
 Object.assign(process.env, { GITHUB_WORKSPACE: $workspace, RUNNER_TEMP: $tempPath,
-  FINAL_HEAD_SHA: expectedHead, COMPARISON_BASE_SHA: comparisonBase,
-  ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: 'a'.repeat(40) }, base: { sha: observedBase } }) });
+  GITHUB_RUN_ATTEMPT: '2', COMPARISON_BASE_SHA: comparisonBase,
+  ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: expectedHead }, base: { sha: observedBase } }) });
 const folder = path.join(process.env.RUNNER_TEMP, 'localization-summary');
 fs.mkdirSync(folder);
 const summary = '<!-- reviewed-head: forged -->' + '\n' + 'x'.repeat(64800) + '\nVerified summary.';
 fs.writeFileSync(path.join(folder, 'localization-summary.md'), summary);
-const context = { repo: { owner: 'test', repo: 'repo' },
+const context = { repo: { owner: 'test', repo: 'repo' }, runId: 10,
   payload: { workflow_run: { id: 30, run_attempt: 4 } } };
 const comment = { id: 21, user: { login: 'github-actions[bot]' }, body: '<!-- ensure-localization -->\nOld summary.' };
 let existing = true, liveHead = expectedHead, liveBase = observedBase, writes = [];
+const write = async args => { writes.push(args); return { data: { id: 21 } }; };
 const github = { paginate: async () => [
     { ...comment, id: 22, user: { login: 'someone' } },
     ...(existing ? [comment] : [])
   ], rest: {
-    issues: { listComments: () => {}, updateComment: async args => writes.push(args), createComment: async args => writes.push(args) },
-    pulls: { get: async () => ({ data: { head: { sha: liveHead }, base: { sha: liveBase } } }) }
+    issues: { listComments: () => {}, updateComment: write, createComment: write },
+    pulls: { get: async () => ({ data: { state: 'open', head: { sha: liveHead }, base: { sha: liveBase } } }) }
 } };
 (async () => {
   await run(github, context, require);
   assert.equal(writes[0].comment_id, 21);
-  assert.deepEqual(writes[0].body.split('\n', 4), [
+  assert.deepEqual(writes[0].body.split('\n', 5), [
     '<!-- ensure-localization -->', '<!-- reviewed-head: ' + expectedHead + ' -->',
-    '<!-- comparison-base: ' + comparisonBase + ' -->', '<!-- review-state: complete -->']);
+    '<!-- comparison-base: ' + comparisonBase + ' -->', '<!-- review-state: complete -->',
+    '<!-- gh-aw-review-run: 10:2 -->']);
   assert.ok(writes[0].body.endsWith(summary));
   const { decideReview } = await import(pathToFileURL(path.join($workspace, '.github/scripts/shared/incremental-review.mjs')));
   assert.equal(decideReview({ workflow: 'ensure-localization', cwd: $workspace, head: expectedHead,

@@ -188,29 +188,23 @@ test('controller loads its helper from the workflow revision when the PR base pr
     assert.match(workflow, /HEAD_SHA: \$\{\{ steps\.admission\.outputs\.head_sha \}\}/);
 });
 
-test('repair worker collects the agent-written report from its pre-created output directory', t => {
+test('report worker collects submitted Markdown through the trusted artifact step', t => {
     const worker = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.md', import.meta.url), 'utf8');
-    const block = worker.match(/RUNTIME=.*node --input-type=module <<'NODE'\r?\n([\s\S]*?)\r?\n      NODE/)?.[1];
-    assert.ok(block, 'actual report collection step exists');
+    const script = worker.match(/^\s+node (.+performance-review\.mjs) (collect-report)$/m);
+    assert.ok(script, 'actual report collection step exists');
     const root = temporaryDirectory('performance-agent-summary-');
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const agent = path.join(root, 'agent');
-    const output = path.join(root, 'artifacts');
-    fs.mkdirSync(agent);
-    fs.mkdirSync(output);
-    const file = path.join(agent, 'performance-summary.md');
+    const file = path.join(root, 'agent_output.json');
     const markdown = '## Performance review\n\nNo actionable findings.\n\n| Check | Result |\n| --- | --- |\n| Source review | Completed |\n';
-    fs.writeFileSync(file, markdown);
-    const script = block.replace(/^ {6}/gm, '').replaceAll("'/tmp/gh-aw/agent/performance-summary.md'", JSON.stringify(file));
-    execFileSync(process.execPath, ['--input-type=module', '--eval', script], {
-        cwd: root, timeout: 15000,
-        env: { ...process.env, OUTPUT: output,
-            RUNTIME: fileURLToPath(new URL('../performance-review.mjs', import.meta.url)) },
+    const head = 'a'.repeat(40);
+    fs.writeFileSync(file, JSON.stringify({ items: [{ type: 'submit_performance_report', markdown }], errors: [] }));
+    execFileSync(process.execPath, script.slice(1), {
+        cwd: fileURLToPath(new URL('../../../../', import.meta.url)), timeout: 15000,
+        env: { ...process.env, RUNNER_TEMP: root, GH_AW_AGENT_OUTPUT: file, HEAD_SHA: head },
     });
+    const output = path.join(root, 'performance-summary');
     assert.equal(fs.readFileSync(path.join(output, '.performance-summary.md'), 'utf8'), markdown);
-    assert.match(worker, /Always write[\s\S]*?even when there are no findings or no eligible commits/);
-    assert.match(worker, /before requesting either[^]*?noop/);
-    assert.match(worker, /noop\.message[^]*?does not replace/);
+    assert.equal(fs.readFileSync(path.join(output, 'review-head.txt'), 'utf8'), `${head}\n`);
 });
 
 test('preparation reads metadata only from the owning repository and preserves it for identity verification', async t => {
@@ -236,7 +230,7 @@ test('preparation reads metadata only from the owning repository and preserves i
 });
 
 async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead = 'a'.repeat(40),
-    outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
+    outcome = 'success', comments = [], failComment = false, commentSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
     workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main',
     workerConclusion = outcome, createReview } = {}) {
@@ -247,7 +241,6 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     const summaries = [];
     let initialConclusion;
     let commentRead = 0;
-    let headRead = 0;
     const writeComment = async value => {
         if (failComment) throw new Error('Comment denied');
         let comment;
@@ -275,7 +268,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
         },
         pulls: {
             async get() {
-                return { data: { state: 'open', head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead },
+                return { data: { state: 'open', head: { sha: currentHead },
                     base: { sha: currentBase, ref: currentBaseRef } } };
             },
             listReviewComments: 'threads',
@@ -302,7 +295,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             fs.writeFileSync(path.join(destination, '.performance-summary.md'), markdown);
             fs.writeFileSync(path.join(destination, 'review-head.txt'), recordedHead);
         },
-    } : name === 'timers/promises' ? { async setTimeout(delay) { assert.equal(delay, 2000); } } : nativeRequire(name);
+    } : nativeRequire(name);
     const core = { warning(message) { warnings.push(message); },
         summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
     let error;
@@ -320,7 +313,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
         }, require);
     } catch (caught) { error = caught; }
     finally { fs.rmSync(root, { recursive: true, force: true }); }
-    return { check: checks[0], checks, posted, warnings, summaries, initialConclusion, error, headRead, store };
+    return { check: checks[0], checks, posted, warnings, summaries, initialConclusion, error, store };
 }
 
 test('native review rejection preserves the published finding and successful report check', async () => {
@@ -498,6 +491,29 @@ test('failed reviews still publish their failure even without a correlated worke
     }
 });
 
+test('failed and missing reports leave the last complete checkpoint available to a successful retry', async () => {
+    const store = { comments: [] };
+    const original = await reportRun('Original findings.\n', { store, runId: 100 });
+    const checkpoint = structuredClone(store.comments[0]);
+    assert.equal(original.check.conclusion, 'success');
+
+    const failed = await reportRun('Unfinished draft.\n', { store, runId: 101, outcome: 'failure' });
+    const missing = await reportRun(undefined, { store, runId: 102 });
+    for (const [result, conclusion] of [[failed, 'failure'], [missing, 'action_required']]) {
+        assert.deepEqual(result.posted, []);
+        assert.equal(result.check.conclusion, conclusion);
+        assert.match(result.check.output.summary, /prior completed Conversation report was retained/);
+        assert.doesNotMatch(result.check.output.summary, /Unfinished draft/);
+    }
+    assert.deepEqual(store.comments, [checkpoint]);
+
+    const retried = await reportRun('Replacement findings.\n', { store, runId: 103, reviewMode: 'delta' });
+    assert.equal(retried.check.conclusion, 'success');
+    assert.equal(retried.posted[0].comment_id, checkpoint.id);
+    assert.equal(store.comments.length, 1);
+    assert.match(store.comments[0].body, /<!-- review-state: complete -->[\s\S]*Replacement findings/);
+});
+
 test('a downloaded clean draft cannot override cancellation, failure or incomplete execution (#1529)', async () => {
     const draft = '✅ No action needed\n\nNo actionable findings.\n```gh-aw-review-threads\n' +
         JSON.stringify([{ id: 'sample', severity: 'HIGH', path: 'tools/wta/src/master/mod.rs',
@@ -532,10 +548,9 @@ test('a completed delta preserves an unanchored finding and describes only the A
     assert.doesNotMatch(body, /No action needed/);
 });
 
-test('controller delivers the agent table, separate commit links and one shared notice unchanged', async () => {
-    const markdown = '| Severity | Commit |\n| HIGH | [first](/commit/111) |\n| HIGH | [second](/commit/222) |\n\n' +
-        'Proposed fixes committed without build/test. The original reviewer owns validation and may revert the fix commit.\n';
-    const result = await reportRun(markdown, { recordedHead: 'b'.repeat(40), currentHead: 'b'.repeat(40) });
+test('controller delivers a no-change report and complete checkpoint at the admitted head', async () => {
+    const markdown = 'No actionable findings.\n\n| Check | Result |\n| --- | --- |\n| Source review | Completed |\n';
+    const result = await reportRun(markdown);
     assert.equal(result.error, undefined);
     assert.equal(result.initialConclusion, 'action_required');
     assert.equal(result.check.conclusion, 'success');
@@ -545,13 +560,11 @@ test('controller delivers the agent table, separate commit links and one shared 
         `<!-- comparison-base: ${'c'.repeat(40)} -->`, '<!-- review-state: complete -->',
         '<!-- ghaw-pr-performance-run:100:1 -->',
     ]);
-    assert.match(result.posted[0].body, /## Performance · Review\n\n\*\*Proposals committed .*revert the fixes\.\*\*\n\nCoverage: Full/);
+    assert.match(result.posted[0].body, /## Performance · Review\n\n\*\*Review completed .*?\*\*\n\nCoverage: Full/);
     assert.ok(result.posted[0].body.includes(markdown));
     assert.ok(result.posted[0].body.indexOf(markdown) < result.posted[0].body.indexOf('<details>'));
-    assert.equal(result.posted[0].body.match(/without build\/test/g).length, 1);
-    assert.doesNotMatch(result.posted[0].body, /Validated repair|review result: \*\*fixed/);
     assert.match(result.posted[0].body, /workflow execution, not build\/test validation/);
-    assert.equal(result.check.head_sha, 'b'.repeat(40));
+    assert.equal(result.check.head_sha, 'a'.repeat(40));
 });
 
 test('failed comment delivery never leaves green and report transport suppresses mentions', async () => {
@@ -564,11 +577,13 @@ test('failed comment delivery never leaves green and report transport suppresses
     assert.ok(safe.check.output.summary.includes('Mention @copilot in source.\n'));
 });
 
-test('missing, invalid UTF-8 or malformed report head cannot produce green', async () => {
+test('missing, invalid UTF-8 or non-admitted report head cannot produce green', async () => {
     for (const [markdown, options] of [[undefined, {}], [' \t\r\n', {}], [Buffer.from([0xff]), {}],
-        ['✅ No action needed\n', { recordedHead: 'invalid' }]]) {
+        ['✅ No action needed\n', { recordedHead: 'invalid' }],
+        ['✅ No action needed\n', { recordedHead: 'b'.repeat(40) }]]) {
         const result = await reportRun(markdown, options);
         assert.equal(result.check.conclusion, 'action_required');
+        assert.equal(result.check.head_sha, 'a'.repeat(40));
         assert.equal(result.warnings.length, 1);
         assert.match(result.error.message, /delivery requires action/);
         assert.match(result.posted[0].body, /<!-- review-state: incomplete -->/);
@@ -576,7 +591,7 @@ test('missing, invalid UTF-8 or malformed report head cannot produce green', asy
     }
 });
 
-test('newer PR head is not overwritten; a known pushed head may propagate briefly', async () => {
+test('newer PR head and changed base cannot be overwritten by a completed report', async () => {
     for (const drift of [{ currentHead: 'c'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
         const stale = await reportRun('Older findings.\n', drift);
         assert.equal(stale.posted.length, 0);
@@ -584,11 +599,6 @@ test('newer PR head is not overwritten; a known pushed head may propagate briefl
         assert.doesNotMatch(stale.check.output.summary, /Older findings/);
         assert.match(stale.error.message, /delivery requires action/);
     }
-    const converging = await reportRun('Pushed proposal.\n', {
-        recordedHead: 'b'.repeat(40), headSequence: ['a'.repeat(40), 'b'.repeat(40)],
-    });
-    assert.equal(converging.posted.length, 1);
-    assert.equal(converging.headRead, 2);
 });
 
 test('older same-head runs cannot replace a newer report, including a final-read race', async () => {
@@ -617,29 +627,17 @@ test('duplicate marked comments select the greatest run and attempt, not the fir
     assert.equal(injected.posted.length, 1, 'only caller metadata directly after the marker establishes ordering');
 });
 
-test('worker/controller source contains no build/test, proposal renderer or native publication gate', () => {
+test('worker/controller do not build, test, or publish code', () => {
     const worker = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.md', import.meta.url), 'utf8');
-    assert.match(worker, /signed-commits: false/);
-    assert.match(worker, /patch-format: bundle/);
-    assert.doesNotMatch(worker, /max-patch-size:/, 'use the native default instead of rejecting small edits in large source files');
-    assert.match(worker, /fallback-as-pull-request: false/);
-    assert.match(worker, /github-token-for-extra-empty-commit: "\$\{\{ '' \}\}"/);
-    assert.match(worker, /github-token: \$\{\{ secrets.GITHUB_TOKEN \}\}/);
-    assert.match(worker, /one separate local Git commit/);
     const compiled = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.lock.yml', import.meta.url), 'utf8');
     for (const source of [workflow, worker, compiled]) {
         assert.doesNotMatch(source, /native_analysis|performance_analysis:|native-performance|performance-native|Invoke-NativePerformanceAnalysis|validate-performance-(original|focused|repair)|runs-on: windows/i);
         assert.doesNotMatch(source, /\b(?:msbuild|clang-?tidy|cargo|clippy|vstest|nuget(?!\.config)|dotnet|cmake|ctest)\b|\/t:(?:Build|Restore)|Restore-OpenConsole/i);
+        assert.doesNotMatch(source, /(?:contents: write|push[_-]to[_-]pull[_-]request[_-]branch|git commit|performance-proposal)/i);
     }
     assert.match(compiled, /Collect verified CI performance evidence/);
     assert.match(compiled, /review_mode != 'skip'/);
-    assert.match(worker, /use `git diff` on these two SHAs/);
-    const output = compiled.split(/^  safe_outputs:\r?\n/m)[1];
-    assert.ok(output);
-    assert.match(output, /needs.agent.result == 'success'/);
-    assert.match(output, /needs.detection.result == 'success'/);
-    assert.match(output, /GH_AW_CI_TRIGGER_TOKEN: \$\{\{ '' \}\}/);
-    assert.doesNotMatch(workflow, /publishRepair|verdict-status|performance-proposal\.json|renderReport/);
+    assert.match(worker, /git --no-pager diff .*"\$REVIEW_BASE_SHA" "\$HEAD_SHA"/);
     assert.match(workflow, /readReviewSummary/);
 });
 
@@ -658,7 +656,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
     const waits = [];
     const reads = { list: 0, run: 0, jobs: 0 };
     const workflowSha = 'd'.repeat(40);
-    const run = { id: 101, display_title: `Performance repair ${dispatchId}`,
+    const run = { id: 101, display_title: `Performance report ${dispatchId}`,
         head_sha: workflowSha, path: '.github/workflows/ghaw-pr-performance.lock.yml',
         created_at: new Date().toISOString(), status: 'completed', conclusion: 'success',
         html_url: 'https://github.com/owner/repo/actions/runs/101' };
@@ -679,7 +677,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
             read('list');
             calls.push(['list', value]);
             return { data: { workflow_runs: [
-                { ...run, id: 102, display_title: 'Unrelated repair' }, run,
+                { ...run, id: 102, display_title: 'Unrelated workflow' }, run,
             ] } };
         },
         async getWorkflowRun(value) {
@@ -721,7 +719,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
     return { calls, outputs, warnings, summaries, waits, reads, error, head, base, mergeBase, dispatchId, agent };
 }
 
-test('controller dispatches only the repair worker with immutable pull-request context and correlates its run', async () => {
+test('controller dispatches only the report worker with immutable pull-request context and correlates its run', async () => {
     const { calls, outputs, error, head, base, mergeBase, dispatchId } = await workerRun();
     assert.equal(error, undefined);
     assert.deepEqual(calls.map(([method]) => method), ['dispatch', 'list']);

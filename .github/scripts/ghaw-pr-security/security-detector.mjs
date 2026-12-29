@@ -102,8 +102,9 @@ function prepare() {
   // These mounts are read-only inside AWF, whose container identity can differ.
   mkdirSync(native, { mode: 0o755 });
   mkdirSync(payload, { mode: 0o755 });
-  for (const name of [process.env.SECURITY_SCOPE_FILE, 'security-findings.validated.json',
-    ...(process.env.SECURITY_SCOPE_FILE === 'security-scope.validated.json' ? ['security-repair.patch'] : [])]) {
+  const scope = regular(join(root, 'security-payload', process.env.SECURITY_SCOPE_FILE));
+  if (JSON.parse(scope).mode !== 'guide') throw new Error('hosted detector requires report-only scope');
+  for (const name of [process.env.SECURITY_SCOPE_FILE, 'security-findings.validated.json']) {
     writeFileSync(join(payload, name), regular(join(root, 'security-payload', name)), { flag: 'wx', mode: 0o644 });
   }
   for (const [name, source] of [

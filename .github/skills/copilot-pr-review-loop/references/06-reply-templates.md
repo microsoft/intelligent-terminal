@@ -1,7 +1,7 @@
 # Reply Templates
 
-Patterns for the reply you post on each review thread before
-resolving it. The reply has to do real work — it documents the
+Patterns for authorized replies. Draft without posting when authority is
+absent; resolution requires its own scope. The reply documents the
 decision for future maintainers and shapes what the next Copilot
 review will surface.
 
@@ -35,9 +35,8 @@ When the fix is in a tested area, add a one-line test confirmation:
 
 ## Declined with rationale
 
-The reply must explain WHY declining is the right call — not just
-that you considered it. Always resolve the thread after replying;
-an open thread with no reply signals avoidance.
+Explain why declining is the right call using checked source evidence.
+Leave the thread open if resolution isn't authorized or work remains.
 
 ```
 Considered this, but declining: <concrete reason rooted in code or

@@ -524,7 +524,7 @@ function inspectCandidate(scope, workspace, baseline) {
 }
 
 export function runSecurityReviewDriver({
-  binary, argv = [], workspace = process.env.GITHUB_WORKSPACE ?? process.cwd(),
+  binary, argv = [], workspace = process.env.GITHUB_WORKSPACE ?? process.cwd(), hosted = false,
   scopePath = resolve(process.env.RUNNER_TEMP ?? '', 'gh-aw', 'security-report-scope.json'),
   reportPath = '/tmp/gh-aw/agent/security-findings.json',
   ciSecurityDirectory = process.env.SECURITY_CI_REQUIRED === 'true'
@@ -545,6 +545,7 @@ export function runSecurityReviewDriver({
   const scopeBytes = readFileSync(scopePath, 'utf8');
   const scope = JSON.parse(scopeBytes);
   createReportTemplate(scope);
+  if (hosted && scope.mode !== 'guide') fail('hosted Security requires report-only guide scope');
   if (scope.mode === 'repair' && scope.repositoryRelation !== 'same-repo') fail('repair requires same-repository scope');
   const ciWarnings = ciSecurityDirectory === undefined ? undefined : (() => {
     protectedPath(resolve(ciSecurityDirectory, 'identity.json'), root);
@@ -723,7 +724,7 @@ export function runSecurityReviewDriver({
 if (process.argv[1] && resolve(process.argv[1]) === SOURCE) {
   try {
     rmSync('/tmp/gh-aw/agent/security-driver-completion.json', { force: true });
-    runSecurityReviewDriver({ binary: process.argv[2], argv: process.argv.slice(3) });
+    runSecurityReviewDriver({ binary: process.argv[2], argv: process.argv.slice(3), hosted: true });
   } catch (error) {
     // Native/JSON/process errors can contain source bytes or secret-bearing paths.
     process.stderr.write('security driver: failed; inspect metadata diagnostics and report status\n');

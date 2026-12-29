@@ -2,9 +2,10 @@
 
 PR CI builds the original PR head once. After a successful current same-repository
 PR run, gh-aw triages the actual diff, reviews relevant accessibility changes
-and writes a Markdown summary. It may propose only trusted high-confidence HIGH
-repairs, without building/testing those fixes. The original reviewer owns that
-validation and may revert each proposed fix commit.
+and reports source-backed findings and native coverage. The hosted reviewer
+cannot edit source, commit or push. Recommendations go to the
+[PR review loop](../../.github/skills/copilot-pr-review-loop/SKILL.md) for
+independent adjudication and authorized repair.
 
 ## Flow and ownership
 
@@ -26,7 +27,7 @@ default-branch controller → triage → Related/Uncertain: deep review
 | `ci-accessibility-payload.py` | Portable TestHost staging and actual Windows scan-result validation; no archive/hash inventory engine |
 | `ci-accessibility-scope.mjs` | Shared conservative producer/admission path predicate |
 | [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | Small deterministic Markdown routing, PR context and actual-file/producer-completion checks; no rendering or session scraping |
-| [Portable review checker](../../.github/skills/accessibility-review/scripts/accessibility_review.py) | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
+| [Portable review checker](../../.github/skills/accessibility-review/scripts/accessibility_review.py) | Immutable source and finding validation; the hosted caller permits reports only |
 | [Accessibility agent](../../.github/agents/accessibility.agent.md) + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
 | Existing gh-aw framework | Native diagnostics, session logs/ZIPs and redaction |
 
@@ -112,17 +113,12 @@ an earlier Related or Uncertain decision. Deep counts come from validated
 findings for the reviewed range only. A delta without findings does not clear
 earlier findings, and source review does not certify runtime behavior.
 
-The source agent does not execute candidate code or load candidate instructions.
-Trusted preparation and patch validation remain outside the model. Only the
-existing `AXSTATIC001-remove-raw-view` recipe is eligible: remove the prepared
-interactive control's raw-view property with an existing content/resource name
-source, preserving encoding and line endings. No resource edits, literal names,
-MEDIUM/LOW repairs or unrelated hunks are allowed. Each fixed HIGH has its own
-commit, linked from its table row; bundle publication preserves those IDs.
-Report-only runs use noop. Non-fast-forward push fails with no fallback PR.
-The review describes proposed commits as local and includes one shared
-unbuilt/untested reviewer-ownership/revert notice. See the safe-output job for
-confirmed publication.
+The agents read the immutable diff and source evidence without shell or edit
+tools. Each has a bounded writer for its specific report files only. The
+trusted publisher checks the current head and base, then publishes the
+checkpoint and any verified inline anchors; a missing or invalid handoff does
+not publish a clean deep review. Windows scan evidence still describes the
+original PR CI head and attempt, not the effect of a suggested change.
 
 ## Maintenance
 
@@ -138,5 +134,4 @@ node --test .github/skills/pr-security/scripts/security-review.test.mjs
 ```
 
 The hosted contract suite uses PyYAML from its `tests/requirements.txt`.
-Local fixtures prove contracts, not hosted execution. Product fixes have no
-post-fix build/test prerequisite in this review workflow.
+Local fixtures prove contracts, not hosted execution.

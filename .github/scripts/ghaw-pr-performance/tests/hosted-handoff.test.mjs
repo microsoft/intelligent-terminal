@@ -57,38 +57,51 @@ function job(id) {
 function jobCondition(id) {
     const lines = job(id).match(/^    if: >\r?\n((?:      .+\r?\n)+)/m)?.[1];
     assert.ok(lines, `actual compiled condition required: ${id}`);
-    const evaluate = new Function('needs', 'cancelled', 'always', 'github',
+    const evaluate = new Function('needs', 'cancelled', 'always', 'github', 'contains',
         `return (${lines.trim().replaceAll('\n', ' ')});`);
     return (needs, cancelled, always, reviewMode = 'full') =>
-        evaluate(needs, cancelled, always, { event: { inputs: { review_mode: reviewMode } } });
+        evaluate(needs, cancelled, always, { event: { inputs: { review_mode: reviewMode } } },
+            (list, value) => list.includes(value));
 }
 
-test('controller budget covers source review, safe outputs and reporting headroom', () => {
+test('controller budget covers source review, detection and reporting headroom', () => {
     const timeout = id => Number(job(id).match(/^    timeout-minutes: (\d+)/m)[1]);
-    const critical = ['prepare', 'agent', 'detection', 'safe_outputs']
+    const critical = ['prepare', 'agent', 'detection']
         .reduce((sum, id) => sum + timeout(id), 5);
     const deadline = Number(controller.match(/const deadline = Date\.now\(\) \+ (\d+) \* 60 \* 1000/)[1]);
     const controllerBudget = Number(controller.match(/timeout-minutes: (\d+)/)[1]);
-    assert.ok(deadline >= critical, 'controller must not cancel an in-budget review/push sequence');
+    assert.ok(deadline >= critical, 'controller must not cancel an in-budget review');
     assert.ok(controllerBudget >= deadline + 10, 'reserve linked-report delivery headroom');
 });
 
-test('source review requires preparation and only publishes safe outputs after successful detection and review', () => {
+test('generated worker restricts agent tools and only collects the report after successful detection and review', () => {
     const dependencies = id => job(id).match(/^    needs:\r?\n((?:      - [\w-]+\r?\n)+)/m)[1]
         .trim().split(/\r?\n/).map(line => line.trim().slice(2)).sort();
     assert.deepEqual(dependencies('agent'), ['activation', 'prepare']);
-    assert.deepEqual(dependencies('safe_outputs'), ['activation', 'agent', 'detection']);
-    assert.match(namedScalar(compiled, 'Collect agent-written summary', 'run'), /readReviewSummary/);
+    assert.deepEqual(dependencies('submit_performance_report'), ['agent', 'detection']);
+    const agentJob = job('agent');
+    const toolFlags = agentJob.match(/# --allow-tool .+/g);
+    assert.deepEqual(toolFlags, ['# --allow-tool safeoutputs']);
+    const invocation = namedScalar(compiled, 'Execute GitHub Copilot CLI', 'run');
+    assert.match(invocation, /--allow-tool safeoutputs/);
+    assert.doesNotMatch(invocation, /--allow-tool (?:shell|write|github)|--allow-all-tools/);
+    assert.match(invocation, /performance-review:\/tmp\/gh-aw\/performance-review:ro/);
+    assert.match(namedScalar(compiled, 'Collect agent-written summary', 'run'), /collect-report/);
     assert.match(namedScalar(controller, 'Publish linked PR run report', 'script'), /execFileSync\("gh"/);
-    const safeOutputs = jobCondition('safe_outputs');
-    const needs = { agent: { result: 'success' }, detection: { result: 'success' } };
+    const safeOutputs = jobCondition('submit_performance_report');
+    const needs = { agent: { result: 'success', outputs: { output_types: ['submit_performance_report'] } },
+        detection: { result: 'success', outputs: { detection_success: 'true' } } };
     assert.equal(safeOutputs(needs, () => false), true);
     assert.equal(safeOutputs(needs, () => true), false);
     for (const id of ['agent', 'detection']) {
         for (const result of ['failure', 'skipped', 'cancelled']) {
-            assert.equal(safeOutputs({ ...needs, [id]: { result } }, () => false), false, `${id}: ${result}`);
+            assert.equal(safeOutputs({ ...needs, [id]: { ...needs[id], result } }, () => false), false, `${id}: ${result}`);
         }
     }
+    assert.equal(safeOutputs({ ...needs, detection: { result: 'success', outputs: { detection_success: 'false' } } },
+        () => false), false);
+    assert.equal(safeOutputs({ ...needs, agent: { result: 'success', outputs: { output_types: ['noop'] } } },
+        () => false), false);
     const agent = jobCondition('agent');
     const admitted = { activation: { result: 'success', outputs: { daily_ai_credits_exceeded: 'false' } },
         prepare: { result: 'success' } };
@@ -109,18 +122,18 @@ test('hosted source review summary reaches the real report transport',
         fs.mkdirSync(evidence, { recursive: true });
         const temporary = path.join(environment.RUNNER_TEMP, `handoff-${phase}`);
         fs.mkdirSync(temporary, { recursive: true });
-        const markdown = `## Hosted transport fixture\n\nSource review for ${headSha}; no proposal changes.\n`;
+        const markdown = `## Hosted transport fixture\n\nSource review for ${headSha}; no actionable findings.\n`;
         if (phase === 'collect') {
-            const env = { ...environment, RUNNER_TEMP: temporary };
-            fs.mkdirSync('/tmp/gh-aw/agent', { recursive: true });
-            fs.writeFileSync('/tmp/gh-aw/agent/performance-summary.md', markdown);
-            fs.copyFileSync(path.join(root, '.github/scripts/ghaw-pr-performance/performance-review.mjs'),
-                path.join(temporary, 'performance-trusted.mjs'));
+            const collected = path.join(temporary, 'agent_output.json');
+            const env = { ...environment, RUNNER_TEMP: temporary, HEAD_SHA: headSha, GH_AW_AGENT_OUTPUT: collected };
+            fs.writeFileSync(collected, JSON.stringify({
+                items: [{ type: 'submit_performance_report', markdown }], errors: [],
+            }));
             execFileSync('bash', ['-e', '-c', namedScalar(compiled, 'Collect agent-written summary', 'run')],
-                { env, stdio: 'pipe' });
+                { cwd: root, env, stdio: 'pipe' });
             const summary = path.join(temporary, 'performance-summary');
             assert.equal(fs.readFileSync(path.join(summary, '.performance-summary.md'), 'utf8'), markdown);
-            fs.writeFileSync(path.join(summary, 'review-head.txt'), `${headSha}\n`);
+            assert.equal(fs.readFileSync(path.join(summary, 'review-head.txt'), 'utf8'), `${headSha}\n`);
             fs.cpSync(summary, path.join(evidence, 'summary'), { recursive: true });
         } else {
             // Run the real publisher and its real gh artifact download; only

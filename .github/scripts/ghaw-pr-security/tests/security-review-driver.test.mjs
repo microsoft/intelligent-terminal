@@ -44,7 +44,8 @@ test('report authoring is transport-neutral; the hosted workflow retains the wir
   assert.doesNotMatch(profile, /mcpscripts\/|safeoutputs\/|\/tmp\/gh-aw/);
   assert.match(prompt, /`submit-security-report`, as separate `report_json` and `summary_markdown`/);
   assert.match(prompt, /exactly one terminal `noop` after acceptance/);
-  assert.match(prompt, /independent reviewer returns only its fixed decision, with no report\s+submission or `noop`/);
+  assert.match(prompt, /in `guide` mode/);
+  assert.match(prompt, /omit commit\s+placeholders/);
 });
 
 function sourceForRange(revision, path, start, end) {
@@ -733,7 +734,7 @@ test('guide cannot complete after a repair tool call, even if the CLI rejected i
   });
 });
 
-test('repair worker installs and invokes the protected metadata-only driver', () => {
+test('hosted guidance worker installs and invokes the protected metadata-only driver', () => {
   for (const name of ['ghaw-pr-security']) {
     const workflow = readFileSync(new URL(`../../../workflows/${name}.md`, import.meta.url), 'utf8');
     assert(workflow.includes('command: \'exec node "${RUNNER_TEMP}/gh-aw/security-review-native/security-review-driver.mjs"'));

@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 
-Describe 'Native localization publication verification' -Tag 'Unit' {
+Describe 'Read-only localization snapshot checks' -Tag 'Unit' {
     BeforeAll {
         $verifier = Join-Path $PSScriptRoot '../verify-localization.ps1'
         function Save-Commit([string]$Message) {
@@ -9,27 +9,38 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
             if ($LASTEXITCODE) { throw 'Fixture commit failed.' }
             git rev-parse HEAD
         }
-        function Invoke-Verification([string]$Outcome = 'noop') {
-            @{ items = @(@{ type = $Outcome; branch = 'fixture' }) } | ConvertTo-Json |
-                Set-Content -LiteralPath (Join-Path $outputDir 'agent_output.json')
-            $log = & pwsh -NoProfile -NonInteractive -File $verifier -ComparisonBase $base -ExpectedHead $head -OutputDirectory $outputDir 2>&1
+        function Invoke-Verification {
+            $log = & pwsh -NoProfile -NonInteractive -File $verifier `
+                -ComparisonBase $base -ExpectedHead $head -SnapshotDirectory $snapshots 2>&1
             @{ ExitCode = $LASTEXITCODE; Log = $log -join "`n" }
         }
-        function Save-Patch {
-            $null = Save-Commit 'Repair [localization-expert]'
-            $patch = git format-patch -1 -o $outputDir
-            $content = [IO.File]::ReadAllText($patch)
-            $headerEnd = $content.IndexOf("`n") + 1
-            [IO.File]::WriteAllText((Join-Path $outputDir 'aw-fixture.patch'),
-                $content.Insert($headerEnd, "X-GH-AW-Base-Commit: $head`n"))
-            Remove-Item -LiteralPath $patch
+
+        function Invoke-ScopedChecks([string]$Requests) {
+            $toolRoot = New-Item -ItemType Directory -Force -Path "$repo-tool"
+            Copy-Item (Join-Path $PSScriptRoot '../Invoke-LocalizationReviewChecks.ps1') $toolRoot
+            Copy-Item (Join-Path $PSScriptRoot '../../../skills/ensure-localization/scripts/localization_checks.ps1') $toolRoot
+            $vars = @{
+                GITHUB_WORKSPACE = $repo; RUNNER_TEMP = $toolRoot.FullName; LOCALIZATION_HEAD = $head
+                LOCALIZATION_REVIEW_BASE = $base; LOCALIZATION_COMPARISON_BASE = $base
+            }
+            $original = @{}
+            try {
+                foreach ($name in $vars.Keys) {
+                    $original[$name] = [Environment]::GetEnvironmentVariable($name)
+                    [Environment]::SetEnvironmentVariable($name, $vars[$name])
+                }
+                $log = $Requests | & pwsh -NoProfile -NonInteractive -File (Join-Path $toolRoot 'Invoke-LocalizationReviewChecks.ps1') 2>&1
+                @{ ExitCode = $LASTEXITCODE; Log = $log -join "`n" }
+            } finally {
+                foreach ($name in $original.Keys) { [Environment]::SetEnvironmentVariable($name, $original[$name]) }
+            }
         }
     }
 
     BeforeEach {
         $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        $outputDir = "$repo-out"
-        $null = New-Item -ItemType Directory -Path "$repo/tools/wta/locales", "$outputDir/agent"
+        $snapshots = "$repo-snapshots"
+        $null = New-Item -ItemType Directory -Path "$repo/tools/wta/locales"
         Push-Location $repo
         git init -q
         $source = 'tools/wta/locales/en-US.yml'
@@ -37,8 +48,6 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
         'Label: "Old {0}"', 'Debt: "Unchanged {0}"' | Set-Content $source
         'Label: "Ancien {0}"', 'Debt: "Ancien"' | Set-Content $target
         $base = Save-Commit 'Baseline with unrelated placeholder debt'
-        '**Final checks:** PASS', '**Independent review:** PASS' |
-            Set-Content (Join-Path $outputDir 'agent/localization-summary.md')
     }
     AfterEach { Pop-Location }
 
@@ -47,16 +56,18 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
         $head = Save-Commit 'Valid localization'
         $result = Invoke-Verification
         $result.ExitCode | Should -Be 0 -Because $result.Log
-        $result.Log | Should -Match 'verification PASS'
+        $result.Log | Should -Match 'snapshot checks PASS'
     }
 
-    It 'rejects a broken immutable target even if Markdown says PASS and the working copy was repaired' {
+    It 'reports immutable placeholder debt even if the working copy was repaired' {
         'Label: "Nouveau"', 'Debt: "Ancien"' | Set-Content $target
         $head = Save-Commit 'Broken placeholder'
         'Label: "Nouveau {0}"', 'Debt: "Ancien"' | Set-Content $target
         $result = Invoke-Verification
-        $result.ExitCode | Should -Not -Be 0
-        $result.Log | Should -Match 'Test-PlaceholderParity did not pass'
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match 'Test-PlaceholderParity'
+        $result.Log | Should -Match 'snapshot checks FIXABLE'
+        (Get-Content $target -Raw) | Should -Match 'Nouveau \{0\}'
     }
 
     It 'checks canonically equivalent spellings as distinct resource IDs and lock tokens' {
@@ -75,28 +86,23 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
             Set-Content "$targetDir/$composed.resw" -Encoding utf8BOM
         $head = Save-Commit 'Change the literal spelling of the locked token'
         $result = Invoke-Verification
-        $result.ExitCode | Should -Not -Be 0
-        $result.Log | Should -Match 'Test-LockedContent did not pass'
-    }
-
-    It 'validates the native patch rather than current workspace or just original PR files' {
-        'Label: "New {0}"', 'Debt: "Unchanged {0}"', 'New: "New {1}"' | Set-Content $source
-        $head = Save-Commit 'Source added a key'
-        'Label: "Nouveau {0}"', 'Debt: "Ancien"', 'New: "Nouveau {1}"' | Set-Content $target
-        Save-Patch
-        'Label: "Different working copy"' | Set-Content $target
-        $result = Invoke-Verification 'push_to_pull_request_branch'
         $result.ExitCode | Should -Be 0 -Because $result.Log
-        (Get-Content $target -Raw) | Should -Match 'Different working copy'
-        $patchPath = Join-Path $outputDir 'aw-fixture.patch'
-        $patch = [IO.File]::ReadAllText($patchPath)
-        [IO.File]::WriteAllText($patchPath, $patch.Replace("X-GH-AW-Base-Commit: $head", "X-GH-AW-Base-Commit: $base"))
-        (Invoke-Verification 'push_to_pull_request_branch').Log | Should -Match 'must record the expected PR head'
-        Copy-Item "$outputDir/aw-fixture.patch" "$outputDir/aw-extra.patch"
-        (Invoke-Verification 'push_to_pull_request_branch').Log | Should -Match 'Expected exactly one native patch'
+        $result.Log | Should -Match 'Test-LockedContent'
+        $result.Log | Should -Match 'snapshot checks FIXABLE'
     }
 
-    It 'blocks <Check> failures on the candidate files' -ForEach @(
+    It 'reports missing locale keys without blocking comparison of keys present in both files' {
+        'Label: "New {0}"', 'Debt: "Unchanged {0}"', 'New: "New {1}"' | Set-Content $source
+        'Label: "Nouveau"', 'Debt: "Ancien"' | Set-Content $target
+        $head = Save-Commit 'Source added a missing key and target broke a placeholder'
+        $result = Invoke-Verification
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match 'Test-RequiredKeys'
+        $result.Log | Should -Match 'Test-PlaceholderParity'
+        $result.Log | Should -Match 'snapshot checks FIXABLE'
+    }
+
+    It 'reports <Check> failures on the immutable head' -ForEach @(
         @{ Check = 'Test-RequiredKeys'; Content = @('Debt: "Ancien"') }
         @{ Check = 'Test-ResourceSyntax'; Content = @('Label: [not, a, scalar]', 'Debt: "Ancien"') }
         @{ Check = 'Test-ResourceEncoding'; Content = @('Label: "Nouveau {0}"', 'Debt: "Ancien"') }
@@ -114,14 +120,49 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
         }
         $head = Save-Commit 'Invalid resource'
         $result = Invoke-Verification
-        $result.ExitCode | Should -Not -Be 0
-        $result.Log | Should -Match "$Check did not pass"
+        $result.Log | Should -Match $Check
+        if ($Check -eq 'Test-ResourceSyntax') {
+            $result.ExitCode | Should -Not -Be 0
+        } else {
+            $result.ExitCode | Should -Be 0 -Because $result.Log
+            $result.Log | Should -Match 'snapshot checks FIXABLE'
+        }
     }
 
-    It 'rejects incomplete native output and a push with no patch' {
+    It 'distinguishes paired file removals from missing targets' {
+        Remove-Item -LiteralPath $target
+        $head = Save-Commit 'Removed target only'
+        $result = Invoke-Verification
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match 'FIXABLE: Missing localized target'
+
+        Remove-Item -LiteralPath $source
+        $head = Save-Commit 'Removed source too'
+        $result = Invoke-Verification
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match 'snapshot checks PASS'
+    }
+
+    It 'runs batched scoped checks on immutable current and historical blobs' {
+        'Label: "Nouveau"', 'Debt: "Ancien"' | Set-Content $target
+        $head = Save-Commit 'Invalid placeholder at head'
         'Label: "Nouveau {0}"', 'Debt: "Ancien"' | Set-Content $target
-        $head = Save-Commit 'Changed target'
-        (Invoke-Verification 'report_incomplete').Log | Should -Match 'Localization did not complete'
-        (Invoke-Verification 'push_to_pull_request_branch').Log | Should -Match 'Expected exactly one native patch'
+        $result = Invoke-ScopedChecks @'
+[
+  {"check":"Test-PlaceholderParity","sourceFile":"tools/wta/locales/en-US.yml","targetFile":"tools/wta/locales/fr-FR.yml","keys":["Label"]},
+  {"check":"Test-PlaceholderParity","sourceFile":"tools/wta/locales/en-US.yml","targetFile":"tools/wta/locales/fr-FR.yml","keys":["Label"],"at":"review-base"}
+]
+'@
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $checks = $result.Log | ConvertFrom-Json
+        $checks[0].status | Should -Be 'FIXABLE'
+        $checks[1].status | Should -Be 'PASS'
+    }
+
+    It 'rejects checker requests for paths outside localization resources' {
+        $head = $base
+        $result = Invoke-ScopedChecks '[{"check":"Test-ResourceSyntax","file":"tools/wta/locales/../Cargo.toml"}]'
+        $result.ExitCode | Should -Not -Be 0
+        $result.Log | Should -Match 'Expected a localization resource path'
     }
 }

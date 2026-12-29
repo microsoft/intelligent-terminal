@@ -174,7 +174,7 @@ pre-agent-steps:
       set -euo pipefail
       profile=.github/agents/globalization.agent.md
       grep -Fxq "tools: ['read', 'search', 'execute']" "$profile"
-      sed -i "s|^tools: .*|tools: ['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']|" "$profile"
+      sed -i "s|^tools: .*|tools: ['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']|" "$profile"
   - name: Recheck exact CI and opt-in at the inference boundary
     uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
     env:
@@ -260,8 +260,10 @@ safe-outputs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       env:
         EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
+        COMPARISON_BASE: ${{ needs.prepare.outputs.base }}
       with:
         script: |
+          const { readFileSync, writeFileSync } = require('node:fs');
           const { pathToFileURL } = require('node:url');
           const { verifySnapshot } = await import(pathToFileURL(
             `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
@@ -271,13 +273,38 @@ safe-outputs:
           const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
           verifySnapshot(pr, expected, context.payload.repository);
           if (!await activeGlobalizationOptIn(github, context, pr)) throw Error('PR opt-in withdrawn or unauthorized.');
+          const output = '/tmp/gh-aw/agent_output.json';
+          const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
+          if (errors?.length || items?.length !== 1) throw Error('Missing Globalization outcome.');
+          if (items[0].type === 'report_incomplete') return;
+          if (items[0].type !== 'submit_pull_request_review' ||
+              typeof items[0].body !== 'string' || !items[0].body.trim() ||
+              !/^[0-9a-f]{40}$/.test(process.env.COMPARISON_BASE))
+            throw Error('Missing complete Globalization report.');
+          const body = [
+            '<!-- ghaw-pr-globalization -->',
+            `<!-- reviewed-head: ${expected.head.sha} -->`,
+            `<!-- comparison-base: ${process.env.COMPARISON_BASE} -->`,
+            '<!-- review-state: complete -->',
+            `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`,
+            '', items[0].body,
+          ].join('\n');
+          const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
+          verifySnapshot(live, expected, context.payload.repository);
+          if (!live.labels.some(label => label.name === 'globalization-review'))
+            throw Error('PR opt-in withdrawn before publication.');
+          const { data: review } = await github.rest.pulls.createReview({
+            ...context.repo, pull_number: expected.number, commit_id: expected.head.sha,
+            event: 'COMMENT', body,
+          });
+          if (review.commit_id !== expected.head.sha || review.state !== 'COMMENTED')
+            throw Error('Globalization report readback did not match the reviewed head.');
+          writeFileSync(output, JSON.stringify({ items: [] }));
   submit-pull-request-review:
     target: ${{ needs.prepare.outputs.pr_number }}
     max: 1
     allowed-events: [COMMENT]
     commit-id: ${{ needs.prepare.outputs.head }}
-  noop:
-    report-as-issue: false
   missing-tool: false
   missing-data: false
   report-failure-as-issue: false
@@ -329,8 +356,8 @@ or focused runtime check as one non-blocking `COMMENT` through
 runtime-only advice, state the unverified behavior and mark the proposed
 check **Not run**; do not count proposed checks as findings.
 
-If there are no findings or proposed checks, call `noop` with a
-`Globalization review` scope line and both SHAs. If required source evidence
+If there are no findings or proposed checks, submit the same non-blocking
+`COMMENT` with a no-action verdict and both SHAs. If required source evidence
 is unavailable, call `report_incomplete` with a `Globalization review`
 reason instead. Do not approve, open inline threads, or treat a proposed
 check as an executed result. After the tool call, briefly state what you

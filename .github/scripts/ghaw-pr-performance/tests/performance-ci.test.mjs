@@ -260,7 +260,8 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(worker, /Collect verified CI performance evidence/);
     assert.ok(worker.indexOf('name: Prepare immutable review inputs') <
         worker.indexOf('name: Collect verified CI performance evidence'));
-    assert.match(worker, /collect \/tmp\/gh-aw\/performance-ci \/tmp\/gh-aw\/performance-scope\.json/);
+    assert.match(worker, /collect "\$evidence\/ci" "\$evidence\/performance-scope\.json"/);
+    assert.match(worker, /performance-review:\/tmp\/gh-aw\/performance-review:ro/);
     assert.match(worker, /`pr-diagnostics\.json`/);
     assert.match(worker, /Do not rely only on CI findings/);
     assert.doesNotMatch(worker, /\/t:ClangTidy|cargo wta-perf/);

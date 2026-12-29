@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"04d98dfe9a5dd372bbb34afdffead9c583fc9a18382fea9a6e8925f0c1684407","body_hash":"9827ad1b52edeed12a3b095897e273d421169465a7f02d5f0ef244383bd691ab","compiler_version":"v0.87.10","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.80"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c","version":"v8.0.1"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/upload-artifact","sha":"043fb46d1a93c77aae656e7c1c64a875d1fc6a0a","version":"v7.0.1"},{"repo":"github/gh-aw-actions/setup","sha":"bc8c008a419c5b7a29df6f5641edd35fd1c6ea85","version":"v0.87.10"}],"skills":[".github/skills/functional-globalization-review"],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10","digest":"sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10@sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10","digest":"sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10@sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10","digest":"sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10@sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.4.14","digest":"sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.4.14@sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e","pinned_image":"ghcr.io/github/gh-aw-node@sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e"}],"has_pull_request_target":true,"mcp_servers":[{"name":"safeoutputs","tools":["noop","submit_pull_request_review"]}]}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"f928d1eeb2f9562f2b2e3123c65e1f11a34e635c7c922059309dbc82c63a0c40","body_hash":"0371eca245d3ee7988981c1df73d031e5b2e5739040f0e75812641234659cffe","compiler_version":"v0.87.10","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.80"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"bc8c008a419c5b7a29df6f5641edd35fd1c6ea85","version":"v0.87.10"}],"skills":[".github/skills/functional-globalization-review"],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10","digest":"sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10@sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10","digest":"sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10@sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10","digest":"sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10@sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.4.14","digest":"sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.4.14@sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e","pinned_image":"ghcr.io/github/gh-aw-node@sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e"}],"has_pull_request_target":true,"mcp_servers":[{"name":"safeoutputs","tools":["noop","submit_pull_request_review"]}]}
 # This file was automatically generated by gh-aw (v0.87.10). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -40,9 +40,9 @@
 #   - actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
 #   - actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
 #   - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-#   - actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+#   - actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-#   - actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+#   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #   - github/gh-aw-actions/setup@bc8c008a419c5b7a29df6f5641edd35fd1c6ea85 # v0.87.10
 #
 # Container images used:
@@ -504,7 +504,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
       - name: Bind hosted Globalization report tools
-        run: "set -euo pipefail\nprofile=.github/agents/globalization.agent.md\ngrep -Fxq \"tools: ['read', 'search', 'execute']\" \"$profile\"\nsed -i \"s|^tools: .*|tools: ['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']|\" \"$profile\"\n"
+        run: "set -euo pipefail\nprofile=.github/agents/globalization.agent.md\ngrep -Fxq \"tools: ['read', 'search', 'execute']\" \"$profile\"\nsed -i \"s|^tools: .*|tools: ['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']|\" \"$profile\"\n"
         shell: bash
       - env:
           EXPECTED_CI: ${{ needs.prepare.outputs.ci }}
@@ -1718,9 +1718,11 @@ jobs:
       - name: Require one outcome and recheck live opt-in and PR identity
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          COMPARISON_BASE: ${{ needs.prepare.outputs.base }}
           EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
         with:
           script: |
+            const { readFileSync, writeFileSync } = require('node:fs');
             const { pathToFileURL } = require('node:url');
             const { verifySnapshot } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
@@ -1730,6 +1732,33 @@ jobs:
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
             verifySnapshot(pr, expected, context.payload.repository);
             if (!await activeGlobalizationOptIn(github, context, pr)) throw Error('PR opt-in withdrawn or unauthorized.');
+            const output = '/tmp/gh-aw/agent_output.json';
+            const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
+            if (errors?.length || items?.length !== 1) throw Error('Missing Globalization outcome.');
+            if (items[0].type === 'report_incomplete') return;
+            if (items[0].type !== 'submit_pull_request_review' ||
+                typeof items[0].body !== 'string' || !items[0].body.trim() ||
+                !/^[0-9a-f]{40}$/.test(process.env.COMPARISON_BASE))
+              throw Error('Missing complete Globalization report.');
+            const body = [
+              '<!-- ghaw-pr-globalization -->',
+              `<!-- reviewed-head: ${expected.head.sha} -->`,
+              `<!-- comparison-base: ${process.env.COMPARISON_BASE} -->`,
+              '<!-- review-state: complete -->',
+              `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`,
+              '', items[0].body,
+            ].join('\n');
+            const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
+            verifySnapshot(live, expected, context.payload.repository);
+            if (!live.labels.some(label => label.name === 'globalization-review'))
+              throw Error('PR opt-in withdrawn before publication.');
+            const { data: review } = await github.rest.pulls.createReview({
+              ...context.repo, pull_number: expected.number, commit_id: expected.head.sha,
+              event: 'COMMENT', body,
+            });
+            if (review.commit_id !== expected.head.sha || review.state !== 'COMMENTED')
+              throw Error('Globalization report readback did not match the reviewed head.');
+            writeFileSync(output, JSON.stringify({ items: [] }));
       - name: Process Safe Outputs
         id: process_safe_outputs
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

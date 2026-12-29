@@ -6,11 +6,11 @@ description: 'Drive a GitHub pull request through repeated rounds of Copilot cod
 # Copilot PR Review Loop
 
 Drive any GitHub pull request through repeated rounds of Copilot code
-review until the agent has done its job — every Copilot finding has
-a reply from the agent (fix-acknowledgement, decline-with-rationale,
-or explicit escalate-to-user hand-off). Remaining open threads, if
-any, are deliberate hand-offs to the human merge owner — they're
-not loop failures. Repository-agnostic — works on any repo that has
+review and independently disposition every current finding. In Intelligent
+Terminal, PR Delivery initiates the [gh-aw intake](references/gh-aw-intake.md)
+and supplies the actual edit, validation and publication authority. Without
+it, inventory, validate and report within read-only scope; do not make
+changes on the user's behalf. The Copilot loop works on any repo that has
 Copilot Code Review enabled, run from a machine with `gh` CLI
 installed and authenticated (see Prerequisites).
 
@@ -22,6 +22,8 @@ installed and authenticated (see Prerequisites).
   via repeated automated review rounds.
 - A previous Copilot review on the PR has left open threads that need
   triage, fixing, replying, and resolving.
+- PR Delivery asks to intake verified gh-aw findings, including
+  Conversation-only reports and findings of every severity.
 
 ## When NOT to Use This Skill
 
@@ -56,7 +58,7 @@ loop — do not retry or work around it.
 
 Each round runs steps 1–9; step 10 is a one-time cleanup after
 convergence. The parent agent coordinates; every substantive step is
-delegated to a fresh sub-agent with a bounded budget (default ≤5 min;
+scoped to an appropriate agent with a bounded budget (default ≤5 min;
 per-step exceptions in the delegation table in
 [references/workflow.md](references/workflow.md)), so the parent
 never blocks on long-running work and each step gets a clean context.
@@ -76,9 +78,9 @@ that can't advance without a new Copilot review). The thread check returns
 
 ```
 Request review → Wait for review (sub-agent) → List + categorize open
-threads → Triage (sub-agent) → Fix (sub-agents, parallel) → Build/test
-per the repo's own conventions → Commit + push → Reply + resolve
-(citing pushed SHA) → Convergence check → Cleanup outdated (final, once)
+threads and verified reports → Independently validate and disposition →
+With authority: domain repair → Validate → Commit + push → Reply/resolve →
+Recheck coverage and convergence → Optional authorized cleanup
 ```
 
 **Build, test, and lint commands are NOT prescribed here.** Each
@@ -89,7 +91,7 @@ is the review loop; the repo's job is to tell us how it's built.
 
 The thread check is computed by [scripts/02-check-review-status.ps1](scripts/02-check-review-status.ps1).
 In either mode, `Converged: true` is necessary but not sufficient: also perform
-the [gh-aw conversation check](references/workflow.md#gh-aw-conversation-check).
+the [gh-aw intake and coverage check](references/gh-aw-intake.md).
 Do **not** call `task_complete` before both checks pass; print the proof (`HeadOid`,
 `LatestCopilotReview.commitOid`, `submittedAt`) in the completion
 message.
@@ -101,8 +103,8 @@ message.
   **Coding Agent** (which makes commits), not the reviewer bot, and
   will not produce a review. Use [scripts/01-request-review.ps1](scripts/01-request-review.ps1)
   (GraphQL `requestReviewsByLogin`); if it can't land the trigger,
-  push a substantive commit (auto-assign on `synchronize` is the most
-  reliable fallback) — never fall back to `@`-mentions.
+  do not create or push a commit merely to obtain a review. Suggest
+  auto-assignment on the next authorized substantive push, not `@`-mentions.
 - **HTTP 200 / exit 0 from the trigger call is NOT proof Copilot
   accepted it.** The server can silently drop a request (quiet-period
   after dismissal, trivial-diff suppression, repo without Copilot
@@ -121,7 +123,7 @@ message.
   all three. Open threads with our reply (escalate-to-user
   hand-offs, contested declines) are by design — they're awaiting
   the human merge owner, not the loop.
-- **Reply to every open thread; resolve only when the loop owns the
+- **Reply only with authority; resolve only when the loop owns the
   disposition** (`fix` or `decline`). For threads classified
   `escalate-to-user`, reply with the analysis but leave the thread
   OPEN (use `08-reply-and-resolve.ps1 -NoResolve`) so the human
@@ -172,9 +174,9 @@ message.
 |-------|----------|
 | Script throws `prerequisite missing — gh CLI is not on PATH` | Install `gh` (`winget install GitHub.cli` on Windows; `brew install gh` on macOS; package manager on Linux; or download from https://cli.github.com). Then `gh auth login`. Surface the message to the user and STOP the loop — do not retry. |
 | Script throws `prerequisite missing — gh CLI is not authenticated` | Run `gh auth login`. STOP the loop until the user completes auth. |
-| Trigger fails or no `copilot_work_started` event lands | Push a substantive (non-whitespace) commit — auto-assign on `synchronize` is the most reliable trigger. Persistent failure indicates Copilot Code Review may not be enabled on the repo / account (check repo Settings → Code & automation → Copilot, or account-level Copilot Pro/Pro+). |
-| No new review after waiting ~10 min | Quiet-period after recent dismissal or trivial-diff suppression. Push a substantive commit and retry. Do not blindly re-run `01-request-review.ps1` — it reports `InFlight` while Copilot is still a requested reviewer. |
-| Outdated-but-unresolved threads in the open list | Expected: unresolved state is the source of truth. Reply + resolve them like any other open thread. `10-cleanup-outdated.ps1` is only a final safety net. |
+| Trigger fails or no `copilot_work_started` event lands | Report it or use the verified single-iteration fallback when Copilot is unavailable. A later authorized substantive push may trigger Copilot on `synchronize`. |
+| No new review after waiting ~10 min | Quiet-period after recent dismissal or trivial-diff suppression. Do not blindly re-run `01-request-review.ps1` — it reports `InFlight` while Copilot is still a requested reviewer. |
+| Outdated-but-unresolved threads in the open list | Expected: check them against the current source, not their age. Reply/resolve only with authority and a verified disposition. |
 | Unsure whether to fix or decline a finding | See [references/03-triage-criteria.md](references/03-triage-criteria.md). |
 | Need a reply phrasing for "fixed", "declined", or "drift" | See [references/06-reply-templates.md](references/06-reply-templates.md). |
 
@@ -183,6 +185,8 @@ message.
 - [references/workflow.md](references/workflow.md) — ten-step
   procedure with per-step sub-agent budgets, return contracts, and
   the extension protocol.
+- [references/gh-aw-intake.md](references/gh-aw-intake.md) — producer
+  inventory, fail-closed provenance, independent disposition and domain repair.
 - [references/03-triage-criteria.md](references/03-triage-criteria.md) —
   fix-vs-decline decision rubric.
 - [references/api-quirks.md](references/api-quirks.md) — verified

@@ -93,8 +93,8 @@ def producer(outcome, safe_outputs):
         item = json.loads(line)
         if not isinstance(item, dict) or not isinstance(item.get("type"), str):
             raise ValueError("invalid native safe-output entry")
-        if item.get("type") in ("report_incomplete", "missing_data", "missing_tool"):
-            raise ValueError(f"producer reported {item['type']}")
+        if item["type"] != "noop":
+            raise ValueError(f"unexpected accessibility reviewer output: {item['type']}")
 
 
 def deep(path):
@@ -102,6 +102,11 @@ def deep(path):
     required = {"version", "source_sha", "runtime_checks", "findings", "patch_files"}
     if not isinstance(report, dict) or not required.issubset(report):
         raise ValueError("incomplete deep structured output")
+    if report["patch_files"] != [] or not isinstance(report["findings"], list) or any(
+        not isinstance(finding, dict) or finding.get("disposition") == "fixed" or
+        "repair_recipe" in finding for finding in report["findings"]
+    ):
+        raise ValueError("deep review may report findings, not source repairs")
     read_output(path / "deep-summary.md", 32768)
     native(read_output(path / "native-checks.md", 16384))
     return "Complete"

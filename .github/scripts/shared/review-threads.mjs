@@ -48,11 +48,11 @@ function isChangedLine(patch, side, line) {
 const plain = text => text.trim().replace(/\s+/g, ' ')
   .replaceAll('@', '@\u200b').replace(/[\\`*_[\]<>~|&]/g, '\\$&');
 
-// Keep the first four checkpoint lines and the cumulative report intact for
+// Keep checkpoint metadata and the cumulative report intact for
 // incremental admission. Native reviews, not the checkpoint, own the UI.
 function checkpoint(body, url) {
   const lines = body.split('\n');
-  const end = lines[4]?.startsWith('<!-- ghaw-pr-performance-run:') ? 5 : 4;
+  const end = /^<!-- (?:ghaw-pr-performance-run|gh-aw-review-run):/.test(lines[4]) ? 5 : 4;
   const linked = `${lines.slice(0, end).join('\n')}\n\n[Open the native GitHub review](${url})\n\n` +
     `<details>\n<summary>Cumulative review checkpoint</summary>\n\n${lines.slice(end).join('\n').trimStart()}\n\n</details>`;
   return linked.length <= 65536 ? linked : body;

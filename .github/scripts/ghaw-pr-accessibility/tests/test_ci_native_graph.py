@@ -268,7 +268,7 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         self.assertEqual("${{ needs.triage.result == 'success' }}",
                          jobs["checkpoints"]["steps"][-1]["env"]["PUBLISH_TRIAGE"])
 
-    def test_failed_accessibility_push_cannot_checkpoint_a_deep_review(self):
+    def test_accessibility_checkpoints_only_validated_reports_on_the_reviewed_head(self):
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
         jobs = worker["jobs"]
         self.assertNotIn("checkpoints", jobs["safe_outputs"]["needs"])
@@ -276,10 +276,10 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         self.assertIn("safe_outputs", checkpoint["needs"])
         publish = checkpoint["steps"][-1]
         self.assertEqual("${{ needs.safe_outputs.result == 'success' }}", publish["env"]["PUBLISH_DEEP"])
-        self.assertEqual("${{ needs.safe_outputs.outputs.push_commit_sha }}", publish["env"]["PUSHED_SHA"])
+        self.assertNotIn("PUSHED_SHA", publish["env"])
         script = publish["with"]["script"]
-        self.assertIn("PUBLISH_DEEP === 'true' && (PUSH_REQUESTED !== 'true' || pushDelivered)", script)
-        self.assertIn("pr.head.sha !== liveHead", script)
+        self.assertIn("if (PUBLISH_DEEP === 'true')", script)
+        self.assertIn("pr.head.sha !== EXPECTED_HEAD_SHA", script)
 
     def test_compiled_worker_routes_cached_triage_when_deep_review_is_still_needed(self):
         workflows = ROOT / ".github/workflows"

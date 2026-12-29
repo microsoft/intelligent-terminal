@@ -30,9 +30,22 @@ checkout:
   fetch:
     - refs/pulls/open/*
 tools:
-  bash:
-    - 'git diff:*'
-    - 'git show:*'
+  edit: false
+  github: false
+  bash: false
+  cli-proxy: false
+mcp-scripts:
+  submit-accessibility-triage:
+    description: 'Write the bounded triage Markdown handoff, not a source file.'
+    inputs:
+      markdown:
+        type: string
+        required: true
+    script: |
+      const { writeFileSync } = await import('node:fs');
+      if (!markdown?.trim() || Buffer.byteLength(markdown) > 16384) throw Error('Invalid triage.');
+      writeFileSync('/tmp/gh-aw/agent/triage.md', markdown, { flag: 'wx' });
+      return 'Triage written.';
 safe-outputs:
   github-token: ${{ secrets.GITHUB_TOKEN }}
   # A non-system artifact output suppresses gh-aw's default create-issue tool.
@@ -68,6 +81,8 @@ steps:
       set -euo pipefail
       mkdir -p "Generated Files/$ACCESSIBILITY_RUN" "$RUNNER_TEMP/gh-aw/accessibility-trusted"
       cp .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py "$RUNNER_TEMP/gh-aw/accessibility-trusted/"
+      git --no-pager diff --no-ext-diff --no-textconv "$ACCESSIBILITY_BASE_SHA...$ACCESSIBILITY_HEAD_SHA" -- \
+        > "Generated Files/$ACCESSIBILITY_RUN/diff.txt"
       if [[ "$PRIOR_COMMENT_ID" =~ ^[1-9][0-9]*$ ]]; then
         gh api "repos/$GITHUB_REPOSITORY/issues/comments/$PRIOR_COMMENT_ID" --jq .body \
           > "Generated Files/$ACCESSIBILITY_RUN/prior-triage.md"
@@ -80,6 +95,9 @@ post-steps:
       PRODUCER_OUTCOME: ${{ steps.agentic_execution.outcome }}
       GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
     run: |
+      set -euo pipefail
+      test -f /tmp/gh-aw/agent/triage.md && test ! -L /tmp/gh-aw/agent/triage.md
+      cp --no-target-directory /tmp/gh-aw/agent/triage.md "Generated Files/$ACCESSIBILITY_RUN/triage.md"
       python3 "$RUNNER_TEMP/gh-aw/accessibility-trusted/accessibility_handoff.py" triage \
         "Generated Files/$ACCESSIBILITY_RUN/triage.md" \
         --base "$ACCESSIBILITY_BASE_SHA" --head "$ACCESSIBILITY_HEAD_SHA" \
@@ -104,7 +122,8 @@ post-steps:
 
 # Quick accessibility diff triage
 
-In this `${{ inputs.review_mode }}` review, inspect `git diff BASE...HEAD`, where BASE is
+In this `${{ inputs.review_mode }}` review, inspect the immutable
+`Generated Files/${{ env.ACCESSIBILITY_RUN }}/diff.txt` for BASE...HEAD, where BASE is
 `${{ env.ACCESSIBILITY_BASE_SHA }}` and HEAD is
 `${{ env.ACCESSIBILITY_HEAD_SHA }}`. Full review uses the feature merge base;
 delta uses the previous reviewed head. Read `prior-triage.md`, if provided,
@@ -119,8 +138,7 @@ agents, skills, hooks or configuration; do not execute PR code, builds or tests.
 Do not edit product files, commit, or delegate. Do not investigate uncertainty
 further just to force a definitive answer.
 
-Write only a short UTF-8 Markdown handoff to
-`Generated Files/${{ env.ACCESSIBILITY_RUN }}/triage.md`.
+Send only a short UTF-8 Markdown handoff to `submit-accessibility-triage`.
 Use this template (no JSON or eight evidence packages):
 
 ```markdown

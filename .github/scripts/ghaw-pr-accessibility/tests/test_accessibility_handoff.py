@@ -202,6 +202,20 @@ class ProducerOutputTests(unittest.TestCase):
         self.assertEqual("Complete\n", result.stdout)
         self.assertEqual(original, report.read_text(encoding="utf-8"))
 
+    def test_only_read_only_findings_can_complete_the_hosted_handoff(self):
+        report = self.root / "final.json"
+        report.write_text(json.dumps({**self.report, "findings": [{"disposition": "remaining"}]}),
+                          encoding="utf-8")
+        self.assertEqual(0, self.run_producer("deep", self.root).returncode)
+        for repair in (
+            {"patch_files": ["source.cpp"]},
+            {"findings": [{"disposition": "fixed"}]},
+            {"findings": [{"disposition": "remaining", "repair_recipe": "example"}]},
+        ):
+            with self.subTest(repair=repair):
+                report.write_text(json.dumps({**self.report, **repair}), encoding="utf-8")
+                self.assert_no_result(self.run_producer("deep", self.root))
+
     def test_crashed_cancelled_or_unknown_producer_cannot_reuse_complete_files(self):
         for kind, path in (("deep", self.root), ("triage", self.root / "triage.md")):
             path_to_write = path if kind == "triage" else None
@@ -394,7 +408,7 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertNotIn("pull_request", worker[True])
         self.assertIn("workflow_dispatch", worker[True])
 
-    def test_native_never_gates_repair_publication(self):
+    def test_native_discovery_is_not_a_second_publication_gate(self):
         dependencies = self.jobs["safe_outputs"]["needs"]
         self.assertNotIn("native-runtime", dependencies)
         self.assertNotIn("native-selection", dependencies)
@@ -496,7 +510,7 @@ class CompiledGraphTests(unittest.TestCase):
 
     def test_native_selection_output_stays_at_explicit_run_root_after_triage_isolation(self):
         source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("Write `Generated Files/${{ env.ACCESSIBILITY_RUN }}/native-checks.md` at the run root", source)
+        self.assertIn("Supply the `native_checks_markdown` field to `submit-accessibility-report`", source)
         self.assertNotIn("beside the triage", source)
         check = next(s for s in self.jobs["agent"]["steps"] if s.get("id") == "actual-output")
         self.assertIn('"Generated Files/$ACCESSIBILITY_RUN"', check["run"])
@@ -508,10 +522,10 @@ class CompiledGraphTests(unittest.TestCase):
     def test_domain_outputs_are_generated_and_not_publication_paths(self):
         deep = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         self.assertNotIn("/tmp/gh-aw/accessibility/", deep)
-        allowed = deep.split("    allowed-files:", 1)[1].split("    protected-files:", 1)[0]
-        self.assertNotIn("Generated Files", allowed)
-        self.assertIn("never stage or commit them", deep)
-        self.assertIn("Do not build or test before committing or pushing", deep)
+        self.assertIn("submit-accessibility-report", deep)
+        self.assertIn("--same-repo false", deep)
+        self.assertNotIn("push-to-pull-request-branch", deep)
+        self.assertNotIn("framework-configuration.patch", deep)
 
 
 if __name__ == "__main__":

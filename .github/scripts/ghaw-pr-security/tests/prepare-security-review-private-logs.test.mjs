@@ -294,7 +294,7 @@ test('public agent diagnostic directories and stdio reject irregular ancestors a
   });
 });
 
-test('compiled collector inventory pins every uploaded namespace and all four diagnostic readers in the repair lane', () => {
+test('compiled collector inventory pins every uploaded namespace and all four diagnostic readers in the guidance lane', () => {
   for (const name of ['ghaw-pr-security']) {
     const lock = readFileSync(new URL(`../../../workflows/${name}.lock.yml`, import.meta.url), 'utf8');
     const upload = lock.slice(lock.indexOf('- name: Upload agent artifacts'), lock.indexOf('\n  conclusion:'));
@@ -302,7 +302,7 @@ test('compiled collector inventory pins every uploaded namespace and all four di
     assert.deepEqual(paths, PUBLIC_COLLECTOR_INVENTORY, `${name}: new collector paths need an explicit reader classification`);
     assert.deepEqual(paths.filter(path => Object.hasOwn(PUBLIC_DIAGNOSTIC_READERS, path)),
       ['sandbox/agent/logs/', 'mcp-logs/', 'mcp-scripts/logs/', 'agent-stdio.log']);
-    assert(upload.includes('actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'));
+    assert(upload.includes('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'));
     assert(lock.includes('GH_AW_AWF_LOG_FILE=/tmp/gh-aw/agent-stdio.log'));
     assert(lock.includes('--log-dir /tmp/gh-aw/sandbox/agent/logs/'));
   }

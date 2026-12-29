@@ -5,7 +5,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_SUMMARY_BYTES = 48 * 1024;
@@ -28,14 +27,13 @@ function identity(value) {
         fail('review identity requires a positive PR number and immutable SHAs');
 }
 
-function git(args, options = {}) {
+function git(args) {
     return execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false',
         '-c', `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`, ...args], {
         encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024,
         env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
             GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
             GIT_NO_REPLACE_OBJECTS: '1' },
-        ...options,
     });
 }
 
@@ -88,87 +86,25 @@ export function verifyPullRequest(pr, expected) {
         fail('live PR metadata does not match immutable review inputs');
 }
 
-export function verifyFixCommits(expected, revision = 'HEAD') {
-    identity(expected);
-    const tip = git(['rev-parse', '--verify', `${revision}^{commit}`]).trim();
-    git(['merge-base', '--is-ancestor', expected.headSha, tip]);
-    const commits = git(['rev-list', '--reverse', `${expected.headSha}..${tip}`]).trim().split('\n').filter(Boolean);
-    const allowed = new Set(classifyPullRequest(git(['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z',
-        expected.baseSha, expected.headSha]).split('\0').filter(Boolean).map(filename => ({ filename })), expected)
-        .candidates.map(file => file.filename));
-    const findings = new Set();
-    const touched = new Set();
-    let lines = 0;
-    let bytes = 0;
-    for (const commit of commits) {
-        const parents = git(['show', '-s', '--format=%P', commit]).trim().split(' ');
-        if (parents.length !== 1) fail('proposal commits must be linear, one commit per HIGH finding');
-        const subject = git(['show', '-s', '--format=%s', commit]).trim();
-        const finding = /^Propose HIGH (PERF-[A-Z0-9][A-Z0-9_-]{2,63}): .+/.exec(subject)?.[1];
-        if (!finding || findings.has(finding)) fail('each proposal commit needs one distinct HIGH finding identifier');
-        findings.add(finding);
-        const files = git(['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', parents[0], commit])
-            .split('\0').filter(Boolean);
-        if (!files.length || files.some(filename => !allowed.has(filename) || !/^tools\/wta\/src\/.+\.rs$/.test(filename)))
-            fail('proposal commits must change original candidate WTA source only');
-        for (const filename of files) {
-            touched.add(filename);
-            if (!git(['ls-tree', commit, '--', `:(literal)${filename}`]).startsWith('100644 blob ') ||
-                !git(['ls-tree', expected.headSha, '--', `:(literal)${filename}`]).startsWith('100644 blob '))
-                fail('proposal must preserve existing regular source files and modes');
-        }
-        const rows = git(['diff', '--no-ext-diff', '--no-textconv', '--numstat', '--no-renames', parents[0], commit])
-            .trim().split('\n').filter(Boolean);
-        for (const row of rows) {
-            const [added, removed] = row.split('\t');
-            if (!/^\d+$/.test(added) || !/^\d+$/.test(removed)) fail('proposal cannot contain binary changes');
-            lines += Number(added) + Number(removed);
-        }
-        bytes += git(['diff', '--no-ext-diff', '--no-textconv', '--unified=0', parents[0], commit], { encoding: null }).length;
-        if (touched.size > 3 || lines > 100 || bytes > 16 * 1024)
-            fail('proposal exceeds the three-file, 100-line or 16 KiB reviewable-change limit');
-    }
-    const status = git(['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']).split('\0').filter(Boolean);
-    if (status.some(row => {
-        const filename = row.slice(3);
-        const instruction = filename === 'AGENTS.md' || filename.startsWith('.github/') || filename.startsWith('.agents/');
-        return !instruction && row !== '?? .performance-summary.md';
-    })) fail('only the agent summary and framework-restored instructions may remain outside proposal commits');
-    return tip;
+function validateReviewSummary(summary) {
+    if (typeof summary !== 'string' || !summary.trim())
+        fail('review summary must contain non-whitespace text');
+    if (Buffer.byteLength(summary) > MAX_SUMMARY_BYTES)
+        fail('review summary exceeds 48 KiB');
+    if (summary.replaceAll('@', '@\u200b').length > MAX_SUMMARY_BYTES)
+        fail('review summary after mention escaping exceeds the Conversation budget');
+    return summary;
 }
 
-export function verifyProposalTransport(expected, output, resolveTransportPaths, repository) {
-    identity(expected);
-    if (!Array.isArray(output?.items) || output.items.length !== 1 || output.errors?.length)
-        fail('exactly one native push or noop is required without ingestion errors');
-    const [item] = output.items;
-    const recordedHead = git(['rev-parse', 'HEAD']).trim();
-    if (item.type === 'noop') {
-        if (recordedHead !== expected.headSha) fail('noop cannot discard proposal commits');
-        return verifyFixCommits(expected);
-    }
-    const branch = `performance-proposal-${expected.prNumber}`;
-    if (item.type !== 'push_to_pull_request_branch' ||
-        (item.branch !== undefined && item.branch !== branch) ||
-        (item.repo !== undefined && item.repo !== repository))
-        fail('native push must use the proposal branch and repository without ingestion errors');
-    const { bundlePath } = resolveTransportPaths({ ...item, branch }, repository);
-    if (!bundlePath || !fs.lstatSync(bundlePath).isFile() || fs.lstatSync(bundlePath).isSymbolicLink())
-        fail('native push requires a regular captured bundle');
-    git(['bundle', 'verify', bundlePath]);
-    const heads = git(['bundle', 'list-heads', bundlePath]).trim().split('\n');
-    if (heads.length !== 1 || heads[0] !== `${recordedHead} refs/heads/${branch}` ||
-        recordedHead === expected.headSha)
-        fail('captured bundle tip must match the recorded proposal HEAD');
-    const ref = 'refs/performance/validated-proposal';
-    git(['fetch', '--no-tags', '--no-write-fetch-head', bundlePath, `+refs/heads/${branch}:${ref}`]);
-    const tip = verifyFixCommits(expected, ref);
-    if (tip !== recordedHead) fail('captured bundle differs from the recorded proposal HEAD');
-    // The pinned collector retains only this native output's type. Its handler
-    // needs a branch to resolve transport; restore our fixed source only after
-    // validating that exact bundle, never agent-provided path or summary fields.
-    item.branch = branch;
-    return tip;
+export function collectReviewReport(output, directory, head) {
+    if (!SHA.test(head ?? '')) fail('report head must be an immutable SHA');
+    if (!Array.isArray(output?.items) || output.items.length !== 1 ||
+        output.items[0]?.type !== 'submit_performance_report' || output.errors?.length)
+        fail('exactly one performance report is required without ingestion errors');
+    const markdown = validateReviewSummary(output.items[0].markdown);
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, '.performance-summary.md'), markdown, { flag: 'wx' });
+    fs.writeFileSync(path.join(directory, 'review-head.txt'), `${head}\n`, { flag: 'wx' });
 }
 
 export function readReviewSummary(file) {
@@ -201,11 +137,7 @@ export function readReviewSummary(file) {
             fail('review summary changed during collection');
         contents = buffer.subarray(0, length);
     } finally { fs.closeSync(descriptor); }
-    const summary = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(contents);
-    if (!summary.trim()) fail('review summary must contain non-whitespace text');
-    if (summary.replaceAll('@', '@\u200b').length > 48 * 1024)
-        fail('review summary after mention escaping exceeds the Conversation budget');
-    return summary;
+    return validateReviewSummary(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(contents));
 }
 
 function option(args, name) {
@@ -217,24 +149,21 @@ function option(args, name) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     try {
         const [command, ...args] = process.argv.slice(2);
+        if (command === 'collect-report') {
+            const { GH_AW_AGENT_OUTPUT, RUNNER_TEMP, HEAD_SHA } = process.env;
+            collectReviewReport(JSON.parse(fs.readFileSync(GH_AW_AGENT_OUTPUT, 'utf8')),
+                path.join(RUNNER_TEMP, 'performance-summary'), HEAD_SHA);
+            process.exit(0);
+        }
         const expected = { prNumber: Number(option(args, '--pr')), baseSha: option(args, '--base'),
             headSha: option(args, '--head') };
         if (command === 'prepare') prepareScope(expected, option(args, '--output-dir'));
-        else if (command === 'verify-commits') {
-            const { resolveTransportPaths } = createRequire(import.meta.url)(
-                path.resolve(option(args, '--actions-dir'), 'resolve_transport_paths.cjs'));
-            const outputFile = option(args, '--agent-output');
-            const collected = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-            const tip = verifyProposalTransport(expected, collected, resolveTransportPaths, option(args, '--repo'));
-            fs.writeFileSync(outputFile, JSON.stringify(collected));
-            process.stdout.write(tip);
-        }
         else if (command === 'verify-pr') verifyPullRequest(JSON.parse(fs.readFileSync(option(args, '--input'), 'utf8')), {
             ...expected, expectedBaseSha: option(args, '--expected-base'), repository: option(args, '--repo'),
             headRepository: option(args, '--head-repo'), headRef: option(args, '--head-ref'),
             baseRef: option(args, '--base-ref'), sameRepo: option(args, '--same-repo'),
         });
-        else fail('usage: performance-review.mjs prepare|verify-pr|verify-commits');
+        else fail('usage: performance-review.mjs prepare|verify-pr|collect-report');
     } catch (error) {
         console.error(`performance-review: ${error.message}`);
         process.exitCode = 1;

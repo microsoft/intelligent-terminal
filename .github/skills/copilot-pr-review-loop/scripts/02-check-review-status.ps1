@@ -207,7 +207,7 @@ query($o:String!,$r:String!,$n:Int!){
     pullRequest(number:$n){
       headRefOid
       state
-      reviews(last:100){nodes{author{login} state submittedAt body commit{oid}}}
+      reviews(last:100){nodes{id author{login} state submittedAt commit{oid}}}
       reviewRequests(first:100){nodes{requestedReviewer{__typename ... on Bot{login} ... on User{login} ... on Mannequin{login}}}}
     }
   }
@@ -283,7 +283,19 @@ if ($latest) {
         $latestCommitOid = $latest.commit.oid
         $reviewAtHead = ($latestCommitOid -eq $pr.headRefOid)
     }
-    $bodyText = if ($latest.body) { $latest.body } else { '' }
+    # Read only the identified Copilot review body, not other publishers' output.
+    $qBody = @'
+query($id:ID!){
+  node(id:$id){... on PullRequestReview{id author{login} body}}
+}
+'@
+    if (-not $latest.id) { throw 'Latest Copilot review is missing its node ID.' }
+    $review = (Invoke-GhGraphQL -GhArgs @('-f', "query=$qBody", '-f', "id=$($latest.id)") `
+        -Context "read Copilot review for $Owner/$Repo PR #$PrNumber").data.node
+    if ($review.id -cne $latest.id -or $review.author.login -cne $latest.author.login) {
+        throw 'Copilot review identity changed during the status check.'
+    }
+    $bodyText = [string]$review.body
     $noNewComments = Test-CopilotReviewHasNoNewFindings -Body $bodyText
     $bodyHead = if ($bodyText.Length -gt 300) { $bodyText.Substring(0, 300) } else { $bodyText }
 }

@@ -4,6 +4,14 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 ## Evidence and reporting
 
+- Hosted reviewers check and report. Never edit candidate source, stage, commit,
+  push, or emit patches or repair commits. Bounded temporary report output and
+  trusted publication are allowed. A proposed change is advice in the report,
+  not an authorization or a claim that the change was made.
+- Calibrate severity to the demonstrated consequence, scope, and likelihood.
+  Separate confidence and missing evidence from impact. Cite the immutable
+  source and explain how it causes the issue; neither a label nor a tool
+  diagnostic is sufficient by itself.
 - Start with the workflow's immutable inputs. Use bounded reads and follow
   continuation guidance; a path, preview, or successful tool call is not proof
   that the required content was read.
@@ -32,12 +40,12 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 For a public report, after any publisher-owned metadata:
 
-1. Start with `## <domain> · <stage>` (Review, Triage, Deep review or Repair).
+1. Start with `## <domain> · <stage>` (Review, Triage or Deep review).
    Use the reviewer's domain, not the bot or workflow ID.
 2. Give the outcome and next action immediately. Triage routes work; it
    cannot clear a change or claim deep review ran. Failed, cancelled or
    incomplete work needs follow-up, never a clean verdict. Delivery is not
-   completion. Committed proposals still need validation.
+   completion. Recommendations still need independent validation.
 3. Identify Full or Delta scope, material limits and the evidence link.
    Keep findings and actions visible. Collapse supporting checks, snapshot
    details and tradeoffs in `<details>`; do not hide a decision or blocker.
@@ -85,9 +93,8 @@ review, which has a body-only `COMMENT` safe output.
   can only use `RIGHT` because their validated findings use head-side source
   coordinates. The inline nomination must match that finding's file, line
   and severity. Never guess an anchor. Omit `path`, `side` and `line` for
-  actionable findings without one. Keep uncertain or already repaired
-  findings in the overview only. If repairs have advanced the reviewed head, the publisher
-  cannot reuse old line coordinates and keeps the findings summary-only.
+  actionable findings without one. Keep uncertain findings in the overview
+  only. If the head has advanced, do not publish against stale coordinates.
 - Use a stable lowercase kebab-case ID based on the affected symbol or
   behavior and root cause, not the revision, line number or severity. Reuse
   the prior ID when carrying a finding forward, even if the line moves or the

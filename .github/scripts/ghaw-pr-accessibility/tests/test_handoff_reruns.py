@@ -52,7 +52,7 @@ class ActualOutputSourceTests(unittest.TestCase):
         deep = source("ghaw-pr-accessibility")
         prepare = step_named(deep, "Prepare trusted accessibility evidence")["run"]
         self.assertLess(prepare.index(f'git show "$WORKFLOW_SHA:{helper}"'),
-                        prepare.index('git checkout -B "$HEAD_REF" "$HEAD_SHA"'))
+                        prepare.index('worktree add --detach'))
         self.assertIn(f"python3 {helper} context",
                       step_named(deep, "Read existing PR review context")["run"])
         route = deep["jobs"]["triage-route"]["steps"]
@@ -100,7 +100,7 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
 (async () => {
   await run();
   const [triage, deep] = writes;
-  const header = `<!-- reviewed-head: ${head} -->\n<!-- comparison-base: ${base} -->\n<!-- review-state: complete -->`;
+  const header = `<!-- reviewed-head: ${head} -->\n<!-- comparison-base: ${base} -->\n<!-- review-state: complete -->\n<!-- gh-aw-review-run: 123:1 -->`;
   assert.ok(triage.startsWith(`<!-- ghaw-accessibility-triage -->\n${header}\n<!-- accessibility-route: Related -->\n\n## Accessibility · Triage\n\n**Related`));
   assert.match(triage, /Coverage: Delta · \[workflow run\]\(https:\/\/example.org\/org\/repo\/actions\/runs\/123\)\n\n<details>[^]*# None[^]*<\/details>$/);
   assert.ok(deep.startsWith(`<!-- ghaw-pr-accessibility -->\n${header}\n\n## Accessibility · Deep review\n\n**No source findings.`));
@@ -125,17 +125,16 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
   assert.equal(reviews[0].commit_id, head);
   assert.equal(reviews[0].comments.length, 1);
   assert.match(updates[0].body, /focus.*#discussion_r11/);
-  files['checkpoint/deep/final.json'] = JSON.stringify({ findings: [{ severity: 'HIGH', disposition: 'fixed' }] });
-  files['checkpoint/deep/deep-summary.md'] = 'Review proposed repair.';
+  env.PUBLISH_DEEP = 'false';
   await run();
-  assert.match(writes[4], /\*\*Review and test the repairs: 1 HIGH in this delta\.\*\*/);
-  assert.equal(reviews.length, 1);
+  assert.equal(writes.length, 4);
+  env.PUBLISH_DEEP = 'true';
   env.EXPECTED_HEAD_SHA = 'c'.repeat(40);
   await assert.rejects(run, /PR changed/);
   env.EXPECTED_HEAD_SHA = head;
   files['checkpoint/deep/final.json'] = '{}';
   await assert.rejects(run, /Missing accessibility findings/);
-  assert.equal(writes.length, 5);
+  assert.equal(writes.length, 4);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
         subprocess.run(["node", "-e", harness], input=script, cwd=ROOT, encoding="utf-8", check=True)
@@ -148,7 +147,7 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
             (triage, "Display delivered triage", "triage.md",
              "Preserve original triage even when invalid"),
             (jobs["agent"], "Display delivered deep review", "deep-summary.md",
-             "Check findings and repair publication policy"),
+             "Check findings and immutable report policy"),
         ):
             with self.subTest(filename=filename):
                 steps = job["steps"]

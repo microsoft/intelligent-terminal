@@ -105,7 +105,7 @@ test('trusted checkout never activates candidate configuration or adds a repair 
         assert.match(job(compiled, id), /ref: \$\{\{ github\.workflow_sha \}\}/);
     assert.match(source, /edit: false/);
     assert.doesNotMatch(source, /push-to-pull-request-branch:|create-pull-request:|contents: write/);
-    assert.match(source, /add-comment:\r?\n {4}target: \$\{\{ needs\.prepare\.outputs\.pr_number \}\}\r?\n {4}max: 1/);
+    assert.match(source, /submit-pull-request-review:\r?\n {4}target: \$\{\{ needs\.prepare\.outputs\.pr_number \}\}\r?\n {4}max: 1\r?\n {4}allowed-events: \[COMMENT\]/);
     assert.match(source, /full comparison\r?\nbase and reviewed head SHAs/);
     assert.match(source, /blob\/<revision>\/<path>#L<line>/);
     assert.doesNotMatch(job(source, 'prepare'), /copilot-requests|engine:/);
@@ -130,9 +130,9 @@ test('hosted research prepares pinned source before inference without model shel
 test('source reviewers need no hosted tools locally and bind the same report tools before hosted execution', () => {
     const cases = [
         ['architecture-design', 'ghaw-pr-architecture-design', 'Architecture',
-            "['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']"],
+            "['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']"],
         ['globalization', 'ghaw-pr-globalization', 'Globalization',
-            "['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']"],
+            "['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']"],
     ];
     for (const [profile, workflow, label, hostedTools] of cases) {
         const load = path => fs.readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -358,12 +358,12 @@ test('selected reviewer can report insufficient evidence and the run fails visib
     const tools = JSON.parse(profile.match(/^tools: (\[.+\])$/m)[1].replaceAll("'", '"'));
     const manifest = JSON.parse(compiled.match(/^# gh-aw-manifest: (.+)$/m)[1]);
     assert.ok(tools.includes('read'));
-    assert.ok(manifest.mcp_servers.some(server => server.name === 'safeoutputs' && server.tools.includes('add_comment')));
+    assert.ok(manifest.mcp_servers.some(server => server.name === 'safeoutputs' && server.tools.includes('submit_pull_request_review')));
     assert.match(job(compiled, 'agent'), /"report_incomplete": \{/);
     assert.ok(!tools.some(tool => tool.startsWith('safeoutputs/')));
     const adapter = job(compiled, 'agent').split(/^      - /m)
         .find(step => step.includes('name: Bind hosted Architecture report tools'));
-    assert.match(adapter, /'safeoutputs\/add_comment', 'safeoutputs\/report_incomplete'/);
+    assert.match(adapter, /'safeoutputs\/submit_pull_request_review', 'safeoutputs\/report_incomplete'/);
 });
 
 test('only completed PR CI delivers review and branch serialization cannot cancel active inference', () => {
@@ -402,8 +402,11 @@ test('compiled publisher revalidates after detection and artifact setup before n
     assert.doesNotMatch(steps[handler], /\b(?:always|failure|cancelled)\(\)/);
     const config = steps[handler].match(/GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".*")\r?$/m);
     assert.ok(config);
-    const { add_comment } = JSON.parse(JSON.parse(config[1]));
-    assert.deepEqual(add_comment, { max: 1, target: '${{ needs.prepare.outputs.pr_number }}' });
+    const reportOutput = JSON.parse(JSON.parse(config[1])).submit_pull_request_review;
+    assert.equal(reportOutput.max, 1);
+    assert.equal(reportOutput.target, '${{ needs.prepare.outputs.pr_number }}');
+    assert.equal(reportOutput.commit_id, '${{ needs.prepare.outputs.head }}');
+    assert.deepEqual(reportOutput.allowed_events, ['COMMENT']);
     assert.match(publisher, /permissions:\r?\n {6}contents: read/);
 });
 
@@ -449,7 +452,7 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
         const environment = { env: { GITHUB_WORKSPACE: workspace, ...bindPrepareOutputs(step, {
             comparison_base: expected.base.sha, mode, pull: JSON.stringify(expected),
         }) } };
-        const report = { type: 'add_comment', body: '⚠️ Action needed: 2 LOW\n\n| Severity | Location |' };
+        const report = { type: 'submit_pull_request_review', body: '⚠️ Action needed: 2 LOW\n\n| Severity | Location |' };
         const incomplete = { type: 'report_incomplete', reason: 'Source unavailable' };
         const items = mutation === 'incomplete' ? [incomplete] : mutation === 'missing' ? [] :
             mutation === 'mixed' ? [report, incomplete] : [report];
@@ -470,6 +473,56 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
             assert.ok(published[0].body.includes(`\n\n## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})\n\n${report.body}\n\nWorkflow: https://github.com/example/project/actions/runs/321`));
             assert.match(published[0].body, new RegExp(`^<!-- ghaw-pr-architecture-design -->\\n<!-- reviewed-head: ${expected.head.sha} -->\\n<!-- comparison-base: ${expected.base.sha} -->\\n<!-- review-state: complete -->`));
             assert.equal(consumed, true);
+        }
+    }
+});
+
+test('Globalization publishes an exact-head no-action review only for a complete admitted result', async () => {
+    const lock = fs.readFileSync(new URL('../../../workflows/ghaw-pr-globalization.lock.yml', import.meta.url), 'utf8');
+    const step = job(lock, 'safe_outputs').split(/^      - /m)
+        .find(item => item.startsWith('name: Require one outcome and recheck live opt-in and PR identity'));
+    const execute = new AsyncFunction('github', 'context', 'process', 'require', stepScript(step));
+    const repo = { id: 4, full_name: 'example/project' };
+    const expected = { number: 2, state: 'open', draft: false,
+        base: { sha: 'b'.repeat(40), ref: 'main', repo },
+        head: { sha: 'a'.repeat(40), ref: 'feature', repo } };
+    const context = { payload: { repository: repo }, repo: { owner: 'example', repo: 'project' }, runId: 321 };
+    const require = createRequire(import.meta.url);
+    for (const state of ['clean', 'stale', 'late-stale', 'withdrawn', 'missing', 'incomplete']) {
+        const pr = { ...structuredClone(expected), labels: state === 'withdrawn' ? [] : [{ name: 'globalization-review' }] };
+        if (state === 'stale') pr.head.sha = 'c'.repeat(40);
+        const writes = [];
+        let snapshotRead = 0;
+        const github = {
+            paginate: async () => [{ event: 'labeled', label: { name: 'globalization-review' }, actor: { type: 'User', login: 'owner' } }],
+            rest: {
+                issues: { listEventsForTimeline() {} },
+                repos: { getCollaboratorPermissionLevel: async () => ({ data: { permission: 'write' } }) },
+                pulls: {
+                    get: async () => ({ data: ++snapshotRead > 1 && state === 'late-stale'
+                        ? { ...pr, head: { ...pr.head, sha: 'c'.repeat(40) } } : pr }),
+                    createReview: async review => {
+                        writes.push(review);
+                        return { data: { commit_id: review.commit_id, state: 'COMMENTED' } };
+                    },
+                },
+            },
+        };
+        const environment = { env: { GITHUB_WORKSPACE: workspace, EXPECTED_PULL: JSON.stringify(expected),
+            COMPARISON_BASE: expected.base.sha, GITHUB_RUN_ATTEMPT: '2' } };
+        const items = state === 'missing' ? [] : state === 'incomplete' ? [{ type: 'report_incomplete' }] :
+            [{ type: 'submit_pull_request_review', body: 'No action needed.' }];
+        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }), writeFileSync() {} } : require(module);
+        const pending = execute(github, context, environment, read);
+        if (state === 'clean' || state === 'incomplete') await pending;
+        else await assert.rejects(pending, /stale|opt-in|Missing Globalization/);
+        if (state === 'clean') {
+            assert.equal(writes.length, 1);
+            assert.equal(writes[0].event, 'COMMENT');
+            assert.equal(writes[0].commit_id, expected.head.sha);
+            assert.match(writes[0].body, /<!-- review-state: complete -->\n<!-- gh-aw-review-run: 321:2 -->\n\nNo action needed\.$/);
+        } else {
+            assert.deepEqual(writes, []);
         }
     }
 });
