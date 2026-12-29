@@ -7189,12 +7189,12 @@ async fn serve_helper(
         subs.remove(&helper_id);
     }
     state.helper_roles.lock().await.remove(&helper_id);
-    if let Some(agent) = handler.agent.get() {
-        agent.bound_helpers.lock().await.remove(&helper_id);
-    }
 
+    // Keep the provider bound while cleanup sends session/close. A concurrent
+    // catalog refresh can retire an obsolete provider as soon as it is unbound.
     let cleanup = cleanup_disconnected_helper(&handler).await;
     if let Some(agent) = handler.agent.get() {
+        agent.bound_helpers.lock().await.remove(&helper_id);
         retire_unbound_agent(&state, agent).await;
     }
 

@@ -195,6 +195,51 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Assert-FixtureSession $Choice $resumed
         $resumed.AcpSessionId | Should -Not -Be $original.AcpSessionId
     }
+    It 'Keeps a removed provider alive until its last disconnected helper finishes closing' {
+        $log = Join-Path $TestDrive 'disconnect.log'
+        $gate = Join-Path $TestDrive 'pause-disconnect'
+        $replacementLog = Join-Path $TestDrive 'replacement.log'
+        $command, $replacement = foreach ($path in $log, $replacementLog) {
+            $call = "& '$($fixture.Replace("'","''"))' -LogPath '$($path.Replace("'","''"))' -CloseGate '$($gate.Replace("'","''"))'"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
+            "cmd.exe /d /c pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
+        }
+        Set-WtSetting -App $script:app -Key acpCustomCommands -Value @($command) | Out-Null
+        $prior = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
+        New-WtTab -App $script:app -Command 'cmd.exe /d' -Title 'Disconnect cleanup' | Out-Null
+        Open-AgentPane -App $script:app | Out-Null
+        $pane = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $prior
+        Assert-FixtureSession pwsh $pane
+        Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text '/agent custom:cmd' | Out-Null
+        $target = Wait-Until -TimeoutSec 30 -Because 'the dedicated fixture owns the new session' -Condition {
+            if (Test-Path $log) {
+                Get-AgentPaneSessions -App $script:app | Where-Object {
+                    Select-String -LiteralPath $log -SimpleMatch "|session/new|$($_.AcpSessionId)|" -Quiet
+                } | Select-Object -First 1
+            }
+        }
+        $provider = Get-Process -Id ([int]($target.AcpSessionId -split '-')[1])
+        $helper = Get-CimInstance Win32_Process -Filter "ProcessId=$($target.HelperProcessId)"
+        if ($helper.ExecutablePath -ne $script:app.WtaPath -or $helper.CommandLine -notmatch '--connect-master') {
+            throw 'Expected the Dev helper for the disconnect fixture'
+        }
+        New-Item -ItemType File -Path $gate | Out-Null
+        try {
+            Stop-Process -Id $helper.ProcessId -ErrorAction Stop
+            Wait-Until -TimeoutSec 8 -Because 'master is closing the disconnected session' -Condition {
+                Select-String -LiteralPath $log -SimpleMatch "|session/close|$($target.AcpSessionId)" -Quiet
+            } | Out-Null
+            # Discovery of the replacement proves master processed the change, not just the host.
+            Set-WtSetting -App $script:app -Key acpCustomCommands -Value @($replacement) | Out-Null
+            Wait-Until -TimeoutSec 8 -Because 'master discovered the replacement while the old provider is closing' -Condition {
+                (Test-Path $replacementLog) -and (Select-String -LiteralPath $replacementLog -SimpleMatch '|initialize' -Quiet)
+            } | Out-Null
+            $provider.HasExited | Should -BeFalse -Because 'session/close is still pending'
+        } finally {
+            Remove-Item -LiteralPath $gate
+        }
+        $provider.WaitForExit(15000) | Should -BeTrue -Because 'no helper needs the removed provider after cleanup'
+    }
     It 'Retires a discovery process removed while initialize is pending' {
         $gate = Join-Path $TestDrive 'pause-init'
         $log = Join-Path $TestDrive 'pending.log'
