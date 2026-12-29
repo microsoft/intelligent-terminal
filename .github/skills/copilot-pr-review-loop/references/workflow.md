@@ -43,7 +43,7 @@ the pushed commit SHA.
 | 6 — Build + test per repo conventions | `task` (may fan out to several `explore` sub-agents for discovery) | 10 min | pass/fail + failure excerpts; **discovery first** — read `.github/instructions/*.md`, `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `package.json` scripts, `Makefile`, language tooling, AND recent CI workflow runs to learn the *actual* command set in use; THEN run those exact commands on the changed code | independent discovery axes (build tool / test runner / lint / spelling / format) can run as separate `explore` sub-agents in parallel; cache discovered commands per round |
 | 7 — Commit + push | _(parent)_ | n/a | parent runs `git commit` + `git push` directly | one focused commit per round; record the pushed SHA |
 | 8 — Reply (always) + resolve (threads only) | `general-purpose` drafts → _(parent)_ posts | draft 5 min | finding reference, action, and reply body per finding; use the thread script for inline findings only | The parent posts replies. Leave escalated threads open; see the [Conversation reply rules](#gh-aw-conversation-check) for findings without threads. |
-| 9 — Convergence verify | `explore` | 3 min | `02-check-review-status.ps1` JSON + independent HEAD-vs-`LatestCopilotReview.commitOid` sanity check | Require `Converged: true` and the [gh-aw conversation check](#gh-aw-conversation-check). Open threads may remain as explicit human hand-offs. |
+| 9 — Convergence verify | `explore` | 3 min | `02-check-review-status.ps1` JSON + independent HEAD-vs-`LatestCopilotReview.commitOid` sanity check | Require `Converged: true` and disposition published findings from the [Conversation check](#gh-aw-conversation-check). Report gh-aw coverage gaps without waiting. Open threads may remain as explicit human handoffs. |
 | 10 — Cleanup outdated (once after convergence) | _(parent)_ | n/a | `10-cleanup-outdated.ps1` | safety net only |
 
 When the cap is reached and the work is still `partial`, the parent
@@ -137,13 +137,11 @@ At step 9 in either mode, use the thread check's `HeadOid` for the report
 check. Re-fetch reports and return to triage if a current finding lacks a
 disposition. Before declaring convergence, confirm the live head and
 comparison base still match the checked snapshot; if either changed, rerun
-both checks. Check prerequisites, run
-and report delivery for applicable workflows. A pending prerequisite or run
-is pending; a failed run or missing required report is unavailable. Neither
-counts as a clean review. Do not wait for workflows that did not apply.
-Recheck pending runs within the step 9 budget. If a required report is still
-pending or unavailable, hand off with its status and any run link; do not declare
-convergence or run step 10.
+both checks. Check prerequisites, runs and report delivery for applicable
+workflows. Report a pending prerequisite or run as pending, and a failed run
+or missing required report as unavailable; include any run link. Neither is
+clean coverage, and neither delays Copilot convergence. Do not wait for new
+gh-aw reports or human comments. Address already-published current findings.
 
 ## Notes
 

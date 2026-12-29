@@ -79,6 +79,13 @@ With authority: domain repair → Validate → Commit + push → Reply/resolve �
 Recheck coverage and convergence → Optional authorized cleanup
 ```
 
+| Review source | Triage and fix | Wait for a new review? |
+| --- | --- | --- |
+| Copilot review comments | Triage against source; fix or decline with evidence. | Yes, for Copilot on the current head. |
+| Human comments | Check what is already posted; fix only if explicitly authorized, otherwise hand off. | No. |
+| gh-aw comments and reports | Check published current-head findings; verify and deduplicate them, then route valid fixes through PR Delivery. | No. Report pending or unavailable coverage separately, not as clean. |
+| CI checks (spelling, build, tests) | Inspect available results on the current head; fix failures caused by the PR, and report unrelated or pending results separately. | No, not as reviewer inputs. Required validation and readiness gates still apply. |
+
 **Build, test, and lint commands are NOT prescribed here.** Each
 step that runs them defers to the target repo's own conventions —
 `CONTRIBUTING.md`, `AGENTS.md`, `README`, `package.json`/`Makefile`/
@@ -86,11 +93,11 @@ language-specific tooling, or whatever the repo uses. The skill's job
 is the review loop; the repo's job is to tell us how it's built.
 
 The thread check is computed by [scripts/02-check-review-status.ps1](scripts/02-check-review-status.ps1).
-In either mode, `Converged: true` is necessary but not sufficient: also perform
-the [gh-aw Conversation check](references/workflow.md#gh-aw-conversation-check).
-Do **not** call `task_complete` before both checks pass; print the proof (`HeadOid`,
-`LatestCopilotReview.commitOid`, `submittedAt`) in the completion
-message.
+In either mode, check the thread result and disposition published findings
+using the [Conversation check](references/workflow.md#gh-aw-conversation-check).
+Missing gh-aw reports are coverage gaps, not a reason to wait. Print the
+Copilot proof (`HeadOid`, `LatestCopilotReview.commitOid`, `submittedAt`)
+and any remaining handoffs or coverage gaps.
 
 ## Gotchas
 
