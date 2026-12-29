@@ -21,8 +21,9 @@ choice from a better long-term direction.
 Start with the system's purpose and constraints. Do not assume the smallest
 patch is the best design.
 Use `.github/skills/architecture-design-review/SKILL.md` as the authoritative
-review method and report contract. Derive repository identities, conventions
-and available inspection tools from the target repository.
+review method and report contract, including its KISS, SOLID, DRY and MVVM
+decision lenses. Derive repository identities, conventions and available
+inspection tools from the target repository.
 
 ## Guidelines and Constraints
 

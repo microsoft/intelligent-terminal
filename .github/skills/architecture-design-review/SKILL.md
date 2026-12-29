@@ -87,9 +87,15 @@ with cosmetic suggestions or a file-by-file inventory.
 
 ## Design judgment
 
-Apply established principles and architectural patterns in the system's context.
-Justify judgments through requirements, ownership, dependencies and consumers.
-Compare with the baseline and distinguish introduced issues from existing debt.
+Use only the lenses that could change the recommendation. Compare with the
+baseline and distinguish introduced issues from existing debt.
+
+| Lens | Decision question | Required evidence |
+| --- | --- | --- |
+| KISS | Is there a simpler viable path that preserves the required contracts? | Compare the proposal with a concrete alternative. Show which steps, states or dependencies it removes, and how both paths meet the same caller and compatibility requirements. |
+| SOLID | Is an ownership or dependency decision causing a concrete problem for a consumer or a supported change? | Trace the affected responsibility to its owner, dependency and actual consumer. Show the coupling or change pressure and its consequence; do not score acronym letters or require a pattern for its own sake. |
+| DRY | Is the same rule or invariant maintained in more than one place for the same reason? | Cite the owners and consumers of the duplicated knowledge and a change that must be coordinated. Similar snippets with independent reasons to change do not establish duplication. |
+| MVVM | Does the view delegate behavior and state to the right owner, or does the behavior belong to the UI? | Trace the view through its command or binding to the state owner and update path. Check framework constraints before moving UI-only work such as focus, native control lifecycle or UI-thread dispatch. |
 
 ## On-demand architecture references
 
