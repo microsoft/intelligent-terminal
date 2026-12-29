@@ -35,7 +35,7 @@ function fixture() {
     const f = {
         repo, workflow, run, runs: [structuredClone(run)], pr, associated: [structuredClone(pr)], timeline: [],
         jobs, scope, head, base, merge, trusted, originalBase, context, calls: [],
-        permission: 'write', globalizationRuns: [], globalizationJobs: new Map(),
+        permission: 'write', globalizationRuns: [], legacyGlobalizationRuns: [], globalizationJobs: new Map(),
         commit: { sha: merge, parents: [{ sha: base }, { sha: head }] },
         comparison: { status: 'ahead' },
         trees: new Map([merge, base, head, originalBase].map(sha => [sha, structuredClone(tree)])),
@@ -58,7 +58,8 @@ function fixture() {
             actions: {
                 getWorkflow: call('getWorkflow', () => f.workflow),
                 listWorkflowRuns: call('listWorkflowRuns', ({ workflow_id }) => {
-                    if (workflow_id === 'ghaw-pr-globalization.lock.yml') return f.globalizationRuns;
+                    if (workflow_id === 'ghaw-pr-globalization-controller.yml') return f.globalizationRuns;
+                    if (workflow_id === 'ghaw-pr-globalization.lock.yml') return f.legacyGlobalizationRuns;
                     assert.equal(workflow_id, f.workflow.id);
                     return f.runs;
                 }, true),
@@ -272,8 +273,9 @@ test('label before CI waits on the pending lookup and the completion event picks
     Object.assign(f.run, { status: 'completed', conclusion: 'success' });
     f.runs[0] = structuredClone(f.run);
     assert.equal(await globalizationEligible(f, globalizationDelivery(f, 'workflow_run', 101)), true);
-    assert.deepEqual(f.calls.slice(-2), [
+    assert.deepEqual(f.calls.slice(-3), [
         ['getCollaboratorPermissionLevel', { ...f.repo, username: 'reviewer' }],
+        ['listWorkflowRuns', { ...f.repo, workflow_id: 'ghaw-pr-globalization-controller.yml', created: `>=${f.pr.created_at}`, per_page: 100 }],
         ['listWorkflowRuns', { ...f.repo, workflow_id: 'ghaw-pr-globalization.lock.yml', created: `>=${f.pr.created_at}`, per_page: 100 }],
     ]);
 });
@@ -343,15 +345,15 @@ test('the pre-agent recheck uses the admitted CI snapshot rather than a replacem
     assert.equal(await admitSourceReview(f.github, delivery, f.trusted, snapshots), undefined);
 });
 
-function recordGlobalizationRun(f, id, jobs, head = f.head) {
-    f.globalizationRuns.push({ id, status: 'completed', conclusion: 'success',
+function recordGlobalizationRun(f, id, jobs, head = f.head, runs = f.globalizationRuns) {
+    runs.push({ id, status: 'completed', conclusion: 'success',
         display_title: `Globalization review ${f.pr.head.ref} at ${head}` });
     f.globalizationJobs.set(id, jobs);
 }
 
 function engineJob({ runAttempt = 1, started = true } = {}) {
     return {
-        name: 'agent', run_attempt: runAttempt,
+        name: 'review / agent', run_attempt: runAttempt,
         steps: [{
             name: 'Execute GitHub Copilot CLI',
             started_at: started ? '2026-12-01T10:06:00Z' : null,
@@ -368,6 +370,13 @@ test('a same-head engine start from another delivery suppresses duplication even
 
     assert.equal(await globalizationEligible(f, globalizationDelivery(f, 'workflow_run', 101)), false);
     assert.deepEqual(f.calls.at(-1), ['listJobsForWorkflowRun', { ...f.repo, run_id: 100, filter: 'all', per_page: 100 }]);
+});
+
+test('a same-head direct worker before the caller migration still suppresses duplicate inference', async () => {
+    const f = fixture();
+    optIn(f);
+    recordGlobalizationRun(f, 100, [{ ...engineJob(), name: 'agent' }], f.head, f.legacyGlobalizationRuns);
+    assert.equal(await globalizationEligible(f, globalizationDelivery(f, 'workflow_run', 101)), false);
 });
 
 test('a started engine on another head does not suppress the current delivery', async () => {

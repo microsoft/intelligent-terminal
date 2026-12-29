@@ -101,18 +101,23 @@ export async function activeGlobalizationOptIn(github, context, pr, timeline) {
 // Check the actual inference step, not review comments: a clean review can noop.
 export async function globalizationAlreadyStarted(github, context, pr, runAttempt) {
     if (!Number.isSafeInteger(runAttempt) || runAttempt < 1) throw Error('Invalid Globalization run attempt.');
-    const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-        ...context.repo, workflow_id: 'ghaw-pr-globalization.lock.yml', created: `>=${pr.created_at}`, per_page: 100,
-    });
-    for (const run of runs.filter(run => run.display_title ===
-        `Globalization review ${pr.head.ref} at ${pr.head.sha}`)) {
-        const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-            ...context.repo, run_id: run.id, filter: 'all', per_page: 100,
+    for (const [workflow_id, agentJob] of [
+        ['ghaw-pr-globalization-controller.yml', 'review / agent'],
+        ['ghaw-pr-globalization.lock.yml', 'agent'],
+    ]) {
+        const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+            ...context.repo, workflow_id, created: `>=${pr.created_at}`, per_page: 100,
         });
-        if (jobs.some(job => job.name === 'agent' &&
-            (run.id !== context.runId || job.run_attempt < runAttempt) &&
-            job.steps?.some(step => step.name === 'Execute GitHub Copilot CLI' &&
-                step.started_at && step.conclusion !== 'skipped'))) return true;
+        for (const run of runs.filter(run => run.display_title ===
+            `Globalization review ${pr.head.ref} at ${pr.head.sha}`)) {
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: run.id, filter: 'all', per_page: 100,
+            });
+            if (jobs.some(job => job.name === agentJob &&
+                (run.id !== context.runId || job.run_attempt < runAttempt) &&
+                job.steps?.some(step => step.name === 'Execute GitHub Copilot CLI' &&
+                    step.started_at && step.conclusion !== 'skipped'))) return true;
+        }
     }
     return false;
 }

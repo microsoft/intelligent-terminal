@@ -1,0 +1,35 @@
+name: 'gh-aw PR review: Globalization'
+run-name: Globalization review ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }} at ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+
+on:
+  pull_request_target:
+    types: [labeled]
+    branches: [main]
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ghaw-pr-globalization-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  review:
+    if: >-
+      github.sha == github.workflow_sha &&
+      ((github.event_name == 'pull_request_target' && github.event.label.name == 'globalization-review' &&
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.id == github.repository_id))
+    uses: ./.github/workflows/ghaw-pr-globalization.lock.yml
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      copilot-requests: write
+      id-token: write # Activation and conclusion only in the callee.
+      issues: read
+      pull-requests: write

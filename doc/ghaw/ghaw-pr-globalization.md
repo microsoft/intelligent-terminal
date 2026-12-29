@@ -16,3 +16,17 @@ commit in the report and the CI attempt before using it. See the
 [workflow](../../.github/workflows/ghaw-pr-globalization.md) for admission and
 evidence handling, and the [skill](../../.github/skills/functional-globalization-review/SKILL.md)
 for the review method.
+
+The [trusted controller](../../.github/workflows/ghaw-pr-globalization-controller.yml)
+calls the worker at the same revision. Label events and successful PR CI
+completions share the branch-and-head queue. The worker checks the live PR,
+authorized opt-in, and exact CI attempt before inference.
+
+The detector-gated publisher accepts one complete normalized report and no
+ingestion errors or competing outcomes. Recognized tool probes may be filtered
+and recoverable JSON syntax may be repaired by gh-aw. A no-op is not a report;
+an incomplete result, unparseable or schema-invalid output, or duplicate report
+cannot publish. Only the publisher chooses the target, rechecks live opt-in
+and PR identity, and submits a non-blocking `COMMENT` at the admitted head.
+It reads the admission artifact from the same workflow run and attempt;
+a publication-only rerun without that attempt's admission will not post.
