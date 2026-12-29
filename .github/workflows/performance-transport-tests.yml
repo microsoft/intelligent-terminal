@@ -14,6 +14,23 @@ permissions:
   contents: read
 
 jobs:
+  dispatch-and-checkout:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Replay dispatch receipt and immutable worker checkout
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          node --test .github/scripts/ghaw-pr-performance/tests/controller.test.mjs \
+            .github/scripts/ghaw-pr-performance/tests/worker-checkout.test.mjs
+
   collect-summary:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id
     runs-on: ubuntu-latest
