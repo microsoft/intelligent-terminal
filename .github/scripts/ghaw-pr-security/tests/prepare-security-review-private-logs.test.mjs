@@ -601,7 +601,7 @@ test('uploaded, candidate, and symlinked private roots cannot receive native raw
             cpSync(join(serviceLogDir, 'server.log'), join(proof, 'private-safeoutputs-server.log'));
             cpSync(stderr, join(proof, 'private-safeoutputs-stdio.log'));
             writeFileSync(join(proof, 'runtime-proof.json'), JSON.stringify({
-              version: 1, pin: 'bc8c008a419c5b7a29df6f5641edd35fd1c6ea85',
+              version: 1, pin: '9271a1804551c0dc4fb0085a97979950aa2f8489',
               unchangedServiceSha256: createHash('sha256').update(readFileSync(join(options.safeOutputsRoot, service))).digest('hex'),
               pinnedOriginalHandlerSha256: PRIVATE_LOG_ASSETS.find(asset => asset.fixedNoop).sha256,
               normalizedHandlerSha256: createHash('sha256').update(readFileSync(join(options.safeOutputsRoot, 'safe_outputs_handlers.cjs'))).digest('hex'),

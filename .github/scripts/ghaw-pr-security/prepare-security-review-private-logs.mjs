@@ -11,7 +11,7 @@ export const PRIVATE_LOG_ASSETS = [
     needle: 'cp -rv "$SESSION_STATE_DIR"/. "$LOGS_DIR/" 2>/dev/null || true', count: 1, sessionCopy: true },
   { name: 'start_mcp_scripts_server.sh', sha256: '6cbbcc463da20cfcbeb85b9a31b67b53adb7002976f73d4febdab24e458b53a3',
     needle: '/tmp/gh-aw/mcp-scripts/logs', count: 6 },
-  { name: 'safe_outputs_handlers.cjs', sha256: '9b59060b83de9f1032f8a47fd028d63b619dbb31ec265a014f8ace08facc0f1c',
+  { name: 'safe_outputs_handlers.cjs', sha256: 'cf87f9e066014c53d53fccb6060b9397d223e5b04d81cd39ee6499ecd72612ef',
     needle: '  const defaultHandler = type => args => {\n    const entry = { ...(args || {}), type };', count: 1, fixedNoop: true },
 ];
 
