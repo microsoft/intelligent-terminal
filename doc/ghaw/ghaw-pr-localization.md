@@ -44,8 +44,10 @@ GitHub Actions check app and the linked controller run's workflow path
 controller sets check `external_id` to
 `ensure-localization:v1:<controller-run-id>:<attempt>:<state>`.
 Only `complete` with a successful check and controller run indicates a fresh,
-validated full or delta report. `skipped` and `incomplete` do not authorize
-intake. `complete` does not mean there were no findings.
+validated full or delta report. The required snapshot step must succeed with
+`PASS` or `FIXABLE` even when inference is skipped; a missing or failed
+snapshot is `incomplete`. Neither `skipped` nor `incomplete` authorizes intake
+of a new report. `complete` does not mean there were no findings.
 
 When consuming the bot-authored Conversation checkpoint, require the matching
 `<!-- ensure-localization -->`, exact `reviewed-head`, expected

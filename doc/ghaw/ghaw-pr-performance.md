@@ -12,7 +12,7 @@ does not edit product source or push to the PR.
 | Report worker | Read-only source and native evidence review; submits one bounded Markdown report. |
 | Controller | Same-repository, non-draft PR gating, immutable scope and delivery of the agent-written Markdown. |
 | [Workflow helpers](../../.github/scripts/ghaw-pr-performance) | CI receipt validation, report transport and workflow contract tests. |
-| Original reviewer | Decide how to address findings and validate any subsequent changes. |
+| [PR review loop](../../.github/skills/copilot-pr-review-loop/SKILL.md) | Triage findings and verify caller-authorized fixes. Hosted review does not apply them. |
 
 The agent supplies the findings table and checks. No script builds a second
 findings summary.
@@ -196,14 +196,3 @@ To exercise the CI producer with real Windows Clang-Tidy and Clippy, run
 developer shell with `PERFORMANCE_NATIVE_PROOF=1`. For nested local worktrees,
 set `PERFORMANCE_NATIVE_FIXTURE_ROOT` to a `Generated Files` directory beneath
 only one repository `.cargo` configuration; nested Cargo array aliases merge.
-
-## Historical evidence
-
-The [October 14 trial](https://github.com/yeelam-gordon/ghaw-pr-performance-private-20261014/pull/1)
-proved the previous native-tested implementation's agent, three Windows gates,
-exact-tree publication, bot result and cleanup. The model also promoted
-uncalled allocation advice to HIGH; that observation remains recorded.
-
-That trial used a synthetic one-test library and Luna test-model overrides.
-It does not prove production performance, Auto selection or the current
-report-only handoff. Historical artifacts are not rewritten.
