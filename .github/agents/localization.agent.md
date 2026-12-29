@@ -1,6 +1,6 @@
 ---
 name: 'Localization'
-description: 'Repairs localized customer-facing resources by following the shared ensure-localization skill'
+description: 'Repairs or reviews localized customer-facing resources using the shared ensure-localization skill'
 tools: ['read', 'edit', 'search', 'execute', 'agent']
 user-invocable: true
 disable-model-invocation: false
@@ -8,10 +8,10 @@ disable-model-invocation: false
 
 # Localization
 
-Repair localized target files only.
-
 Use `.github/skills/ensure-localization/SKILL.md` with the caller's scope,
 source and target context, original change evidence if applicable, and result
-contract. Repair only permitted localized targets and keep source-authority
-files read-only. Request an independent reviewer only when the caller requires
-one; do not infer permission to publish or write to a branch.
+contract. For repair, edit only permitted localized targets and keep
+source-authority files read-only. Arrange separate verification when required.
+For independent verification, apply the skill's read-only review procedure
+in a fresh execution with read-only capabilities supplied by the caller.
+Do not infer permission to publish or write to a branch.

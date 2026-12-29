@@ -121,17 +121,22 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair | Should -Match 'shared/localization-summary\.md'
         $repair | Should -Match 'independent review'
         $repair | Should -Match 'actual returned `PASS` before requesting any branch write'
-        $repair | Should -Match 'agent_type: "Localization Verifier"'
+        $repair | Should -Match 'agent_type: "localization-verification"`, `mode: "sync"'
         $repair | Should -Match '(?m)^  - \.github/agents/localization\.agent\.md\r?$'
-        $repair | Should -Match '(?m)^## agent: `localization-verifier`\r?\n\{\{#runtime-import \.github/agents/localization-verifier\.agent\.md\}\}'
-        $repair | Should -Match '(?m)^## end agent: `localization-verifier`\r?$'
-        $verifier = Get-Content -LiteralPath (Join-Path $script:workflowRoot '../agents/localization-verifier.agent.md') -Raw
-        $verifier | Should -Match "(?m)^name: 'Localization Verifier'\r?$"
-        $verifier | Should -Match "(?m)^tools: \['read', 'search', 'execute'\]\r?$"
-        $verifier | Should -Match 'Do not edit or delegate'
+        $agentRoot = Join-Path $script:workflowRoot '../agents'
+        @(Get-ChildItem -LiteralPath $agentRoot -Filter 'localization*.agent.md').Name |
+            Should -BeExactly 'localization.agent.md'
+        $profile = Get-Content -LiteralPath (Join-Path $agentRoot 'localization.agent.md') -Raw
+        $profile | Should -Match "(?m)^tools: \['read', 'edit', 'search', 'execute', 'agent'\]\r?$"
+        $verifier = [regex]::Match($repair, '(?ms)^## agent: `localization-verification`\r?\n(.*?)^## end agent: `localization-verification`\r?$').Groups[1].Value
+        $verifier | Should -Match '(?m)^name: localization-verification\r?$'
+        $verifier | Should -Match '(?m)^tools: \[view, grep, glob\]\r?$'
+        $verifier | Should -Match '(?m)^strict-tools-list: true\r?$'
+        $verifier | Should -Match '(?m)^user-invocable: false\r?$'
         $verifier | Should -Match 'ensure-localization/SKILL\.md'
         $lock | Should -Match 'GH_AW_AGENT_FILE: "\.github/agents/localization\.agent\.md"'
         $lock | Should -Match 'Restore inline sub-agents from activation artifact'
+        $lock | Should -Match '(?s)Restore inline sub-agents from activation artifact.*Bind trusted Localization profiles and original patches.*Execute GitHub Copilot CLI'
         $lock | Should -Match 'group: localization-expert-'
         $repair | Should -Not -Match 'localization-review-gate'
         $repair | Should -Match '(?s)allowed-files:.*src/cascadia/\*\*/Resources/\*\.resw.*tools/wta/locales/\*\.yml'
@@ -139,6 +144,23 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair | Should -Match 'fallback-as-pull-request: false'
         $repair | Should -Match 'needs\.agent\.result == ''success'''
         $lock | Should -Match '(?ms)^  safe_outputs:.*?permissions:\s+contents:\s+write\s+pull-requests:\s+read'
+    }
+
+    It 'captures original review and comparison patches before inference on a read-only mount' {
+        $repair = Get-Content -LiteralPath $script:repairPath -Raw
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
+        $repair | Should -Match '/localization-review:/tmp/gh-aw/localization-review:ro'
+        $lock | Should -Match '/localization-review:/tmp/gh-aw/localization-review:ro'
+        $compiledRun = [regex]::Match($lock, '(?m)^ +name: Bind trusted Localization profiles and original patches\r?\n +run: (".*")\r?$').Groups[1].Value |
+            ConvertFrom-Json
+        foreach ($workflow in @($repair, $compiledRun)) {
+            $workflow | Should -Match 'git restore --source="\$WORKFLOW_SHA" --worktree -- \.github/agents \.github/skills/ensure-localization'
+            $workflow | Should -Match 'cp -- \.github/skills/ensure-localization/SKILL\.md "\$evidence/SKILL\.md"'
+            $workflow | Should -Match '"\$REVIEW_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/review\.patch"'
+            $workflow | Should -Match '"\$COMPARISON_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/comparison\.patch"'
+        }
+        $repair | Should -Match 'actual final checker evidence'
+        $repair | Should -Match 'not a parent-selected patch'
     }
 
     It 'admits only successful same-repository PR CI before dispatch and does not restore fork workers' {

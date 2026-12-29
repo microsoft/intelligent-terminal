@@ -235,3 +235,21 @@ was discovered or that a translation is correct.
   the supported script interface.
 - A source-only, blocked, or excluded-file result is not a successful repair.
   Comment or fail honestly instead of pretending `PASS`.
+
+## Independent verification
+
+The caller supplies a fresh, read-only execution with no delegation or
+publication tools. Read the original patch independently, either from the
+supplied immutable endpoints or from an exact patch snapshot supplied by
+the caller. Re-derive expected keys and shipped counterparts using step 1
+and the caller's scope policy; a repairer's selected keys, repaired paths,
+summary and verdict are not scope evidence. In particular, check for missing
+targets and omitted or mismatched key blocks, not just for errors in the
+files the repairer changed.
+
+Review the final values for every scoped locale using the language-quality
+criteria above. Reuse actual final checker evidence only where it covers the
+independently derived scope (including historical evidence for deletions).
+Missing scope evidence, missing required check results, or denied or failed
+checker execution are `BLOCKED`, never `PASS`. Return only the verdict and
+concise findings to the caller.

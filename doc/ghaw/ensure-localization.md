@@ -15,12 +15,22 @@ owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/gh
 the worker loads them from the trusted workflow revision, and the controller
 uses the native verifier from its trusted checkout for snapshot-only checks.
 
-The [Localization agent](../../.github/agents/localization.agent.md) owns
-repair. It invokes [Localization Verifier](../../.github/agents/localization-verifier.agent.md)
-as a separate, read-only agent in fresh context. Both use `ensure-localization`,
-but the verifier independently derives the expected scope and cannot edit or
-delegate. Commit subjects still end in `[localization-expert]` so the
-controller can recognize completion commits across versions.
+The [Localization agent](../../.github/agents/localization.agent.md) is the
+only reusable profile. The hosted worker repairs first and then runs its
+`localization-verification` projection in a fresh native task. The projection
+can inspect files and search, but cannot run shell commands, edit, or
+delegate. It uses `ensure-localization` to derive expected scope from the
+original patches on a read-only mount, not the repairer's key list.
+
+The local `localization` selector still supports repair. The old standalone
+`localization-verifier` / `Localization Verifier` selector and profile path
+are removed, not aliases. For standalone verification, start a fresh caller
+with only file inspection and search tools and ask it to follow
+`ensure-localization`'s Independent verification procedure with the original
+patch and final checker evidence. Do not select ordinary `localization`
+without a runtime tool restriction and assume read-only access.
+Commit subjects still end in `[localization-expert]` so the controller can
+recognize completion commits across versions.
 
 The [worker](../../.github/workflows/ghaw-pr-localization.md) writes the
 [summary](../../.github/workflows/shared/localization-summary.md) for Actions
