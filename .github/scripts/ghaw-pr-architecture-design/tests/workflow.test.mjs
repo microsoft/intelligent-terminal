@@ -9,6 +9,7 @@ import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.md', import.meta.url), 'utf8');
 const compiled = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.lock.yml', import.meta.url), 'utf8');
+const caller = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design-controller.yml', import.meta.url), 'utf8');
 const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -27,7 +28,7 @@ function stepScript(step) {
 }
 
 function bindPrepareOutputs(step, outputs) {
-    return Object.fromEntries([...step.matchAll(/^ {10}([A-Z_]+): \$\{\{ needs\.prepare\.outputs\.(\w+) \}\}\r?$/gm)]
+    return Object.fromEntries([...step.matchAll(/^ {10}([A-Z_0-9]+): \$\{\{ needs\.prepare\.outputs\.(\w+) \}\}\r?$/gm)]
         .map(([, env, output]) => {
             assert.ok(Object.hasOwn(outputs, output), `Missing fixture prepare output ${output}`);
             return [env, outputs[output]];
@@ -66,22 +67,20 @@ test('compiled dependency graph gates inference and detection before publication
     }
 });
 
-test('activation binds the admitted PR identity and review range into the imported prompt', async () => {
+test('the compiled deferred prompt binds the admitted PR identity and review range before inference', () => {
     const outputs = { comparison_base: 'c'.repeat(40), review_base_sha: 'b'.repeat(40),
         mode: 'delta', pr_number: '42', head: 'a'.repeat(40) };
-    const steps = job(compiled, 'activation').split(/^      - /m);
-    const binding = steps.findIndex(step => step.startsWith('name: Bind admitted comparison base'));
-    const rendering = steps.findIndex(step => step.startsWith('name: Interpolate variables'));
-    assert.ok(binding > 0 && binding < rendering);
-    assert.ok(steps.slice(binding, rendering).some(step =>
-        step.includes('{{#runtime-import .github/workflows/ghaw-pr-architecture-design.md}}')));
-    const environment = {};
-    await new AsyncFunction('core', 'process', stepScript(steps[binding]))(
-        { exportVariable: (name, value) => { environment[name] = value; } },
-        { env: bindPrepareOutputs(steps[binding], outputs) });
+    const activation = job(compiled, 'activation');
+    const steps = job(compiled, 'agent').split(/^      - /m);
+    const binding = steps.findIndex(step => step.startsWith('name: Resolve deferred prompt expressions'));
+    assert.ok(binding > 0 && binding < steps.findIndex(step => step.startsWith('name: Execute GitHub Copilot CLI')));
+    const environment = bindPrepareOutputs(steps[binding], outputs);
+    const tokens = JSON.parse(activation.match(/deferredBindings: (\{[^\r\n]+?\}), authorExpressions:/)[1]);
     const prompt = source.slice(source.lastIndexOf('\n---') + 4).replaceAll('\r\n', '\n')
-        .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) =>
-            environment[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`] ?? original);
+        .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) => {
+            const token = tokens[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`];
+            return token && environment[token.replace(/^__|__$/g, '')] || original;
+        });
     assert.ok(prompt.includes(`Review PR ${outputs.pr_number} in `));
     assert.ok(prompt.includes(`comparison base \`${outputs.comparison_base}\``));
     assert.ok(prompt.includes(`reviewed head \`${outputs.head}\``));
@@ -103,7 +102,7 @@ test('trusted checkout never activates candidate configuration or adds a repair 
     assert.doesNotMatch(compiled, /ref:.*pull_request\.head/);
     assert.doesNotMatch(compiled, /ref:.*workflow_run\.(?:head_sha|head_branch)/);
     for (const id of ['prepare', 'agent', 'safe_outputs'])
-        assert.match(job(compiled, id), /ref: \$\{\{ github\.workflow_sha \}\}/);
+        assert.match(job(compiled, id), /ref: "?\$\{\{ github\.workflow_sha \}\}"?/);
     assert.match(source, /edit: false/);
     assert.doesNotMatch(source, /push-to-pull-request-branch:|create-pull-request:|contents: write/);
     assert.match(source, /submit-pull-request-review:\r?\n {4}target: \$\{\{ needs\.prepare\.outputs\.pr_number \}\}\r?\n {4}max: 1\r?\n {4}allowed-events: \[COMMENT\]/);
@@ -163,15 +162,26 @@ test('source reviewers need no hosted tools locally and bind the same report too
 test('the compiled gate rejects failed, non-PR and fork CI events before preparation', () => {
     const condition = job(compiled, 'prepare').match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
     assert.ok(condition);
-    const eligible = new Function('github', `return ${condition};`);
+    const format = (pattern, ...values) => pattern.replace(/\{(\d+)\}/g, (_, i) => values[i]);
+    const eligible = new Function('github', 'format', `return ${condition};`);
+    const common = { repository_id: 1, repository: 'owner/repo', event_name: 'workflow_run',
+        sha: 'trusted', workflow_sha: 'trusted',
+        workflow_ref: 'owner/repo/.github/workflows/ghaw-pr-architecture-design-controller.yml@refs/heads/main' };
     for (const [conclusion, event, id, result] of [
         ['success', 'pull_request', 1, true], ['success', 'pull_request', 2, false],
         ['success', 'push', 1, false], ['failure', 'pull_request', 1, false],
         ['cancelled', 'pull_request', 1, false], [null, 'pull_request', 1, false],
     ]) {
-        assert.equal(eligible({ repository_id: 1,
-            event: { workflow_run: { conclusion, event, head_repository: { id } } } }), result);
+        assert.equal(eligible({ ...common,
+            event: { repository: { default_branch: 'main' }, workflow_run: {
+                conclusion, event, head_repository: { id }, head_branch: 'feature/arbitrary-topic',
+            } } }, format), result);
     }
+    const event = { repository: { default_branch: 'main' }, workflow_run: {
+        conclusion: 'success', event: 'pull_request', head_repository: { id: 1 },
+    } };
+    assert.equal(eligible({ ...common, workflow_ref: common.workflow_ref.replace('@refs/heads/main', '@refs/heads/topic'), event }, format), false);
+    assert.equal(eligible({ ...common, workflow_sha: 'other', event }, format), false);
 });
 
 test('compiled preparation and worker bind the same live PR and CI attempt', async t => {
@@ -378,10 +388,11 @@ test('selected reviewer can report insufficient evidence and the run fails visib
 
 test('only completed PR CI delivers review and branch serialization cannot cancel active inference', () => {
     const trigger = compiled.match(/^on:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
-    assert.ok(trigger);
-    assert.match(trigger, /^ {2}workflow_run:\r?\n(?: {4}#[^\r\n]*\r?\n)* {4}types:\r?\n {6}- completed\r?\n {4}workflows:\r?\n {6}- PR CI\r?$/m);
-    assert.doesNotMatch(trigger, /^ {2}(?:pull_request(?:_target)?|workflow_dispatch):/m);
-    const concurrency = compiled.match(/^concurrency:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
+    assert.match(trigger, /^ {2}workflow_call:/m);
+    assert.doesNotMatch(trigger, /^ {2}(?:pull_request(?:_target)?|workflow_dispatch|workflow_run):/m);
+    assert.match(caller, /^  workflow_run:\r?\n    workflows: \['PR CI'\]\r?\n    types: \[completed\]/m);
+    assert.doesNotMatch(caller, /branches:|secrets: inherit/);
+    const concurrency = caller.match(/^concurrency:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
     assert.ok(concurrency);
     assert.match(concurrency, /cancel-in-progress: false/);
     const group = concurrency.match(/^ {2}group: (.+)$/m)?.[1];

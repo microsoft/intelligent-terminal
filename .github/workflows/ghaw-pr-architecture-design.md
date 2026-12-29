@@ -4,12 +4,14 @@ run-name: 'Architecture and Design Review'
 description: 'Read-only source-backed design review for materially sized same-repository PRs.'
 
 on:
-  workflow_run:
-    workflows: ['PR CI']
-    types: [completed]
+  workflow_call:
   roles: [admin, maintainer, write]
 
-if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
+if: >-
+  github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-architecture-design-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+  github.sha == github.workflow_sha && github.event_name == 'workflow_run' &&
+  github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+  github.event.workflow_run.head_repository.id == github.repository_id
 
 permissions:
   contents: read
@@ -52,7 +54,11 @@ sandbox:
 jobs:
   prepare:
     needs: []
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
+    if: >-
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-architecture-design-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -123,22 +129,6 @@ jobs:
   activation:
     needs: [prepare]
     if: needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip'
-    pre-steps:
-      - name: Bind admitted comparison base for prompt rendering
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        env:
-          COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
-          REVIEW_BASE: ${{ needs.prepare.outputs.review_base_sha }}
-          REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
-          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
-          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
-        with:
-          script: |
-            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE', process.env.COMPARISON_BASE);
-            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA', process.env.REVIEW_BASE);
-            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_MODE', process.env.REVIEW_MODE);
-            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER', process.env.PR_NUMBER);
-            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD', process.env.REVIEW_HEAD);
 
   agent:
     needs: [prepare]
@@ -282,10 +272,11 @@ safe-outputs:
     commit-id: ${{ needs.prepare.outputs.head }}
   noop:
     report-as-issue: false
-  missing-tool: false
-  missing-data: false
+  report-missing-tool: false
+  report-missing-data: false
   report-failure-as-issue: false
   report-failed-jobs: false
+  report-issues: false
   report-incomplete:
     create-issue: false
   threat-detection:
@@ -295,10 +286,6 @@ safe-outputs:
 
 timeout-minutes: 25
 max-ai-credits: 500
-concurrency:
-  group: ghaw-pr-architecture-design-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: false
-  queue: max
 ---
 
 # Architecture and design review
