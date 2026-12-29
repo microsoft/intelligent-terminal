@@ -36,5 +36,6 @@ namespace TerminalApp
 
         void ShutdownBackgroundServices();
         void DispatchHookLifecycle(Boolean startup);
+        void DispatchServicingHookCleanup();
     }
 }

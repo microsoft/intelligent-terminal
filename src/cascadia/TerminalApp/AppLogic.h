@@ -43,6 +43,7 @@ namespace winrt::TerminalApp::implementation
         void NotifyRootInitialized();
         void ShutdownBackgroundServices() noexcept;
         void DispatchHookLifecycle(bool startup) noexcept;
+        void DispatchServicingHookCleanup() noexcept;
         static bool DispatchSessionsEnabledHookLifecycle(std::wstring_view settingsPath) noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
@@ -93,6 +94,7 @@ namespace winrt::TerminalApp::implementation
         void _ProcessLazySettingsChanges();
         void _RegisterSettingsChange();
         void _RegisterAgentPolicyChange();
+        void _DispatchHookLifecycle(bool startup, bool servicing) noexcept;
         void _UpdateWtaServicePolicy();
 
         void _setupFolderPathEnvVar();

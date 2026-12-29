@@ -458,6 +458,29 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(size_t{ 5 }, processCreationAttempts.size());
         VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids= --no-session-management",
                          processCreationAttempts[4]);
+
+        processCreationAttempts.clear();
+        winrt::TerminalApp::implementation::WtaHookLifecycle servicing;
+        servicing.PrepareServicing(path, L"copilot", settingsPath, RecordHookWorker);
+        servicing.PrepareServicing(path, L"copilot", settingsPath, RecordHookWorker);
+        VERIFY_ARE_EQUAL(size_t{ 1 }, processCreationAttempts.size());
+        const auto prefix = L"\"" + path + L"\" hooks lifecycle --action prepare-servicing" + identity +
+                            L" --allowed-agent-ids=copilot --startup-settings-path \"" + settingsPath + L"\" --servicing-event ";
+        VERIFY_IS_TRUE(processCreationAttempts[0].starts_with(prefix));
+        const auto event = processCreationAttempts[0].substr(prefix.size());
+        wil::unique_handle signal{ OpenEventW(SYNCHRONIZE, FALSE, event.c_str()) };
+        VERIFY_IS_NOT_NULL(signal.get());
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_TIMEOUT), WaitForSingleObject(signal.get(), 0));
+        // The recorder never spawns a listener. Even so, signaling succeeds
+        // and ordinary cleanup retains the full current provider allowlist.
+        servicing.Dispatch(false, path, L"copilot,claude,codex", true, {}, RecordHookWorker, true);
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(signal.get(), 0));
+        VERIFY_ARE_EQUAL(size_t{ 2 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids=copilot,claude,codex",
+                         processCreationAttempts[1]);
+        servicing.Dispatch(false, path, L"copilot", true, {}, RecordHookWorker);
+        servicing.Dispatch(false, path, L"copilot", true, {}, RecordHookWorker, true);
+        VERIFY_ARE_EQUAL(size_t{ 2 }, processCreationAttempts.size());
     }
 
     void SharedWtaTests::HookWorkerFailurePreservesMasterFallback()

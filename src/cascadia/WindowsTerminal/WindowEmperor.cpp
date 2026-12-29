@@ -1484,7 +1484,14 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             {
                 // Windows may end the process as soon as we return. Dispatch
                 // now, without waiting for the worker or the master to exit.
-                _app.Logic().DispatchHookLifecycle(false);
+                if ((lParam & ENDSESSION_CLOSEAPP) != 0)
+                {
+                    _app.Logic().DispatchServicingHookCleanup();
+                }
+                else
+                {
+                    _app.Logic().DispatchHookLifecycle(false);
+                }
                 LOG_IF_FAILED(TerminalProtocolComServer::s_StopHookListening());
                 _finalizeSessionPersistence();
                 _skipPersistence = true;

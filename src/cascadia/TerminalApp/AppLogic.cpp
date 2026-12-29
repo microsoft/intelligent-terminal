@@ -191,6 +191,11 @@ namespace winrt::TerminalApp::implementation
     }
 
     void AppLogic::DispatchHookLifecycle(const bool startup) noexcept
+    {
+        _DispatchHookLifecycle(startup, false);
+    }
+
+    void AppLogic::_DispatchHookLifecycle(const bool startup, const bool servicing) noexcept
     try
     {
         if (const auto wtaPath = _HookLifecycleWorkerPath(); !wtaPath.empty())
@@ -200,10 +205,22 @@ namespace winrt::TerminalApp::implementation
                                                         wtaPath,
                                                         ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(),
                                                         _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled(),
-                                                        settingsPath.c_str());
+                                                        settingsPath.c_str(),
+                                                        CreateProcessW,
+                                                        servicing);
+            if (startup && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+            {
+                SharedWta::Instance().HookLifecycle.PrepareServicing(
+                    wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), settingsPath.c_str());
+            }
         }
     }
     CATCH_LOG()
+
+    void AppLogic::DispatchServicingHookCleanup() noexcept
+    {
+        _DispatchHookLifecycle(false, true);
+    }
 
     bool AppLogic::DispatchSessionsEnabledHookLifecycle(const std::wstring_view settingsPath) noexcept
     try

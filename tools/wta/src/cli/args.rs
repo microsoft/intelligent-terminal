@@ -660,6 +660,8 @@ pub(crate) enum HooksAction {
         settings_path: Option<std::path::PathBuf>,
         #[arg(long, conflicts_with = "settings_path")]
         startup_settings_path: Option<std::path::PathBuf>,
+        #[arg(long)]
+        servicing_event: Option<String>,
     },
     #[command(hide = true)]
     RefreshMarketplaces,
@@ -713,6 +715,7 @@ pub(crate) enum HooksAction {
 pub(crate) enum HookLifecycleAction {
     Startup,
     Shutdown,
+    PrepareServicing,
 }
 
 /// `--cli` filter for `wta hooks uninstall`.

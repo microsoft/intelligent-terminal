@@ -50,6 +50,9 @@ use super::{
 };
 use crate::{cli::args::HookLifecycleAction, protocol::acp::process::ProcessJob};
 
+mod servicing;
+pub(crate) use servicing::prepare_servicing;
+
 const KINDS: [CliKind; 3] = [CliKind::Copilot, CliKind::Claude, CliKind::Codex];
 const OFFICIAL: &str = "Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
 const DEV: &str = "IntelligentTerminal_rd9vj3e6a2mbr";
@@ -68,12 +71,14 @@ async fn acquire_for_lifecycle<T>(
     let wait_until = match action {
         HookLifecycleAction::Startup => started + BUDGET + Duration::from_secs(1),
         HookLifecycleAction::Shutdown => started + BUDGET,
+        HookLifecycleAction::PrepareServicing => return None,
     };
     while Instant::now() < wait_until {
         if let Some(locks) = try_acquire() {
             let deadline = match action {
                 HookLifecycleAction::Startup => Instant::now() + BUDGET,
                 HookLifecycleAction::Shutdown => wait_until,
+                HookLifecycleAction::PrepareServicing => return None,
             };
             return Some((locks, deadline));
         }
@@ -160,6 +165,8 @@ struct OwnerIntent {
 struct State {
     owners: BTreeMap<u32, OwnerIntent>,
     pending: BTreeMap<String, Receipt>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    servicing: BTreeMap<String, servicing::Attempt>,
 }
 
 fn receipt_key(kind: CliKind, profile: &Path) -> String {
@@ -339,6 +346,23 @@ fn run_inner(
         (locks, deadline)
     };
     runtime.block_on(async {
+        if !shutting_down && is_allowed(CliKind::Copilot, allowed) {
+            if !timeout_at(
+                deadline,
+                servicing::reconcile(&state_path, &mut state, &identity),
+            )
+            .await
+            .is_ok_and(|result| result.is_ok())
+            {
+                // An incomplete receipt adoption is not permission to
+                // restore. Continue ordinary startup from the durable state.
+                if let Ok(saved) = load(&state_path) {
+                    state = saved;
+                } else {
+                    return;
+                }
+            }
+        }
         let work = if shutting_down {
             KINDS
                 .into_iter()
@@ -565,6 +589,66 @@ fn codex_has_sibling(config: &toml::Table) -> io::Result<bool> {
     }))
 }
 
+fn copilot_force_inventory_is_safe(settings: &Value, legacy: &Value) -> bool {
+    fn belongs_to_local(id: &str) -> bool {
+        id.rsplit_once('@')
+            .is_some_and(|(_, marketplace)| marketplace.eq_ignore_ascii_case(MARKETPLACE_NAME))
+    }
+
+    // With no catalog, the CLI cannot enumerate live dependents. Force can
+    // erase enabled siblings, so even a disabled or ambiguous sibling blocks
+    // removal. A legacy registration or copied install is not ours to remove.
+    [settings, legacy].into_iter().all(|config| {
+        config.is_object()
+            && config.get("enabledPlugins").is_none_or(|entries| {
+                entries.as_object().is_some_and(|entries| {
+                    entries
+                        .keys()
+                        .all(|id| id == PLUGIN || !belongs_to_local(id))
+                })
+            })
+            && config.get("installedPlugins").is_none_or(|rows| {
+                rows.as_array().is_some_and(|rows| {
+                    rows.iter().all(|row| {
+                        row["marketplace"]
+                            .as_str()
+                            .is_some_and(|name| !name.eq_ignore_ascii_case(MARKETPLACE_NAME))
+                    })
+                })
+            })
+    }) && legacy
+        .get("enabledPlugins")
+        .is_none_or(|entries| entries.get(PLUGIN).is_none())
+        && legacy.get("extraKnownMarketplaces").is_none_or(|entries| {
+            entries.as_object().is_some_and(|entries| {
+                entries
+                    .keys()
+                    .all(|name| !name.eq_ignore_ascii_case(MARKETPLACE_NAME))
+            })
+        })
+        && settings["extraKnownMarketplaces"]
+            .as_object()
+            .is_some_and(|entries| {
+                entries.keys().all(|name| {
+                    name == MARKETPLACE_NAME || !name.eq_ignore_ascii_case(MARKETPLACE_NAME)
+                })
+            })
+}
+
+fn copilot_force_expected(mut settings: Value, enabled: bool) -> io::Result<Value> {
+    settings["extraKnownMarketplaces"]
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .remove(MARKETPLACE_NAME);
+    if enabled {
+        settings["enabledPlugins"]
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(PLUGIN);
+    }
+    Ok(settings)
+}
+
 struct Provider {
     kind: CliKind,
     exe: PathBuf,
@@ -576,12 +660,16 @@ struct Provider {
 
 impl Provider {
     async fn call(&self, args: &[&str]) -> io::Result<Vec<u8>> {
+        self.call_from(&self.source, args).await
+    }
+
+    async fn call_from(&self, cwd: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
         let mut cmd = Command::new(&self.exe);
         #[cfg(test)]
         if let Some(env) = &self.fixture_env {
             cmd.env_clear().envs(env);
         }
-        cmd.current_dir(&self.source)
+        cmd.current_dir(cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -819,12 +907,16 @@ impl Provider {
     }
 
     async fn effective_source_present(&self) -> io::Result<bool> {
+        self.effective_source_present_from(&self.source).await
+    }
+
+    async fn effective_source_present_from(&self, cwd: &Path) -> io::Result<bool> {
         let args: &[&str] = if self.kind == CliKind::Codex {
             &["plugin", "marketplace", "list"]
         } else {
             &["plugin", "marketplace", "list", "--json"]
         };
-        let out = self.call(args).await?;
+        let out = self.call_from(cwd, args).await?;
         let path = if self.kind == CliKind::Codex {
             let (registered, path) = super::parse_codex_marketplace_list(
                 std::str::from_utf8(&out).map_err(|_| invalid())?,
@@ -891,6 +983,76 @@ impl Provider {
         }
     }
 
+    fn copilot_catalog_is_gone(&self) -> bool {
+        // Loss of the directory itself, not malformed catalog content,
+        // denied access or an unsupported provider.
+        self.kind == CliKind::Copilot
+            && self
+                .source
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    }
+
+    /// Only called after native readback verified this exact owned registration
+    /// while its single-plugin catalog was still readable.
+    async fn force_unregister_lost_copilot_catalog(
+        &self,
+        verified: &Snapshot,
+        permitted: impl Fn() -> bool,
+    ) -> io::Result<Snapshot> {
+        let inventory = || {
+            let settings =
+                read_copilot_settings(&self.profile.join("settings.json"))?.ok_or_else(invalid)?;
+            let legacy = read_copilot_settings(&self.profile.join("config.json"))?
+                .unwrap_or_else(|| serde_json::json!({}));
+            Ok::<_, io::Error>((settings, legacy))
+        };
+        if !self.copilot_catalog_is_gone()
+            || !permitted()
+            || !verified.registered
+            || verified.preference.is_none()
+        {
+            return Err(invalid());
+        }
+        let (settings, legacy) = inventory()?;
+        let (source, observed) = self.registration(false)?;
+        if observed != *verified
+            || !source.is_some_and(|source| paths_equivalent(&source, &self.source))
+            || !copilot_force_inventory_is_safe(&settings, &legacy)
+            || !self.effective_source_present_from(&self.profile).await?
+            || !self.copilot_catalog_is_gone()
+            || !permitted()
+            || inventory()? != (settings.clone(), legacy.clone())
+        {
+            return Err(invalid());
+        }
+        // The lease serializes WTA workers, not direct provider writes.
+        // Copilot has no compare-and-remove option, so keep the exact
+        // registration and inventory checks immediately before invocation.
+        self.call_from(
+            &self.profile,
+            &[
+                "plugin",
+                "marketplace",
+                "remove",
+                MARKETPLACE_NAME,
+                "--force",
+            ],
+        )
+        .await?;
+        // Current Copilot removes a true flag but retains a false one.
+        // Accept only that exact change and preserve unrelated registrations.
+        let expected = copilot_force_expected(settings, verified.preference == Some(true))?;
+        let (source, after) = self.registration(false)?;
+        if source.is_some()
+            || self.effective_source_present_from(&self.profile).await?
+            || inventory()? != (expected, legacy)
+        {
+            return Err(invalid());
+        }
+        Ok(after)
+    }
+
     async fn register(&self, before: &Snapshot) -> io::Result<Snapshot> {
         let source = self.source.to_str().ok_or_else(invalid)?;
         let args: &[&str] = if self.kind == CliKind::Claude {
@@ -929,6 +1091,30 @@ fn confirms_plugin_removal(
             CliKind::Copilot => after.preference == Some(false) && installed == Installed::Disabled,
             _ => after.preference.is_none() && installed == Installed::Missing,
         }
+}
+
+async fn finish_lost_catalog_cleanup(
+    provider: &Provider,
+    path: &Path,
+    state: &mut State,
+    key: &str,
+    verified: &Snapshot,
+    permitted: impl Fn() -> bool,
+) -> io::Result<()> {
+    if !state.pending.contains_key(key) {
+        return Err(invalid());
+    }
+    // The pre-existing write-ahead receipt still describes the ordinary
+    // cleanup. Do not turn a rejected or interrupted force attempt into
+    // permission to re-enable a plugin.
+    let after = provider
+        .force_unregister_lost_copilot_catalog(verified, permitted)
+        .await?;
+    let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
+    receipt.after = Some(after);
+    receipt.plugin_removal_pending = false;
+    receipt.unregister_pending = false;
+    save(path, state)
 }
 
 async fn change_provider(
@@ -1017,9 +1203,15 @@ async fn change_provider(
     provider.assert_source(&before).await?;
     let installed = provider.plugin().await?;
     if shutdown {
+        let permitted = || {
+            restore_allowed()
+                && !other_host_exists(owner)
+                && active_profile(kind)
+                    .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
+        };
         if state.pending.contains_key(key)
             || !provider.can_begin_cleanup(&before, installed)
-            || other_host_exists(owner)
+            || !permitted()
             || provider.snapshot()? != before
         {
             return Ok(());
@@ -1035,10 +1227,11 @@ async fn change_provider(
             },
         );
         save(path, state)?;
-        if !crate::cli::native_agent::hooks_allowed(kind.name())
-            || other_host_exists(owner)
-            || provider.snapshot()? != before
-        {
+        if provider.copilot_catalog_is_gone() {
+            return finish_lost_catalog_cleanup(&provider, path, state, key, &before, permitted)
+                .await;
+        }
+        if !permitted() || provider.snapshot()? != before {
             state.pending.remove(key);
             return save(path, state);
         }
@@ -1048,7 +1241,15 @@ async fn change_provider(
             CliKind::Codex => &["plugin", "remove", PLUGIN],
             _ => return Err(invalid()),
         };
-        provider.call(args).await?;
+        if let Err(error) = provider.call(args).await {
+            if provider.copilot_catalog_is_gone() {
+                return finish_lost_catalog_cleanup(
+                    &provider, path, state, key, &before, permitted,
+                )
+                .await;
+            }
+            return Err(error);
+        }
         let after = provider.snapshot()?;
         if !confirms_plugin_removal(kind, &before, &after, provider.plugin().await?)
             || provider.snapshot()? != after
@@ -1061,11 +1262,18 @@ async fn change_provider(
         save(path, state)?;
         // The CLI readback rejects listed dependents. Codex only lists manifest
         // entries, so also check persisted plugins before unregistering.
-        provider.assert_source(&after).await?;
-        if other_host_exists(owner)
-            || !crate::cli::native_agent::hooks_allowed(kind.name())
-            || provider.snapshot()? != after
-        {
+        if provider.copilot_catalog_is_gone() {
+            return finish_lost_catalog_cleanup(&provider, path, state, key, &after, permitted)
+                .await;
+        }
+        if let Err(error) = provider.assert_source(&after).await {
+            if provider.copilot_catalog_is_gone() {
+                return finish_lost_catalog_cleanup(&provider, path, state, key, &after, permitted)
+                    .await;
+            }
+            return Err(error);
+        }
+        if !permitted() {
             return Ok(());
         }
         state
@@ -1074,7 +1282,11 @@ async fn change_provider(
             .ok_or_else(invalid)?
             .unregister_pending = true;
         save(path, state)?;
-        if other_host_exists(owner)
+        if provider.copilot_catalog_is_gone() {
+            return finish_lost_catalog_cleanup(&provider, path, state, key, &after, permitted)
+                .await;
+        }
+        if !permitted()
             || !provider
                 .snapshot_with_dependency_check(true)
                 .is_ok_and(|seen| seen == after)
@@ -1086,7 +1298,14 @@ async fn change_provider(
                 .unregister_pending = false;
             return save(path, state);
         }
-        let absent = provider.unregister(&after).await?;
+        let absent = match provider.unregister(&after).await {
+            Ok(absent) => absent,
+            Err(_) if provider.copilot_catalog_is_gone() => {
+                return finish_lost_catalog_cleanup(&provider, path, state, key, &after, permitted)
+                    .await;
+            }
+            Err(error) => return Err(error),
+        };
         let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
         receipt.after = Some(absent);
         receipt.unregister_pending = false;
@@ -2356,6 +2575,7 @@ enabled = false
                         no_session_management,
                         settings_path,
                         startup_settings_path,
+                        servicing_event: None,
                     },
             }) = cli.command
             else {
@@ -2705,7 +2925,7 @@ enabled = false
             fixture_env: Some(env),
         };
         let sibling = make_catalog("sibling", "fixture-sibling");
-        tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::time::timeout(Duration::from_secs(90), async {
             provider
                 .call(&["plugin", "marketplace", "add", sibling.to_str().unwrap()])
                 .await
@@ -2844,8 +3064,120 @@ enabled = false
                 .unwrap();
             assert!(String::from_utf8_lossy(&listings).contains("fixture-sibling"));
             assert!(String::from_utf8_lossy(&listings).contains("fixture-new-sibling"));
+
+            let verified = upgraded.snapshot().unwrap();
+            assert!(upgraded.can_begin_cleanup(&verified, upgraded.plugin().await.unwrap()));
+            upgraded.assert_source(&verified).await.unwrap();
+            // Negative controls: no force with a readable catalog or changed policy.
+            assert!(upgraded
+                .force_unregister_lost_copilot_catalog(&verified, || true)
+                .await
+                .is_err());
+            fs::remove_dir_all(&upgraded.source).unwrap();
+            assert!(upgraded
+                .force_unregister_lost_copilot_catalog(&verified, || false)
+                .await
+                .is_err());
+            assert_eq!(upgraded.registration(false).unwrap().1, verified);
+
+            let ledger = root.join("state-v2.json");
+            let mut state = State::default();
+            let key = state.receipt_key(CliKind::Copilot, &upgraded.profile);
+            state.pending.insert(
+                key.clone(),
+                Receipt {
+                    profile: upgraded.profile.clone(),
+                    source: upgraded.source.clone(),
+                    after: None,
+                    plugin_removal_pending: true,
+                    unregister_pending: false,
+                },
+            );
+            finish_lost_catalog_cleanup(&upgraded, &ledger, &mut state, &key, &verified, || true)
+                .await
+                .unwrap();
+            let state = load(&ledger).unwrap();
+            let receipt = state.pending.get(&key).unwrap();
+            let absent = receipt.after.as_ref().unwrap();
+            assert!(!receipt.plugin_removal_pending && !receipt.unregister_pending);
+            assert_eq!(*absent, Snapshot::default());
+
+            let next = Provider {
+                source: make_catalog("next-current", MARKETPLACE_NAME),
+                ..upgraded
+            };
+            assert!(may_restore(
+                receipt,
+                &next.snapshot().unwrap(),
+                next.plugin().await.unwrap(),
+                false,
+                false,
+            ));
+            next.register(absent).await.unwrap();
+            next.call(&["plugin", "install", PLUGIN]).await.unwrap();
+            assert!(next.plugin().await.unwrap() == Installed::Enabled);
+            let peer_listings = next
+                .call(&["plugin", "marketplace", "list", "--json"])
+                .await
+                .unwrap();
+            for name in ["fixture-sibling", "fixture-new-sibling"] {
+                assert!(String::from_utf8_lossy(&peer_listings).contains(name));
+            }
+
+            // A user opt-out must not match our previously verified enabled
+            // snapshot. If native uninstall was verified instead, the same
+            // false flag must remain false even when force removes the source.
+            let enabled = next.snapshot().unwrap();
+            next.call(&["plugin", "uninstall", PLUGIN]).await.unwrap();
+            let disabled = next.snapshot().unwrap();
+            assert!(confirms_plugin_removal(
+                CliKind::Copilot,
+                &enabled,
+                &disabled,
+                next.plugin().await.unwrap(),
+            ));
+            next.assert_source(&disabled).await.unwrap();
+            fs::remove_dir_all(&next.source).unwrap();
+            assert!(next
+                .force_unregister_lost_copilot_catalog(&enabled, || true)
+                .await
+                .is_err());
+            assert_eq!(next.registration(false).unwrap().1, disabled);
+            let absent = next
+                .force_unregister_lost_copilot_catalog(&disabled, || true)
+                .await
+                .unwrap();
+            assert!(!absent.registered);
+            assert_eq!(absent.preference, Some(false));
         })
         .await
         .unwrap();
+    }
+
+    #[test]
+    fn lost_copilot_catalog_force_rejects_persisted_dependents_and_ambiguous_inventory() {
+        let settings = serde_json::json!({
+            "extraKnownMarketplaces": { "wt-local": {}, "other": {} },
+            "enabledPlugins": { (PLUGIN): true, "peer@other": true },
+        });
+        let empty = serde_json::json!({});
+        assert!(copilot_force_inventory_is_safe(&settings, &empty));
+        for (id, state) in [
+            ("same-sibling@wt-local", true),
+            ("same-sibling@WT-LOCAL", false),
+            ("WT-AGENT-HOOKS@wt-local", true),
+        ] {
+            let mut with_sibling = settings.clone();
+            with_sibling["enabledPlugins"][id] = state.into();
+            assert!(!copilot_force_inventory_is_safe(&with_sibling, &empty));
+        }
+        for legacy in [
+            serde_json::json!({"enabledPlugins": []}),
+            serde_json::json!({"enabledPlugins": { "same-sibling@wt-local": false }}),
+            serde_json::json!({"extraKnownMarketplaces": { "WT-LOCAL": {} }}),
+            serde_json::json!({"installedPlugins": [{ "marketplace": "wt-local", "enabled": false }]}),
+        ] {
+            assert!(!copilot_force_inventory_is_safe(&settings, &legacy));
+        }
     }
 }
