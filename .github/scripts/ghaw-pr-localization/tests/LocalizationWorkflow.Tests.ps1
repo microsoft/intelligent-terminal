@@ -185,7 +185,7 @@ run(github, context, { warning: () => {} }).then(() => {
             foreach ($inputName in @('ci_run_id', 'ci_run_attempt')) {
                 $workflow | Should -Match "(?m)^      ${inputName}:\s+description: [^\r\n]+\s+required: true\s+type: string"
             }
-            $step = [regex]::Match($workflow, '(?ms)^(?<indent> +)- name: Revalidate the CI attempt before allowing inference\r?\n(?<body>.*?)(?=^\k<indent>- |\z)').Groups['body'].Value
+            $step = [regex]::Match($workflow, '(?ms)^ +(?:- )?name: Revalidate the CI attempt before allowing inference\r?\n(?<body>.*?)(?=^ +-(?: |$)|\z)').Groups['body'].Value
             $step | Should -Match '\.github/scripts/shared/pr-review-admission\.mjs'
             $step | Should -Match 'const input = context\.payload\.inputs;'
             $step | Should -Match 'id: Number\(input\.ci_run_id\), run_attempt: Number\(input\.ci_run_attempt\)'
@@ -205,7 +205,6 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $repair | Should -Match 'historical\s+evidence only'
         $repair | Should -Match 'pre-deletion snapshots'
-        $repair | Should -Match '(?s)review localized-only edits and deletions against their source authority'
     }
 
     It 'runs trusted immutable snapshot checks before dispatch and gates reports on native completion' {

@@ -106,6 +106,74 @@ jobs:
       - name: Confirm performance comparison unavailable
         if: github.event_name == 'pull_request' && steps.scope.outputs.comparison_base_sha == ''
         run: echo "Native builds will run without scoped performance diagnostics."
+      - name: Check out source-review evidence tools
+        id: source-tools
+        if: steps.scope.outputs.comparison_base_sha != '' && github.event.pull_request.head.repo.id == github.repository_id
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/ghaw-pr-architecture-design/architecture-design-review.mjs
+            .github/scripts/shared/review-snapshot.mjs
+            .github/scripts/ghaw-pr-localization/verify-localization.ps1
+            .github/skills/ensure-localization/scripts/localization_checks.ps1
+          sparse-checkout-cone-mode: false
+      - name: Collect exact-head source-review scope
+        id: source-scope
+        if: steps.source-tools.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPARISON_BASE_SHA: ${{ steps.scope.outputs.comparison_base_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or
+              $env:COMPARISON_BASE_SHA -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:EXPECTED_HEAD_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source evidence endpoints.' }
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch `
+            --depth=1 --no-tags --no-recurse-submodules origin $env:COMPARISON_BASE_SHA $env:EXPECTED_HEAD_SHA
+          try {
+            $architecture = node --input-type=module -e '
+              import { readAreaTouches } from "./.github/scripts/ghaw-pr-architecture-design/architecture-design-review.mjs";
+              console.log(JSON.stringify(readAreaTouches(process.env.COMPARISON_BASE_SHA, process.env.EXPECTED_HEAD_SHA)));
+            ' | ConvertFrom-Json -AsHashtable
+          } catch { $architecture = @{ status = 'unavailable'; reason = 'Immutable change list could not be counted.' } }
+          try {
+            $localization = & .github/scripts/ghaw-pr-localization/verify-localization.ps1 `
+              -ComparisonBase $env:COMPARISON_BASE_SHA -ExpectedHead $env:EXPECTED_HEAD_SHA `
+              -SnapshotDirectory (Join-Path $env:RUNNER_TEMP 'ci-resource-scope') -Inventory | ConvertFrom-Json -AsHashtable
+          } catch { $localization = @{ status = 'unavailable'; reason = 'Immutable resource inventory could not be produced.' } }
+          $evidence = @{
+            version = 1; repository = $env:GITHUB_REPOSITORY; prNumber = [int]$env:PR_NUMBER
+            headSha = $env:EXPECTED_HEAD_SHA; comparisonBase = $env:COMPARISON_BASE_SHA
+            runId = $env:GITHUB_RUN_ID; runAttempt = [int]$env:GITHUB_RUN_ATTEMPT
+            data = @{ architecture = $architecture; localization = $localization }
+          } | ConvertTo-Json -Depth 14 -Compress
+          $architectureSummary = if ($null -ne $architecture.changedFiles) {
+            $areas = @($architecture.areaTouches.GetEnumerator() | ForEach-Object { "$($_.Key): $($_.Value)" }) -join '; '
+            "Architecture routing: $($architecture.changedFiles) changed files; $($architecture.unmappedFiles) with unmapped paths. Area touches: $areas"
+          } else { 'Architecture routing evidence unavailable.' }
+          $localizationSummary = if ($localization.counts) {
+            $counts = $localization.counts
+            "Localization ($($localization.status)): $($counts.changedKeys) changed English keys, $($counts.deletedKeys) deleted, $($counts.affectedTrackedTargets) tracked targets across $($counts.affectedTrackedLocales) locales."
+          } else { 'Localization scope evidence unavailable.' }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value (
+            "Source-review scope for $env:EXPECTED_HEAD_SHA, attempt $env:GITHUB_RUN_ATTEMPT`n`n$architectureSummary`n`n$localizationSummary")
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'source-review-evidence.json'), $evidence)
+      - name: Upload source-review scope evidence
+        if: steps.source-scope.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-source-scope-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/source-review-evidence.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Resolve immutable native CI tools revision
         if: steps.scope.outputs.skip_builds != 'true'
         id: revision
@@ -448,11 +516,41 @@ jobs:
           }
 
       - name: Test all x64 Rust units
+        env:
+          COMPARISON_BASE_SHA: ${{ needs.performance-scope.outputs.comparison_base_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          $localeTest = 'protocol::acp::prompt_context::tests::user_locale_tag_returns_current_locale_verbatim'
+          $localePasses = 0
           foreach ($manifest in @('tools\wta\Cargo.toml', 'installer\bootstrap\Cargo.toml')) {
-            cargo +1.93.0 test --locked --bins --target x86_64-pc-windows-msvc --manifest-path $manifest
+            cargo +1.93.0 test --locked --bins --target x86_64-pc-windows-msvc --manifest-path $manifest |
+              ForEach-Object {
+                if ($manifest -eq 'tools\wta\Cargo.toml' -and $_ -ceq "test $localeTest ... ok") { $localePasses++ }
+                $_
+              }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          if ($env:PR_NUMBER -and $env:COMPARISON_BASE_SHA) {
+            $result = if ($localePasses -eq 1) { 'passed' } else { 'not-observed' }
+            $evidence = @{
+              version = 1; repository = $env:GITHUB_REPOSITORY; prNumber = [int]$env:PR_NUMBER
+              headSha = $env:EXPECTED_HEAD_SHA; comparisonBase = $env:COMPARISON_BASE_SHA
+              runId = $env:GITHUB_RUN_ID; runAttempt = [int]$env:GITHUB_RUN_ATTEMPT
+              data = @{ globalization = @{ test = $localeTest; status = $result } }
+            } | ConvertTo-Json -Depth 5 -Compress
+            try { [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'source-review-evidence.json'), $evidence) }
+            catch { Write-Warning 'Could not save the advisory WTA locale test receipt.' }
+          }
+
+      - name: Upload WTA locale test evidence
+        if: github.event_name == 'pull_request' && needs.performance-scope.outputs.comparison_base_sha != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-globalization-locale-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/source-review-evidence.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Initialize Rust security analysis
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c

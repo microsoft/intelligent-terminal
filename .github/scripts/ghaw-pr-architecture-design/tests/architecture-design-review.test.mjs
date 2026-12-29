@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyChanges, prepareReview } from '../architecture-design-review.mjs';
+import { classifyChanges, countAreaTouches, prepareReview } from '../architecture-design-review.mjs';
 import { verifySnapshot } from '../../shared/review-snapshot.mjs';
 
 const file = (filename, additions = 0, deletions = 0) => ({ filename, additions, deletions });
@@ -10,6 +10,31 @@ const expected = { number: 7, state: 'open', draft: false, changed_files: 1,
     base: { sha: 'b'.repeat(40), ref: 'main', repo: repository } };
 const context = { payload: { pull_request: expected, repository }, repo: { owner: 'example', repo: 'project' } };
 const comparisonBase = 'c'.repeat(40);
+
+test('routing inventory counts each changed file once and both distinct rename areas', () => {
+    const core = 'src/cascadia/TerminalCore', control = 'src/cascadia/TerminalControl';
+    const rows = [
+        ['M', `${core}/Input.cpp`], ['R100', `${core}/Drawing.cpp`, `${control}/Drawing.cpp`],
+        ['R085', `${control}/Old.cpp`, `${control}/New.cpp`],
+        ['R092', `${control}/Notes.md`, 'doc/Notes.md'], ['D', 'src/renderer/Old.cpp'],
+        ['A', '.github/workflows/test.lock.yml'],
+    ];
+    const encode = records => `${records.flat().join('\0')}\0`;
+    const inventory = countAreaTouches(encode(rows));
+    assert.deepEqual(inventory, {
+        changedFiles: 6, relevantFiles: 5, unmappedFiles: 2,
+        areaTouches: { [control]: 3, [core]: 2, 'src/renderer': 1 },
+        renameTouches: [
+            { oldArea: control, newArea: control, files: 1 },
+            { oldArea: control, newArea: null, files: 1 },
+            { oldArea: core, newArea: control, files: 1 },
+        ],
+    });
+    assert.deepEqual(countAreaTouches(encode(rows.toReversed())), inventory);
+    assert.throws(() => countAreaTouches(encode([rows[1].slice(0, 2)])), /Invalid/);
+    assert.throws(() => countAreaTouches(encode([rows[0], rows[0]])), /duplicate/);
+    assert.equal(countAreaTouches('').changedFiles, 0);
+});
 
 function api(files = [file('src/core.cpp', 100)], states = [expected, expected], mergeBase = comparisonBase) {
     let reads = 0;

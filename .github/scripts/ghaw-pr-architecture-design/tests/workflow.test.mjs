@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -173,7 +174,9 @@ test('the compiled gate rejects failed, non-PR and fork CI events before prepara
     }
 });
 
-test('compiled preparation and worker bind the same live PR and CI attempt', async () => {
+test('compiled preparation and worker bind the same live PR and CI attempt', async t => {
+    const runner = fs.mkdtempSync(path.join(tmpdir(), 'arch-ci-admission-'));
+    t.after(() => fs.rmSync(runner, { recursive: true, force: true }));
     const repository = { id: 4, full_name: 'example/project', default_branch: 'main' };
     const repo = { owner: 'example', repo: 'project' };
     const head = 'a'.repeat(40), base = 'b'.repeat(40), comparisonBase = 'c'.repeat(40);
@@ -251,7 +254,7 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
         .find(step => step.includes('name: Recheck the admitted CI attempt before inference'));
     const execute = step => new AsyncFunction('github', 'context', 'process', 'require', 'core', stepScript(step));
     const require = createRequire(import.meta.url);
-    const environment = { GITHUB_WORKSPACE: workspace, GITHUB_SHA: trusted };
+    const environment = { GITHUB_WORKSPACE: workspace, GITHUB_SHA: trusted, RUNNER_TEMP: runner };
     const outputs = {};
     const fetches = [];
     const prepare = () => execute(prepareStep)(github, delivery(), { env: environment },
@@ -282,6 +285,9 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     const recheck = () => execute(workerStep)(github, delivery(),
         { env: { ...environment, ...bindPrepareOutputs(workerStep, outputs) } }, require, {});
     await recheck();
+    const evidence = JSON.parse(fs.readFileSync(path.join(runner, 'architecture-review', 'ci-scope.json')));
+    assert.deepEqual([evidence.comparisonBase, evidence.headSha, evidence.runAttempt, evidence.payload.status],
+        [comparisonBase, head, run.run_attempt, 'unavailable']);
     live.head.sha = '0'.repeat(40);
     await assert.rejects(recheck(), /requires successful PR CI for the live PR head/);
     live.head.sha = head;

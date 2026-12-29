@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ComparisonBase,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead,
-    [Parameter(Mandatory)][string]$SnapshotDirectory
+    [Parameter(Mandatory)][string]$SnapshotDirectory,
+    [switch]$Inventory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,21 +55,138 @@ function Write-Finding([string]$message) {
 $resource = '^(?:src/cascadia/.+/Resources/.+\.resw|tools/wta/locales/[^/]+\.yml)$'
 $directSource = '^src/cascadia/.+/Resources/[^/]+\.resw$'
 $target = '^(?:(?<dir>src/cascadia/.+/Resources)/(?<locale>[^/]+)/(?<name>[^/]+\.resw)|(?<dir>tools/wta/locales)/(?<locale>[^/]+)(?<name>\.yml))$'
+
+function Get-ResourceLocation([string]$path) {
+    if ($path -cmatch $target) {
+        $dir, $locale, $name = $Matches.dir, $Matches.locale, $Matches.name
+        $primary = if ($path.EndsWith('.yml')) { "$dir/en-US.yml" } else { "$dir/en-US/$name" }
+        return @{ Primary = $primary; Direct = if ($path.EndsWith('.resw')) { "$dir/$name" }
+                  Locale = $locale; Authority = $locale -ieq 'en-US' }
+    }
+    if ($path -cmatch $directSource) {
+        $slash = $path.LastIndexOf('/')
+        return @{ Primary = $path.Insert($slash, '/en-US'); Direct = $path; Authority = $true }
+    }
+}
+
+function Get-Inventory($changed, $root) {
+    $unsupported = [Collections.Generic.List[object]]::new()
+    $families = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    foreach ($path in $changed) {
+        if ($path -cnotmatch '(?i:\.resw$|^tools/wta/locales/.+\.ya?ml$)') { continue }
+        $location = Get-ResourceLocation $path
+        if (-not $location -or ($location.Authority -and $path -cnotin @($location.Primary, $location.Direct))) {
+            $unsupported.Add(@{ path = $path; reason = 'Unsupported resource layout' })
+            continue
+        }
+        if (-not $families.ContainsKey($location.Primary)) {
+            $families[$location.Primary] = @{
+                direct = $location.Direct; authorities = [Collections.Generic.List[string]]::new()
+                targetEdits = [Collections.Generic.List[string]]::new()
+                targets = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+            }
+        }
+        $family = $families[$location.Primary]
+        if ($location.Authority) { $family.authorities.Add($path) } else { $family.targetEdits.Add($path) }
+    }
+    $known = @{}
+    if ($families.Count) {
+        foreach ($snapshot in @('base', 'head')) {
+            $revision = if ($snapshot -eq 'base') { $ComparisonBase } else { $ExpectedHead }
+            $known[$snapshot] = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $tree = ((git ls-tree -r --name-only -z $revision -- src/cascadia tools/wta/locales) -join "`n").Split(
+                [char]0, [StringSplitOptions]::RemoveEmptyEntries)
+            foreach ($path in $tree) {
+                if ($path -cnotmatch $resource) { continue }
+                $location = Get-ResourceLocation $path
+                if (-not $location -or -not $families.ContainsKey($location.Primary)) { continue }
+                [void]$known[$snapshot].Add($path)
+                if ($location.Authority) { continue }
+                $family = $families[$location.Primary]
+                if (-not $family.targets.ContainsKey($path)) {
+                    $family.targets[$path] = @{ path = $path; locale = $location.Locale; base = $false; head = $false }
+                }
+                $family.targets[$path][$snapshot] = $true
+            }
+        }
+    }
+    $entries = [Collections.Generic.List[object]]::new()
+    $targets = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $locales = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $updatedCount = $deletedCount = 0
+    foreach ($primary in [Collections.Generic.SortedSet[string]]::new($families.Keys, [StringComparer]::Ordinal)) {
+        $family = $families[$primary]
+        $candidates = @($primary, $family.direct | Where-Object { $_ })
+        $before = $candidates | Where-Object { $known.base.Contains($_) } | Select-Object -First 1
+        $after = $candidates | Where-Object { $known.head.Contains($_) } | Select-Object -First 1
+        $entry = @{
+            baseAuthority = $before; headAuthority = $after; changedKeys = @(); deletedKeys = @()
+            targets = @(); changedTargetPaths = @($family.targetEdits.ToArray()); status = 'checked'
+        }
+        if (-not ($before -or $after)) {
+            $entry.status = 'unsupported-missing-authority'
+        } elseif (-not $family.authorities.Count) {
+            $entry.status = 'skipped-target-only'
+        } else {
+            try {
+                $oldEntries = if ($before) {
+                    Export-ResourceSnapshots $ComparisonBase "$root/base" @($before)
+                    (Read-LocalizationFile (Join-Path "$root/base" $before)).Entries
+                } else { @{} }
+                $newEntries = if ($after) {
+                    Export-ResourceSnapshots $ExpectedHead "$root/head" @($after)
+                    (Read-LocalizationFile (Join-Path "$root/head" $after)).Entries
+                } else { @{} }
+                foreach ($authority in $family.authorities) {
+                    if ($authority -cnotin @($before, $after)) {
+                        $unsupported.Add(@{ path = $authority; reason = 'Not the effective locale authority' })
+                    }
+                }
+                $keys = @(Get-ChangedKeys $oldEntries $newEntries)
+                $entry.changedKeys = @($keys | Where-Object { $newEntries.ContainsKey($_) })
+                $entry.deletedKeys = @($keys | Where-Object { -not $newEntries.ContainsKey($_) })
+                if ($keys.Count) {
+                    $entry.targets = @($family.targets.Values)
+                    if (-not $entry.targets.Count) { $entry.status = 'unsupported-no-tracked-counterparts' }
+                    foreach ($counterpart in $entry.targets) {
+                        [void]$targets.Add($counterpart.path)
+                        [void]$locales.Add($counterpart.locale)
+                    }
+                    $updatedCount += $entry.changedKeys.Count
+                    $deletedCount += $entry.deletedKeys.Count
+                } else { $entry.status = 'skipped-no-key-change' }
+            } catch {
+                $entry.status = 'unsupported-authority-snapshot'
+            }
+        }
+        $entries.Add($entry)
+    }
+    $status = if ($unsupported.Count -or @($entries | Where-Object { $_.status.StartsWith('unsupported-') }).Count) {
+        'partial'
+    } elseif (-not $entries.Count) { 'skipped-no-resources' } else { 'complete' }
+    return @{
+        status = $status; families = $entries.ToArray(); unsupported = $unsupported.ToArray()
+        counts = @{ changedKeys = $updatedCount; deletedKeys = $deletedCount
+                    affectedTrackedTargets = $targets.Count; affectedTrackedLocales = $locales.Count }
+    }
+}
+
 $changed = ((git diff --no-ext-diff --no-textconv --no-renames --name-only -z $ComparisonBase $ExpectedHead --) -join "`n").Split(
     [char]0, [StringSplitOptions]::RemoveEmptyEntries)
+if ($Inventory) {
+    $root = New-Item -ItemType Directory -Path $SnapshotDirectory
+    try { Get-Inventory $changed $root.FullName | ConvertTo-Json -Depth 10 -Compress }
+    finally { Remove-Item -LiteralPath $root.FullName -Recurse -Force }
+    return
+}
 $paths = @($changed | Where-Object { $_ -cmatch $resource })
 if (-not $paths) { throw 'No changed localization files were available for snapshot checks.' }
 
 $sources = [Collections.Generic.Dictionary[string, hashtable]]::new([StringComparer]::Ordinal)
 foreach ($path in $paths) {
-    if ($path -cmatch $target) {
-        if ($Matches.locale -ieq 'en-US') { continue }
-        $source = if ($path.EndsWith('.yml')) { "$($Matches.dir)/en-US.yml" }
-            else { "$($Matches.dir)/en-US/$($Matches.name)" }
-        $sources[$path] = @{ Path = $source; Direct = "$($Matches.dir)/$($Matches.name)"; Locale = $Matches.locale }
-    } elseif ($path -cnotmatch $directSource) {
-        throw "Unsupported resource layout: $path."
-    }
+    $location = Get-ResourceLocation $path
+    if (-not $location) { throw "Unsupported resource layout: $path." }
+    if (-not $location.Authority) { $sources[$path] = $location }
 }
 
 $root = New-Item -ItemType Directory -Path $SnapshotDirectory
@@ -76,7 +194,7 @@ $baseline = Join-Path $root.FullName 'base'
 $head = Join-Path $root.FullName 'head'
 $status = 'PASS'
 try {
-    $snapshotPaths = @($paths + @($sources.Values | ForEach-Object { $_.Path; $_.Direct }))
+    $snapshotPaths = @($paths + @($sources.Values | ForEach-Object { $_.Primary; if ($_.Direct) { $_.Direct } }))
     Export-ResourceSnapshots $ComparisonBase $baseline $snapshotPaths
     Export-ResourceSnapshots $ExpectedHead $head $snapshotPaths
     foreach ($path in $paths) {
@@ -99,8 +217,8 @@ try {
 
         if (-not $sources.ContainsKey($path)) { continue }
         $pair = $sources[$path]
-        $source = Join-Path $head $pair.Path
-        $oldSource = Join-Path $baseline $pair.Path
+        $source = Join-Path $head $pair.Primary
+        $oldSource = Join-Path $baseline $pair.Primary
         if ($path.EndsWith('.resw')) {
             if (-not (Test-Path -LiteralPath $source)) { $source = Join-Path $head $pair.Direct }
             if (-not (Test-Path -LiteralPath $oldSource)) { $oldSource = Join-Path $baseline $pair.Direct }

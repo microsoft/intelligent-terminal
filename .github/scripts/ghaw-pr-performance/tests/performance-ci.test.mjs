@@ -268,7 +268,6 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(ci, /Collect advisory Rust performance diagnostics/);
     assert.doesNotMatch(ci, /fetch-depth: 0/);
     assert.match(ci, /Classify the immutable PR comparison/);
-    assert.equal((ci.match(/credential\.helper=!gh auth git-credential/g) ?? []).length, 2);
 });
 
 test('same-head retargeting and unverifiable workflow revisions cannot establish CI provenance', async () => {

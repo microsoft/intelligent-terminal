@@ -14,6 +14,12 @@ Describe 'Read-only localization snapshot checks' -Tag 'Unit' {
                 -ComparisonBase $base -ExpectedHead $head -SnapshotDirectory $snapshots 2>&1
             @{ ExitCode = $LASTEXITCODE; Log = $log -join "`n" }
         }
+        function Get-Inventory {
+            $json = & pwsh -NoProfile -NonInteractive -File $verifier `
+                -ComparisonBase $base -ExpectedHead $head -SnapshotDirectory $snapshots -Inventory
+            $LASTEXITCODE | Should -Be 0
+            $json | ConvertFrom-Json
+        }
 
         function Invoke-ScopedChecks([string]$Requests) {
             $toolRoot = New-Item -ItemType Directory -Force -Path "$repo-tool"
@@ -50,6 +56,62 @@ Describe 'Read-only localization snapshot checks' -Tag 'Unit' {
         $base = Save-Commit 'Baseline with unrelated placeholder debt'
     }
     AfterEach { Pop-Location }
+
+    It 'counts changed and deleted English keys across untouched and removed tracked locales' {
+        $extra = 'tools/wta/locales/ja-JP.yml'
+        'Label: "Old {0}"' | Set-Content $extra
+        $base = Save-Commit 'Extra tracked counterpart'
+        'Label: "New {0}"', 'Added: "New"' | Set-Content $source
+        Remove-Item -LiteralPath $extra
+        $head = Save-Commit 'Change source and remove a counterpart'
+        $receipt = Get-Inventory
+        $receipt.status | Should -Be 'complete'
+        $receipt.counts.changedKeys | Should -Be 2
+        $receipt.counts.deletedKeys | Should -Be 1
+        $receipt.counts.affectedTrackedTargets | Should -Be 2
+        $receipt.counts.affectedTrackedLocales | Should -Be 2
+        $family = $receipt.families[0]
+        $family.changedKeys | Should -Be @('Added', 'Label')
+        $family.deletedKeys | Should -Be @('Debt')
+        $family.targets.path | Should -Be @($target, $extra)
+        $family.targets[0].head | Should -BeTrue
+        $family.targets[1].head | Should -BeFalse
+    }
+
+    It 'reports historical keys after an English RESW authority is removed' {
+        $root = 'src/cascadia/Test/Resources'
+        $null = New-Item -ItemType Directory -Path "$root/de-DE"
+        $xml = '<root><data name="Hello"><value>Welcome</value></data></root>'
+        $xml | Set-Content "$root/Resource.resw"
+        $xml | Set-Content "$root/de-DE/Resource.resw"
+        $base = Save-Commit 'Neutral resource authority and tracked counterpart'
+        Remove-Item -LiteralPath "$root/Resource.resw"
+        $head = Save-Commit 'Remove resource authority'
+        $receipt = Get-Inventory
+        $family = $receipt.families[0]
+        $family.baseAuthority | Should -Be "$root/Resource.resw"
+        $family.headAuthority | Should -BeNullOrEmpty
+        $family.deletedKeys | Should -Be @('Hello')
+        $family.targets[0].path | Should -Be "$root/de-DE/Resource.resw"
+    }
+
+    It 'distinguishes no-op, target-only and unsupported resource snapshots' {
+        $head = $base
+        (Get-Inventory).status | Should -Be 'skipped-no-resources'
+        'Label: "Nouveau {0}"' | Set-Content $target
+        $head = Save-Commit 'Adjust locale only'
+        $receipt = Get-Inventory
+        $receipt.families[0].status | Should -Be 'skipped-target-only'
+        $receipt.families[0].changedTargetPaths | Should -Be @($target)
+        $receipt.counts.changedKeys | Should -Be 0
+        'Label: [not, a, scalar]' | Set-Content $source
+        'Label: "unsupported extension"' | Set-Content 'tools/wta/locales/test.yaml'
+        $head = Save-Commit 'Unsupported authority shape and path'
+        $receipt = Get-Inventory
+        $receipt.status | Should -Be 'partial'
+        $receipt.families[0].status | Should -Be 'unsupported-authority-snapshot'
+        $receipt.unsupported[0].path | Should -Be 'tools/wta/locales/test.yaml'
+    }
 
     It 'passes a valid committed change without expanding to unrelated key debt' {
         'Label: "Nouveau {0}"', 'Debt: "Ancien"' | Set-Content $target
