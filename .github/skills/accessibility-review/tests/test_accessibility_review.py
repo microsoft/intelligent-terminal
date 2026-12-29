@@ -563,92 +563,39 @@ class ValidationTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_framework_setup_step(self, name):
-        workflow = (SCRIPT.parents[3] / "workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        step = workflow.split(f"  - name: {name}\n", 1)
-        self.assertEqual(2, len(step), f"Missing executable workflow step: {name}")
-        match = re.search(r"(?m)^    run: \|\n((?:      .*\n|\n)+)", step[1])
-        self.assertIsNotNone(match)
-        script = "\n".join(line[6:] for line in match[1].splitlines())
-        bash = shutil.which("bash")
-        if os.name == "nt":
-            bash = str(Path(shutil.which("git")).parents[1] / "bin/bash.exe")
-        if not bash or not Path(bash).is_file():
-            self.skipTest("Bash required for actual workflow setup steps")
-        runtime = self.workspace / "runtime"
-        (runtime / "gh-aw/accessibility-trusted").mkdir(parents=True, exist_ok=True)
-        return subprocess.run(
-            [bash, "--noprofile", "--norc"], cwd=self.root, input=script.encode("utf-8"),
-            capture_output=True, timeout=30,
-            env={**os.environ, "RUNNER_TEMP": runtime.as_posix(), "EXPECTED_HEAD_SHA": self.head},
-        )
-
-    def restored_configuration(self):
+    def unrelated_configuration(self):
         path = self.root / ".github/workflows/base-only.yml"
         path.parent.mkdir(parents=True)
         path.write_text("name: Unrelated base workflow\n", encoding="utf-8")
         return path
 
-    def test_framework_setup_changes_do_not_become_candidate_repairs(self):
-        self.restored_configuration()
+    def test_untracked_configuration_cannot_accompany_a_clean_review(self):
+        path = self.unrelated_configuration()
         with self.assertRaisesRegex(ValueError, "untracked files"):
             MODULE.validate(self.root, self.head, self.head, True, self.prepared, self.report())
-        captured = self.run_framework_setup_step("Record framework configuration changes")
-        self.assertEqual(0, captured.returncode, captured.stderr.decode())
-        cleaned = self.run_framework_setup_step("Remove verified framework configuration changes")
-        self.assertEqual(0, cleaned.returncode, cleaned.stderr.decode())
+        path.unlink()
         self.assertEqual("", MODULE._git(self.root, "status", "--porcelain").strip())
         MODULE.validate(self.root, self.head, self.head, True, self.prepared, self.report())
 
-    def test_framework_cleanup_rejects_agent_changes_to_restored_configuration(self):
-        path = self.restored_configuration()
-        captured = self.run_framework_setup_step("Record framework configuration changes")
-        self.assertEqual(0, captured.returncode, captured.stderr.decode())
-        path.write_text("name: Agent mutation\n", encoding="utf-8")
-        cleaned = self.run_framework_setup_step("Remove verified framework configuration changes")
-        self.assertNotEqual(0, cleaned.returncode)
-        self.assertEqual("name: Agent mutation\n", path.read_text(encoding="utf-8"))
-
-    def test_framework_cleanup_rejects_committed_configuration(self):
-        self.restored_configuration()
-        captured = self.run_framework_setup_step("Record framework configuration changes")
-        self.assertEqual(0, captured.returncode, captured.stderr.decode())
-        MODULE._git(self.root, "add", ".github")
-        MODULE._git(self.root, "commit", "-qm", "Accidentally commit setup configuration")
-        cleaned = self.run_framework_setup_step("Remove verified framework configuration changes")
-        self.assertNotEqual(0, cleaned.returncode)
-        self.assertIn("::error::", cleaned.stdout.decode())
-
-    def test_framework_cleanup_preserves_repairs_and_rejects_new_out_of_scope_files(self):
-        self.restored_configuration()
-        captured = self.run_framework_setup_step("Record framework configuration changes")
-        self.assertEqual(0, captured.returncode, captured.stderr.decode())
+    def test_unrelated_configuration_cannot_accompany_a_valid_repair(self):
         relative = "src/cascadia/TerminalApp/Test.xaml"
         source = self.root / relative
         source.write_bytes(MODULE._remove_raw_view_at_line(source.read_bytes().decode("utf-8"), 1).encode("utf-8"))
-        extra = self.root / ".github/agent-added.txt"
-        extra.write_text("Not framework setup\n", encoding="utf-8")
-        cleaned = self.run_framework_setup_step("Remove verified framework configuration changes")
-        self.assertEqual(0, cleaned.returncode, cleaned.stderr.decode())
+        extra = self.unrelated_configuration()
         report = self.report([self.finding()], [relative])
         with self.assertRaisesRegex(ValueError, "untracked files"):
             MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
         extra.unlink()
         MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
 
-    def test_framework_cleanup_preserves_repair_transport_captured_before_cleanup(self):
+    def test_portable_validation_accepts_an_authenticated_repair_bundle(self):
         MODULE._git(self.root, "checkout", "-qb", "fixture/head")
-        self.restored_configuration()
-        captured = self.run_framework_setup_step("Record framework configuration changes")
-        self.assertEqual(0, captured.returncode, captured.stderr.decode())
         relative = "src/cascadia/TerminalApp/Test.xaml"
         source = self.root / relative
         source.write_bytes(MODULE._remove_raw_view_at_line(source.read_bytes().decode("utf-8"), 1).encode("utf-8"))
         MODULE._git(self.root, "add", relative)
-        MODULE._git(self.root, "commit", "-qm", "Repair without committing framework setup")
+        MODULE._git(self.root, "commit", "-qm", "Repair accessible view")
         queue, transport = self.capture_series()
-        cleaned = self.run_framework_setup_step("Remove verified framework configuration changes")
-        self.assertEqual(0, cleaned.returncode, cleaned.stderr.decode())
         report = self.report([self.finding()], [relative])
         MODULE.validate(self.root, self.head, self.head, True, self.prepared, report, queue, transport)
         self.assertEqual(MODULE._git(self.root, "rev-parse", "HEAD").strip(),
@@ -1703,20 +1650,14 @@ class WorkflowContractTests(unittest.TestCase):
     def test_agent_summary_is_written_from_template_and_displayed_unchanged(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn('--summary "Generated Files/$ACCESSIBILITY_RUN/deep-summary.md"', workflow)
+        self.assertIn("summary_markdown", workflow)
         self.assertIn("## Human action and limits", workflow)
-        self.assertIn("| Proposed fix commit |", workflow)
-        self.assertIn("[commit SHA](COMMIT_URL)", workflow)
-        self.assertIn("`${{ github.server_url }}`", workflow)
-        self.assertIn("prepared `publication.repository`", workflow)
+        self.assertIn("| Suggested action |", workflow)
+        self.assertNotIn("| Proposed fix commit |", workflow)
         self.assertIn('cat "Generated Files/$ACCESSIBILITY_RUN/deep-summary.md" >> "$GITHUB_STEP_SUMMARY"', workflow)
-        self.assertIn("original PR", workflow)
-        self.assertIn("may revert any fix commit", workflow)
-        self.assertIn("only once below the table", workflow)
-        self.assertIn("keep both empty when none apply", workflow)
+        self.assertIn("`patch_files` must be empty", workflow)
         self.assertIn("complete `runtime_checks`", workflow)
         self.assertIn("retaining each check's ID, SKIPPED/BLOCKED status and reason", workflow)
-        self.assertIn("Include this paragraph only if repair commits exist; otherwise remove it.", workflow)
         self.assertNotIn("summary.push(", workflow)
 
     def test_native_discovery_is_preserved_without_a_summary_renderer(self):
@@ -1770,7 +1711,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_review_evidence_is_uploaded_after_validation_even_when_incomplete(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertLess(workflow.index("name: Check findings and repair publication policy"),
+        self.assertLess(workflow.index("name: Check findings and immutable report policy"),
                         workflow.index("name: Upload deep review evidence even when incomplete"))
         upload = workflow.split("name: Upload deep review evidence even when incomplete", 1)[1].split("\n---", 1)[0]
         self.assertIn("if: always()", upload)
@@ -1785,9 +1726,9 @@ class WorkflowContractTests(unittest.TestCase):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         stage = workflow.index('git show "$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md"')
-        checkout = workflow.index('git checkout -B "$HEAD_REF" "$HEAD_SHA"')
+        checkout = workflow.index('worktree add --detach')
         self.assertLess(stage, checkout)
-        self.assertIn("Follow that skill", workflow)
+        self.assertIn("trusted skill's Required review record", workflow)
         self.assertIn('--prepared "$TRUSTED_ACCESSIBILITY/prepared.json"', workflow)
         self.assertIn("--no-replace-objects", workflow)
         compiled = (root / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8")
@@ -1803,13 +1744,11 @@ class WorkflowContractTests(unittest.TestCase):
             self.assertIn('--trusted-sha "$WORKFLOW_SHA"', workflow.replace('\\"', '"'))
             self.assertIn("BASE_SHA: ${{ fromJSON(github.event.inputs.pull_request).base.sha }}", workflow)
 
-    def test_preparation_preserves_named_pr_branch_for_transport(self):
+    def test_preparation_leaves_the_reviewed_head_detached(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("HEAD_REF: ${{ fromJSON(github.event.inputs.pull_request).head.ref }}", workflow)
-        self.assertLess(workflow.index('git check-ref-format --branch "$HEAD_REF"'),
-                        workflow.index('git checkout -B "$HEAD_REF" "$HEAD_SHA"'))
-        self.assertIn("one separate commit per eligible HIGH finding", workflow)
+        self.assertIn('worktree add --detach', workflow)
+        self.assertNotIn('git checkout -B', workflow)
 
     def test_source_review_uses_ci_evidence_without_proposed_fix_runtime_gate(self):
         root = Path(__file__).parents[4]
@@ -1817,8 +1756,8 @@ class WorkflowContractTests(unittest.TestCase):
         agent = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  agent:\n", 1)[1], maxsplit=1)[0]
         dependencies = agent.split("    needs:\n", 1)[1].split("\n    if:", 1)[0]
         self.assertIn("- activation", dependencies)
-        self.assertIn("- triage-route", dependencies)
-        self.assertIn("- admission", dependencies)
+        self.assertIn("triage-route", dependencies)
+        self.assertIn("admission", dependencies)
         self.assertIn("Download original-head CI native evidence", agent)
         self.assertNotIn("uses: ./.github/workflows/native-accessibility.yml", compiled)
         publisher = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  safe_outputs:\n", 1)[1], maxsplit=1)[0]
@@ -1828,8 +1767,8 @@ class WorkflowContractTests(unittest.TestCase):
     def test_pr_publication_is_single_mode_and_fail_closed(self):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("push-to-pull-request-branch:", workflow)
-        self.assertIn("fallback-as-pull-request: false", workflow)
+        self.assertNotIn("push-to-pull-request-branch:", workflow)
+        self.assertNotIn("fallback-as-pull-request:", workflow)
         self.assertIn("--current-head \"$CURRENT_HEAD_SHA\"", workflow)
         self.assertIn('gh api --hostname "${GITHUB_SERVER_URL#*://}"', workflow)
         frontmatter = workflow.split("---", 2)[1]

@@ -2,6 +2,7 @@
 
 These simulate artifact naming/lifecycle, not GitHub-hosted rerun execution.
 """
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -66,12 +67,17 @@ class ActualOutputSourceTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node required for checkpoint publication")
     def test_checkpoint_publisher_separates_route_range_and_validated_findings(self):
-        job = source("ghaw-pr-accessibility")["jobs"]["checkpoints"]
+        jobs = workflow("ghaw-pr-accessibility")["jobs"]
+        job = jobs["checkpoints"]
         script = step_named(job, "Upsert current accessibility checkpoints after publication")["with"]["script"]
+        route_script = next(step for step in jobs["triage-route"]["steps"]
+                            if step.get("id") == "route")["with"]["script"]
         harness = r"""
 const assert = require('node:assert/strict');
-const publish = new (Object.getPrototypeOf(async function () {}).constructor)(
-  'github', 'context', 'process', 'core', 'require', require('node:fs').readFileSync(0, 'utf8'));
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const [publisher, routeScript] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const publish = new AsyncFunction('github', 'context', 'process', 'core', 'require', publisher);
+const route = new AsyncFunction('github', 'context', 'process', 'core', routeScript);
 const head = 'a'.repeat(40), base = 'b'.repeat(40);
 const env = { GITHUB_WORKSPACE: process.cwd(), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
   EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
@@ -102,6 +108,23 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
   const [triage, deep] = writes;
   const header = `<!-- reviewed-head: ${head} -->\n<!-- comparison-base: ${base} -->\n<!-- review-state: complete -->\n<!-- gh-aw-review-run: 123:1 -->`;
   assert.ok(triage.startsWith(`<!-- ghaw-accessibility-triage -->\n${header}\n<!-- accessibility-route: Related -->\n\n## Accessibility · Triage\n\n**Related`));
+  const retainedRoute = async (mode, body) => {
+    let output;
+    await route({ rest: { issues: { getComment: async () => ({ data: {
+      body, issue_url: 'https://example.org/repos/org/repo/issues/17',
+      user: { login: 'github-actions[bot]' },
+    } }) } } }, context, { env: { MODE: mode, PRIOR_COMMENT_ID: '99',
+      REVIEW_BASE: head, PR_BASE: base, PR_NUMBER: '17', DELIVERED_ROUTE: mode === 'delta' ? 'None' : '' } },
+    { setOutput: (key, value) => { assert.equal(key, 'route'); output = value; } });
+    return output;
+  };
+  for (const mode of ['delta', 'skip']) {
+    assert.equal(await retainedRoute(mode, triage), 'Related');
+    assert.equal(await retainedRoute(mode, triage.replace('<!-- gh-aw-review-run: 123:1 -->\n', '')), 'Related');
+    await assert.rejects(() => retainedRoute(mode, triage.replace('123:1', '123:0')), /valid verdict/);
+    await assert.rejects(() => retainedRoute(mode, triage.replace('accessibility-route: Related', 'accessibility-route: Unknown')), /valid verdict/);
+    await assert.rejects(() => retainedRoute(mode, triage.replace(`reviewed-head: ${head}`, `reviewed-head: ${base}`)), /no longer matches/);
+  }
   assert.match(triage, /Coverage: Delta · \[workflow run\]\(https:\/\/example.org\/org\/repo\/actions\/runs\/123\)\n\n<details>[^]*# None[^]*<\/details>$/);
   assert.ok(deep.startsWith(`<!-- ghaw-pr-accessibility -->\n${header}\n\n## Accessibility · Deep review\n\n**No source findings.`));
   assert.match(deep, /Coverage: Full[^]*<details>[^]*&#64;example[^]*<\/details>$/);
@@ -137,7 +160,8 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
   assert.equal(writes.length, 4);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
-        subprocess.run(["node", "-e", harness], input=script, cwd=ROOT, encoding="utf-8", check=True)
+        subprocess.run(["node", "-e", harness], input=json.dumps([script, route_script]),
+                       cwd=ROOT, encoding="utf-8", check=True)
 
     def test_only_successfully_delivered_markdown_is_displayed_verbatim(self):
         jobs = workflow("ghaw-pr-accessibility")["jobs"]

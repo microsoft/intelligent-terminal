@@ -128,17 +128,15 @@ test('controller reports execution status on the admitted PR commit, not the wor
     'github', 'context', 'process', 'core', script);
   const context = { repo: { owner: 'owner', repo: 'repo' }, runId: 456,
     sha: BASE, serverUrl: 'https://github.com' };
-  for (const [analysis, applicable, repair, report, blocking, expected] of [
-    ['success', 'true', 'skipped', 'success', 'false', 'success'],
+  for (const [analysis, applicable, canonical, report, blocking, expected] of [
     ['success', 'true', 'success', 'success', 'false', 'success'],
     ['success', 'false', 'skipped', 'skipped', '', 'success'],
-    ['failure', 'true', 'skipped', 'success', 'true', 'failure'],
-    ['failure', 'true', 'skipped', 'failure', 'true', 'failure'],
-    ['failure', 'true', 'skipped', 'skipped', 'true', 'failure'],
-    ['failure', 'true', 'skipped', 'skipped', '', 'neutral'],
+    ['failure', 'true', 'success', 'success', 'true', 'failure'],
+    ['failure', 'true', 'success', 'failure', 'true', 'failure'],
+    ['failure', 'true', 'success', 'skipped', 'true', 'failure'],
+    ['failure', 'true', 'failure', 'skipped', '', 'neutral'],
     ['cancelled', 'true', 'skipped', 'skipped', '', 'neutral'],
     ['success', 'true', 'skipped', 'skipped', '', 'neutral'],
-    ['success', 'true', 'failure', 'skipped', 'false', 'failure'],
     ['success', 'true', 'success', 'failure', 'false', 'neutral'],
   ]) {
     const calls = [], outputs = {};
@@ -148,9 +146,8 @@ test('controller reports execution status on the admitted PR commit, not the wor
     } } };
     const core = { setOutput: (key, value) => { outputs[key] = value; } };
     const process = { env: { REVIEWED_HEAD_SHA: HEAD, PR_NUMBER: '17', ANALYSIS_RESULT: analysis,
-      SCOPE_APPLICABLE: applicable, REPAIR_RESULT: repair, REPORT_RESULT: report,
-      REVIEW_BLOCKING: blocking, CANONICAL_RESULT: blocking ? 'success' : 'failure',
-      PUBLICATION: repair === 'skipped' ? 'none' : 'push',
+      SCOPE_APPLICABLE: applicable, REPORT_RESULT: report,
+      REVIEW_BLOCKING: blocking, CANONICAL_RESULT: canonical,
       DIAGNOSTIC_RUN_URL: analysis !== 'success' ? 'https://github.com/owner/repo/actions/runs/789' : '',
       GITHUB_RUN_ATTEMPT: '1' } };
     await execute(pending)(github, context, process, core);
@@ -216,9 +213,9 @@ test('a late older review outcome cannot replace a newer completed check on the 
     run.process.env.REVIEW_CHECK_ID = String(run.outputs.review_check_id ?? '');
   }
   Object.assign(newer.process.env, { ANALYSIS_RESULT: 'success', SCOPE_APPLICABLE: 'true',
-    CANONICAL_RESULT: 'success', REVIEW_BLOCKING: 'false', REPAIR_RESULT: 'skipped', REPORT_RESULT: 'success' });
+    CANONICAL_RESULT: 'success', REVIEW_BLOCKING: 'false', REPORT_RESULT: 'success' });
   Object.assign(older.process.env, { ANALYSIS_RESULT: 'failure', SCOPE_APPLICABLE: 'true',
-    CANONICAL_RESULT: 'failure', REPAIR_RESULT: 'skipped', REPORT_RESULT: 'skipped' });
+    CANONICAL_RESULT: 'failure', REPORT_RESULT: 'skipped' });
   await execute(final)(github, newer.context, newer.process, newer.core);
   await execute(final)(github, older.context, older.process, older.core);
   const newerResult = checks.get(Number(newer.outputs.review_check_id))?.conclusion ?? sharedStatus;
@@ -226,40 +223,21 @@ test('a late older review outcome cannot replace a newer completed check on the 
   assert.equal(checks.size, 2);
 });
 
-test('controller separates repair writes from PR reporting after canonical validation', () => {
+test('controller separates canonical validation from report-only publication', () => {
   const controller = readFileSync(new URL('../../../workflows/ghaw-pr-security-controller.yml', import.meta.url), 'utf8');
   assert(controller.includes('permissions: {}'));
-  const analysis = controller.split('  security-review:')[1].split('  publish-repair:')[0];
+  const analysis = controller.split('  security-review:')[1].split('  publish-report:')[0];
   assert(analysis.includes('contents: read'));
   assert(analysis.includes('actions: write'));
   assert(!analysis.includes('contents: write'));
   assert(!analysis.includes('issues: write'));
   assert(!analysis.includes('git push'));
-  assert(analysis.includes('prepare-publication'));
+  assert(analysis.includes('hosted-security-report.mjs canonicalize'));
   assert(analysis.indexOf('Canonicalize worker') < analysis.indexOf('Upload canonical publication handoff'));
-  const repair = controller.split('  publish-repair:')[1].split('  publish-report:')[0];
-  assert(repair.includes("outputs.publication == 'push'"));
-  assert(repair.includes('contents: write'));
-  assert(!repair.includes('issues: write'));
-  assert(!repair.includes('actions: write'));
-  assert(repair.includes('ref: ${{ github.workflow_sha }}'));
-  assert(repair.includes('commit-repairs'));
-  assert(repair.includes('--scope "$canonical/security-scope.json"'));
-  assert(repair.includes('--report "$canonical/security-findings.json"'));
-  assert(repair.includes('Upload published per-finding commit receipt'));
-  assert(!repair.includes('git commit-tree'));
-  assert(repair.includes('--force-with-lease="refs/heads/$HEAD_REF:$EXPECTED_HEAD_SHA"'));
-  assert(repair.includes('git merge-base --is-ancestor'));
-  assert(repair.includes('EXPECTED_BASE_SHA: ${{ needs.security-review.outputs.base_sha }}'));
-  assert(repair.includes('jq -r .base.sha'));
-  const identityChecks = [...repair.matchAll(/^          verify_live_pr_identity\r?$/gm)];
-  assert.equal(identityChecks.length, 2);
-  assert(repair.indexOf('fetch --no-tags') < identityChecks[0].index);
-  assert(identityChecks[0].index < repair.indexOf('commit-repairs'));
-  assert(identityChecks[1].index < repair.indexOf('push --force-with-lease'));
-  const guidance = controller.split('  publish-report:')[1];
-  assert(guidance.includes('needs: [security-review, publish-repair]'));
-  assert(guidance.includes("needs.publish-repair.result == 'success'"));
+  assert.doesNotMatch(controller, /publish-repair:|prepare-publication|commit-repairs|contents: write|git push/);
+  const guidance = controller.split('  publish-report:')[1].split('  review-status:')[0];
+  assert(guidance.includes('needs: [security-review]'));
+  assert(guidance.includes("outputs.detector_attested == 'true'"));
   assert(guidance.includes('pull-requests: write'));
   assert(!guidance.includes('issues: write'));
   assert(guidance.includes('contents: read'));
@@ -268,11 +246,11 @@ test('controller separates repair writes from PR reporting after canonical valid
   assert(guidance.includes('reviewed-head: ${head}'));
   assert(guidance.includes('existing.body !== body'));
   assert(!guidance.includes('render-published-report'));
-  assert(guidance.includes('report.summaryMarkdown'));
-  assert(guidance.includes('{{commit:'));
-  assert(guidance.includes('receipt.commits'));
-  for (const publisher of [repair, guidance]) assert(publisher.includes("outputs.detector_attested == 'true'"));
-  assert(analysis.includes('--detector-proof'));
+  assert(guidance.includes('validateHostedReport(input, scope)'));
+  assert(guidance.includes('Canonical Markdown differs from the authored report.'));
+  assert(guidance.indexOf('await verifyLive();') < guidance.indexOf('validateHostedReport(input, scope)'));
+  assert(guidance.lastIndexOf('await verifyLive();') < guidance.indexOf('issues.updateComment('));
+  assert(analysis.includes('"$detector_dir/security-detector-proof.json"'));
   assert(!controller.includes('--proof '));
   assert(!controller.includes('windows-proof'));
   assert(!/\$\{\{\s*github\.event\.pull_request\.(?:title|body|head\.ref)/.test(
@@ -311,13 +289,13 @@ test('all controller stages load workflow code when the PR base predates the rev
   assert.equal(git(['merge-base', trusted, head]), head);
   const context = { 'github.workflow_sha': trusted, 'github.event.pull_request.base.sha': base };
   const refs = [...controller.matchAll(/^\s+ref: \$\{\{\s*([^}]+?)\s*\}\}/gm)];
-  assert.equal(refs.length, 3, 'exercise scope resolution, repair publication and report publication');
+  assert.equal(refs.length, 2, 'exercise scope resolution and report publication');
   for (const [index, match] of refs.entries()) {
     assert(Object.hasOwn(context, match[1]));
     git(['checkout', '--quiet', '--detach', context[match[1]]]);
     const output = join(root, '.git', `scope-${index}.json`);
     execFileSync(process.execPath, [helper, 'scope', '--base', base, '--head', head,
-      '--pr', '42', '--relation', 'same-repo', '--mode', 'repair', '--output', output],
+      '--pr', '42', '--relation', 'same-repo', '--mode', 'guide', '--output', output],
     { cwd: root, timeout: 15000, stdio: 'pipe' });
     const scope = JSON.parse(readFileSync(output, 'utf8'));
     assert.equal(scope.baseSha, base);
@@ -329,7 +307,7 @@ test('all controller stages load workflow code when the PR base predates the rev
   assert(controller.includes('EXPECTED_HEAD_SHA: ${{ steps.admission.outputs.head_sha }}'));
 });
 
-test('compiled repair worker attests generated detector outputs only after detection in a native job', () => {
+test('compiled report worker attests generated detector outputs only after detection in a native job', () => {
   for (const name of ['ghaw-pr-security']) {
     const markdown = readFileSync(new URL(`../../../workflows/${name}.md`, import.meta.url), 'utf8');
     const lock = readFileSync(new URL(`../../../workflows/${name}.lock.yml`, import.meta.url), 'utf8');
@@ -528,7 +506,7 @@ test('typed detector proof rejects warning, cancelled, missing and self-reported
   }
 });
 
-test('actual PR report publisher verifies per-finding parent chains, idempotence and immutable identities', async () => {
+test('actual PR report publisher preserves authored Markdown and checks live identity', async () => {
   const controller = readFileSync(new URL('../../../workflows/ghaw-pr-security-controller.yml', import.meta.url), 'utf8');
   const script = "const fs = require('node:fs');" + controller.split("            const fs = require('node:fs');")[1]
     .split('\n  review-status:')[0];
@@ -536,100 +514,60 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
   const comparisonBase = '5'.repeat(40);
   const header = ['<!-- ghaw-pr-security -->', `<!-- reviewed-head: ${HEAD} -->`,
     `<!-- comparison-base: ${comparisonBase} -->`, '<!-- review-state: complete -->'];
-  for (const mode of ['fork', 'same-no-patch', 'same-unpublished', 'same-repair']) {
+  const scope = buildScope(comparisonBase, HEAD, 17, 'same-repo', 'M\0tools/wta/src/main.rs\0', BASE, 'guide');
+  const report = { ...createReportTemplate(scope), summary: 'No findings.', summaryMarkdown: SUMMARY_MD };
+  const prefix = `${header.join('\n')}\n\n## Security · Review\n\n**No source findings. Check coverage below.**\n\nFull source review · [Workflow run](https://github.com/owner/repo/actions/runs/123)`;
   for (const existing of [false, true]) {
     for (const variant of ['current', 'same-body', 'initial-stale', 'closing-stale',
-      'wrong-comparison', 'wrong-report-base', 'wrong-scope', ...(mode === 'same-repair'
-      ? ['wrong-parent', 'missing-finding', 'duplicate-finding', 'wrong-final-head', 'extra-parent',
-        'wrong-order', 'wrong-digest', 'changed-markdown', 'missing-token', 'duplicate-token', 'unknown-token'] : [])]) {
+      'wrong-comparison', 'wrong-report-base', 'wrong-scope', 'changed-markdown', 'repair-mode']) {
       let reads = 0;
       let writes = 0;
-      let authored = ['same-repair', 'same-unpublished'].includes(mode)
-        ? 'Agent-authored findings table.\n| HIGH | Proposed fix | First binding | owner.rs | Source trace | Reviewer validation | {{commit:1}} |\n| HIGH | Proposed fix | Second binding | route.rs | Source trace | Reviewer validation | {{commit:2}} |\n\nProposed fixes are not built or tested by this workflow. The original PR reviewer (human or agent) owns build/test validation and may revert the dedicated fix commit.\n'
-        : SUMMARY_MD;
-      if (variant === 'missing-token') authored = authored.replace('{{commit:2}}', '—');
-      if (variant === 'duplicate-token') authored = authored.replace('{{commit:2}}', '{{commit:1}}');
-      if (variant === 'unknown-token') authored = authored.replace('{{commit:2}}', '{{commit:9}}');
-      const outcome = mode === 'same-repair'
-        ? '**Proposed fixes committed — validate the changes and review remaining advice.**'
-        : mode === 'same-unpublished' ? '**⚠️ Action needed: review the findings below. No fixes committed.**'
-          : '**No source findings. Check coverage below.**';
-      const prefix = `${header.join('\n')}\n\n## Security · Review\n\n${outcome}\n\nFull source review · [Workflow run](https://github.com/owner/repo/actions/runs/123)`;
-      const bound = mode === 'same-repair'
-        ? authored.replace('{{commit:1}}', `[${'4'.repeat(12)}](https://github.com/owner/repo/commit/${'4'.repeat(40)})`)
-          .replace('{{commit:2}}', `[${'3'.repeat(12)}](https://github.com/owner/repo/commit/${'3'.repeat(40)})`)
-        : mode === 'same-unpublished' ? authored.replace('{{commit:1}}', 'Not committed').replace('{{commit:2}}', 'Not committed') : authored;
+      const expected = `${prefix}\n\n${SUMMARY_MD}\n\nReviewed commit: \`${HEAD}\``;
       const publish = async args => {
         writes++;
-        assert.deepEqual(args.body.split('\n', 4), header);
-        assert.ok(args.body.startsWith(prefix));
-        assert(args.body.includes(bound), 'agent Markdown survives publication except for literal commit-token binding');
-        assert(!args.body.includes('{{commit:'));
-        assert(!args.body.includes('Fixed and validated'));
+        assert.equal(args.body, expected);
       };
       const github = {
         rest: {
           pulls: { get: async () => {
             reads++;
-            return { data: { head: { sha: mode === 'same-repair' ? '3'.repeat(40) : HEAD,
-              repo: { id: mode === 'fork' ? 2 : 1 } },
-              base: { sha: variant === 'initial-stale' || (variant === 'closing-stale' && reads === 2) ? HEAD : BASE } } };
+            const stale = variant === 'initial-stale' || (variant === 'closing-stale' && reads === 3);
+            return { data: { state: 'open', head: { sha: HEAD, ref: 'topic', repo: { id: 1 } },
+              base: { sha: stale ? HEAD : BASE, ref: 'main' } } };
           } },
           issues: { listComments: {}, createComment: publish, updateComment: publish },
-          git: { getCommit: async ({ commit_sha }) => ({ data: { parents: [
-            { sha: variant === 'wrong-parent' ? BASE : commit_sha === '3'.repeat(40) ? '4'.repeat(40) : HEAD },
-            ...(variant === 'extra-parent' ? [{ sha: BASE }] : []),
-          ] } }) },
         },
         paginate: async () => existing ? [{ id: 7, user: { login: 'github-actions[bot]' },
-          body: variant === 'same-body'
-            ? `${prefix}\n\n${bound}\n\nReviewed commit: \`${HEAD}\``
-            : '<!-- ghaw-pr-security --> old report' }] : [],
+          body: variant === 'same-body' ? expected : '<!-- ghaw-pr-security --> old report' }] : [],
       };
       const run = () => execute(name => {
         if (name === 'node:url') return { pathToFileURL };
         assert.equal(name, 'node:fs');
         return { readFileSync: path => {
-          if (path.endsWith('security-repair-commits.json')) return JSON.stringify({
-            headSha: HEAD, publishedHeadSha: variant === 'wrong-final-head' ? BASE : '3'.repeat(40),
-            patchSha256: variant === 'wrong-digest' ? '0'.repeat(64) : PATCH_SHA256,
-            commits: [
-              { findingId: variant === 'wrong-order' ? 'ITSEC-SECOND' : 'ITSEC-FIRST', commitSha: '4'.repeat(40) },
-              { findingId: variant === 'duplicate-finding' ? 'ITSEC-FIRST' : 'ITSEC-SECOND', commitSha: '3'.repeat(40) },
-            ].slice(0, variant === 'missing-finding' ? 1 : 2),
-          });
           if (path.endsWith('security-findings.json')) return JSON.stringify({
-            headSha: HEAD, baseSha: variant === 'wrong-report-base' ? BASE : comparisonBase,
-            scopeSha256: 'a'.repeat(64), summaryMarkdown: variant === 'changed-markdown' ? SUMMARY_MD : authored,
-            findings: ['same-repair', 'same-unpublished'].includes(mode)
-              ? ['ITSEC-FIRST', 'ITSEC-SECOND'].map(id => ({ id, fixDisposition: { state: 'proposed' } }))
-                .concat(mode === 'same-unpublished' ? [{ id: 'ITSEC-BLOCKED', fixDisposition: { state: 'blocked' } }] : [])
-              : [],
+            ...report, baseSha: variant === 'wrong-report-base' ? BASE : comparisonBase,
           });
           if (path.endsWith('security-scope.json')) return JSON.stringify({
+            ...scope,
             headSha: variant === 'wrong-scope' ? BASE : HEAD,
-            baseSha: variant === 'wrong-comparison' ? BASE : comparisonBase, observedBaseSha: BASE,
-            scopeSha256: 'a'.repeat(64), prNumber: 17, mode: mode === 'fork' ? 'guide' : 'repair',
-            repositoryRelation: mode === 'fork' ? 'fork' : 'same-repo',
+            baseSha: variant === 'wrong-comparison' ? BASE : comparisonBase,
+            mode: variant === 'repair-mode' ? 'repair' : 'guide',
           });
           assert(path.endsWith('security-summary.md'));
-          return authored;
+          return variant === 'changed-markdown' ? `${SUMMARY_MD}changed` : validateSummaryMarkdown(report);
         } };
       }, github, { repo: { owner: 'owner', repo: 'repo' }, runId: 123, payload: { repository: { id: 1 } } },
       { env: { EXPECTED_HEAD_SHA: HEAD, EXPECTED_BASE_SHA: BASE, PR_NUMBER: '17', RUNNER_TEMP: 'owned-proof',
         GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)),
-        COMPARISON_BASE_SHA: comparisonBase,
-        SAME_REPO: String(mode !== 'fork'), PUBLICATION: mode === 'same-repair' ? 'push' : mode === 'fork' ? 'comment' : 'none',
-        PATCH_SHA256,
-        PUBLISHED_HEAD_SHA: mode === 'same-repair' ? '3'.repeat(40) : '' } }, {});
+        COMPARISON_BASE_SHA: comparisonBase, HEAD_REF: 'topic', BASE_REF: 'main' } }, {});
       if (['current', 'same-body'].includes(variant)) await run();
-      else if (['missing-token', 'duplicate-token', 'unknown-token'].includes(variant)) await assert.rejects(run, /commit placeholder/);
-      else if (['wrong-comparison', 'wrong-report-base', 'wrong-scope'].includes(variant)) {
-        await assert.rejects(run, /Invalid canonical report identity/);
-      } else await assert.rejects(run, /Stale|base changed|reviewed-head chain|per-finding commit receipt|Canonical Markdown/);
+      else if (variant === 'repair-mode') await assert.rejects(run, /accepts only same-repository guidance/);
+      else if (variant === 'wrong-report-base') await assert.rejects(run, /identity|scope|base/i);
+      else if (['wrong-comparison', 'wrong-scope'].includes(variant)) await assert.rejects(run, /Invalid canonical report identity/);
+      else if (variant === 'changed-markdown') await assert.rejects(run, /Canonical Markdown/);
+      else await assert.rejects(run, /Stale report identity/);
       assert.equal(writes, variant === 'current' || (variant === 'same-body' && !existing) ? 1 : 0);
     }
-  }
   }
 });
 
@@ -1459,15 +1397,13 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
   });
 });
 
-test('accessibility checkpoints require confirmed repair delivery or successful report-only review', async () => {
+test('accessibility checkpoints require a successful report at the live reviewed head', async () => {
   const script = accessibilityScript('ghaw-pr-accessibility.md',
     '      - name: Upsert current accessibility checkpoints after publication');
-  const pushed = '5'.repeat(40);
-  for (const [success, requested, receipt, visible, count] of [
-    [false, true, '', HEAD, 0],
-    [true, true, '', HEAD, 0],
-    [true, false, '', HEAD, 1],
-    [true, true, pushed, pushed, 1],
+  for (const [success, visible, count] of [
+    [false, HEAD, 0],
+    [true, HEAD, 1],
+    [true, '5'.repeat(40), 0],
   ]) {
     const writes = [];
     const github = { paginate: async () => [], rest: {
@@ -1478,12 +1414,14 @@ test('accessibility checkpoints require confirmed repair delivery or successful 
     const context = { repo: { owner: 'owner', repo: 'repo' }, runId: 123 };
     const env = { GITHUB_WORKSPACE: workspace, PR_NUMBER: '17', EXPECTED_HEAD_SHA: HEAD,
       EXPECTED_BASE_SHA: BASE, COMPARISON_BASE_SHA: BASE, PUBLISH_DEEP: String(success),
-      PUSH_REQUESTED: String(requested), PUSHED_SHA: receipt, DEEP_MODE: 'delta' };
+      DEEP_MODE: 'delta' };
     const require = module => module === 'node:fs' ? {
       lstatSync: () => ({ isFile: () => true, size: 12 }),
       readFileSync: path => path.endsWith('final.json') ? '{"findings":[]}' : 'Deep review',
     } : workflowRequire(module);
-    await executeAccessibilityScript(script)(github, context, { env }, {}, require);
+    const run = () => executeAccessibilityScript(script)(github, context, { env }, {}, require);
+    if (visible !== HEAD) await assert.rejects(run, /PR changed/);
+    else await run();
     assert.equal(writes.length, count);
     if (count) assert.match(writes[0].body, new RegExp(`<!-- reviewed-head: ${HEAD} -->`));
   }
@@ -1812,51 +1750,6 @@ test('full-index repair digests survive differing repository abbreviations and k
     const abbreviated = execFileSync('git', ['-c', 'core.abbrev=7', 'diff', '--binary', head], { cwd: root, encoding: 'utf8', timeout: 30_000 });
     assert.throws(() => validatePatch(proposal, [path], abbreviated, scope), /SOURCE_PASS/);
     assert.throws(() => validatePatch(proposal, [path], approved.patch.replace('bound', 'different'), scope), /SOURCE_PASS/);
-    const worker = readFileSync(new URL('../../../workflows/ghaw-pr-security.md', import.meta.url), 'utf8');
-    const lock = readFileSync(new URL('../../../workflows/ghaw-pr-security.lock.yml', import.meta.url), 'utf8');
-    for (const text of [worker, lock]) {
-      assert.equal([...text.matchAll(/git diff --no-ext-diff --no-textconv --binary --full-index HEAD > /g)].length, 3);
-      assert(!text.includes('git diff --binary HEAD >'));
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('compiled parity preparation retains exact approved bytes and source hashes before proposal validation', () => {
-  const worker = readFileSync(new URL('../../../workflows/ghaw-pr-security.md', import.meta.url), 'utf8');
-  const block = worker.match(/node --input-type=module - "\$source_workspace" "\$trusted_workspace" "\$parity" <<'NODE'\r?\n([\s\S]*?)\r?\n      NODE/);
-  assert(block, 'Production parity preparation must be executable before validation');
-  const script = block[1].replace(/^      /gm, '').replace("'/tmp/gh-aw/agent/security-findings.json'", 'process.argv[5]');
-  const root = mkdtempSync(join(tmpdir(), '.repair-parity-'));
-  try {
-    const source = join(root, 'source');
-    const target = join(root, 'target');
-    const output = join(root, 'output');
-    const reportPath = join(root, 'report.json');
-    for (const directory of [source, target, output]) mkdirSync(directory);
-    writeFileSync(join(source, 'routing.rs'), 'approved repair');
-    writeFileSync(join(target, 'routing.rs'), 'original fixture');
-    writeFileSync(join(output, 'source-pass.patch'), PATCH_TEXT);
-    const report = { headSha: HEAD, review: { patchSha256: PATCH_SHA256 }, patch: [{ path: 'routing.rs' }] };
-    writeFileSync(reportPath, JSON.stringify(report));
-    const result = spawnSync(process.execPath, ['--input-type=module', '-', source, target, output, reportPath],
-      { input: script, encoding: 'utf8', timeout: 30_000 });
-    assert.equal(result.status, 0, result.stderr);
-    const retained = JSON.parse(readFileSync(join(output, 'before-staging.json'), 'utf8'));
-    assert.equal(retained.approvedPatchSha256, PATCH_SHA256);
-    assert.equal(retained.files[0].sourceSha256, createHash('sha256').update('approved repair').digest('hex'));
-    assert.equal(retained.files[0].originalTargetSha256, createHash('sha256').update('original fixture').digest('hex'));
-    assert.equal(readFileSync(join(output, 'source-pass.patch'), 'utf8'), PATCH_TEXT);
-    assert(worker.indexOf('before-staging.json') < worker.indexOf('node "$trusted_validator" stage-repair'));
-    assert(worker.indexOf('> "$parity/reconstructed.patch"') < worker.indexOf('node "$trusted_validator" validate-proposal'));
-    report.review.patchSha256 = '0'.repeat(64);
-    writeFileSync(reportPath, JSON.stringify(report));
-    const rejected = spawnSync(process.execPath, ['--input-type=module', '-', source, target, output, reportPath],
-      { input: script, encoding: 'utf8', timeout: 30_000 });
-    assert.notEqual(rejected.status, 0);
-    assert.match(rejected.stderr, /differs from approved digest/);
-    assert.equal(readFileSync(join(output, 'before-staging.json'), 'utf8'), JSON.stringify(retained));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -2597,7 +2490,7 @@ test('CI-completed controller preserves instruction classification without Rust 
   }
 });
 
-test('repair uses trusted fixed reviewer orchestration', () => {
+test('hosted review uses the trusted driver and a caller-bound profile', () => {
   const workflow = name => readFileSync(new URL(`../../../workflows/${name}`, import.meta.url), 'utf8');
   const repair = workflow('ghaw-pr-security.md');
   assert(repair.includes('security-review-native/security-review-driver.mjs'));

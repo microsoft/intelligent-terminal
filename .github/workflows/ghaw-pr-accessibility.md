@@ -261,13 +261,15 @@ jobs:
             let prior;
             if (mode !== 'full') {
               const { data } = await github.rest.issues.getComment({ ...context.repo, comment_id: Number(id) });
-              const lines = data.body.split(/\r?\n/, 5);
+              const lines = data.body.split(/\r?\n/, 6);
               if (!data.issue_url.endsWith(`/issues/${number}`) || data.user?.login !== 'github-actions[bot]' ||
                   lines.slice(0, 4).join('\n') !== [
                     '<!-- ghaw-accessibility-triage -->', `<!-- reviewed-head: ${reviewed} -->`,
                     `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->'].join('\n'))
                 throw Error('Prior triage checkpoint no longer matches the admitted review.');
-              prior = /^<!-- accessibility-route: (Related|Uncertain|None) -->$/.exec(lines[4])?.[1];
+              // Legacy checkpoints put the route immediately after review-state.
+              const hasRun = /^<!-- gh-aw-review-run: [1-9]\d*:[1-9]\d* -->$/.test(lines[4]);
+              prior = /^<!-- accessibility-route: (Related|Uncertain|None) -->$/.exec(lines[hasRun ? 5 : 4])?.[1];
               if (!prior) throw Error('Prior triage checkpoint lacks a valid verdict.');
             }
             if (mode !== 'skip' && !['Related', 'Uncertain', 'None'].includes(delivered))

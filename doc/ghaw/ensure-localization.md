@@ -7,7 +7,7 @@ the full PR diff. Findings such as placeholder or key mismatches are reported
 as `FIXABLE`; a check that cannot complete blocks the review. Formatting-only
 changes can skip inference.
 
-The [worker](../../.github/workflows/ghaw-pr-localization.md) revalidates the
+The [worker](../../.github/workflows/ghaw-pr-localization.md) verifies the
 exact CI run and attempt before inference. **Full** starts at the PR merge base;
 **Delta** starts at the last report-only checkpoint and carries forward
 applicable findings and limitations. Legacy repair checkpoints are not review
