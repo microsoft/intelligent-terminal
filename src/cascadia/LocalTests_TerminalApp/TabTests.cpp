@@ -596,6 +596,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabStripCollapsedItemsPreserveSelection);
         TEST_METHOD(VerticalTabKeyboardFocusPreservesSelection);
         TEST_METHOD(VerticalTabAutomationSelectionOwner);
+        TEST_METHOD(VerticalTabSelectionAfterActiveTabRemoval);
         TEST_METHOD(VerticalTabPaneAutomationNames);
         TEST_METHOD(VerticalTabStripHostsPaneGroups);
         TEST_METHOD(PaneContextMenuOmitsDirectClose);
@@ -23795,6 +23796,54 @@ namespace TerminalAppLocalTests
             strip.UpdateLayout();
             VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(second));
             VERIFY_IS_TRUE(secondSelection.IsSelected());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionAfterActiveTabRemoval()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            NewTerminalArgs args;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            const auto previous = page->_GetFocusedTab();
+            VERIFY_IS_TRUE(page->_SelectTab(1));
+            page->UpdateLayout();
+
+            const auto strip = page->_tabStrip;
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(strip);
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->_viewportItems.GetAt(1));
+            {
+                std::wstring events;
+                const auto changed = strip.SelectionChanged(winrt::auto_revoke, [&](auto&&, auto&& e) {
+                    events += e.AddedItem() ? L"select " : L"clear ";
+                });
+                const auto items = strip.TabItemsChanged(winrt::auto_revoke, [&](auto&&, auto&&) {
+                    events += L"remove ";
+                });
+                page->_RemoveTab(page->_tabs.GetAt(1), true);
+                VERIFY_IS_TRUE(events == L"clear remove select ");
+                VERIFY_IS_TRUE(page->_GetFocusedTab() == previous);
+                VERIFY_IS_TRUE(impl->SidebarTree().SelectedNode() == impl->SidebarTree().RootNodes().GetAt(1));
+            }
+
+            // A returning tab gets a fresh row. Obtain the automation peers only after layout.
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            page->_MoveTabToIndex(2, 0, true);
+            // SelectedItem alone can look correct while SelectedNode still points at the detached root.
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedNode() == impl->SidebarTree().RootNodes().GetAt(0));
+            page->UpdateLayout();
+            const auto provider = [&](uint32_t index) {
+                const auto row = strip.ContainerFromIndex(index).as<Control>();
+                const auto peer = Automation::Peers::FrameworkElementAutomationPeer::CreatePeerForElement(row);
+                return peer.GetPattern(Automation::Peers::PatternInterface::SelectionItem).as<Automation::Provider::ISelectionItemProvider>();
+            };
+            VERIFY_IS_TRUE(provider(0).IsSelected());
+            provider(2).Select();
+            VERIFY_IS_FALSE(provider(0).IsSelected());
+            VERIFY_IS_TRUE(provider(2).IsSelected());
+            VERIFY_IS_TRUE(page->_GetFocusedTab() == previous);
+            VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(previous.TabViewItem()));
         });
     }
 
