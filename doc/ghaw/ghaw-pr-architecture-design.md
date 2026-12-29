@@ -77,7 +77,7 @@ markdownlint -c .github\linters\.markdown-lint.yml .github\agents\architecture-d
 actionlint -shellcheck= -pyflakes= -ignore 'unknown permission scope "copilot-requests"' -ignore 'unexpected key "queue" for "concurrency" section' .github\workflows\ghaw-pr-architecture-design.lock.yml
 ```
 
-Compiler v0.87.10 emits the lock; never hand-edit it. The `workflow_run` branch
+Compiler v0.88.2 emits the lock; never hand-edit it. The `workflow_run` branch
 filter refers to the source branch, not the PR target. The admission step
 checks the live default target instead. Native actionlint v1.7.12 needs only the two exact extension
 exceptions above; shellcheck and pyflakes are not run by that command.

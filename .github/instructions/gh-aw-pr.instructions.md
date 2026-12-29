@@ -140,7 +140,7 @@ Add static rules only for precise invariants with failing and benign examples.
 
 - [Awesome Copilot's Agentic Workflows skill](https://github.com/github/awesome-copilot/blob/main/.github/skills/agentic-workflows/SKILL.md)
   routes authoring, updating, and debugging to upstream gh-aw guidance.
-- [Upstream workflow authoring at v0.87.10](https://github.com/github/gh-aw/blob/v0.87.10/.github/aw/create-agentic-workflow.md)
+- [Upstream workflow authoring at v0.88.2](https://github.com/github/gh-aw/blob/v0.88.2/.github/aw/create-agentic-workflow.md)
   and the [gh-aw reference](https://github.github.com/gh-aw/reference/)
   explain workflow syntax and tools. Confirm features against the repository's
   current compiler pin before adopting examples from newer docs.

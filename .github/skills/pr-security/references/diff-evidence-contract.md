@@ -67,7 +67,7 @@ Verified inputs:
   Extract this runtime asset, not the launcher-only npm package.
 - Shipped event schema SHA-256:
   `c1b43f27c015b87bbb74072c6591227e860d6b1862aed9edecfe5aacd29a16c3`.
-- [gh-aw-actions v0.87.10 wrapper](https://github.com/github/gh-aw-actions/blob/bc8c008a419c5b7a29df6f5641edd35fd1c6ea85/setup/js/mcp_handler_process.cjs),
+- [gh-aw-actions v0.88.2 wrapper](https://github.com/github/gh-aw-actions/blob/9271a1804551c0dc4fb0085a97979950aa2f8489/setup/js/mcp_handler_process.cjs),
   `wrapMCPContent` emits `{content:[{type:"text",text:JSON.stringify(result)}]}`.
   File SHA-256:
   `4024a75c37693740f8456e32ce5b5ba0f556a79c35bc49165646554be2540b51`.

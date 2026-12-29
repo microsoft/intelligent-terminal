@@ -121,7 +121,7 @@ original PR CI head and attempt, not the effect of a suggested change.
 
 ## Maintenance
 
-Use gh-aw v0.87.10; compile and validate `ghaw-pr-accessibility`, and
+Use gh-aw v0.88.2; compile and validate `ghaw-pr-accessibility`, and
 `ghaw-pr-security` after shared-boundary changes. Run:
 
 ```powershell
