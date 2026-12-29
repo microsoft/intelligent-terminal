@@ -233,7 +233,6 @@ jobs:
 
 safe-outputs:
   github-token: ${{ secrets.GITHUB_TOKEN }}
-  staged: true
   report-issues: false
   jobs:
     complete-security-report:
@@ -301,9 +300,6 @@ safe-outputs:
           retention-days: 14
   report-failure-as-issue: false
   report-failed-jobs: false
-  create-check-run:
-    max: 1
-    staged: true
   report-missing-data:
     create-issue: false
   report-missing-tool:

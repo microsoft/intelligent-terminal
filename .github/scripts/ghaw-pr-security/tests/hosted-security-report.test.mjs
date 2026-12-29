@@ -192,6 +192,8 @@ test('normalized Security completion rejects missing, malformed, duplicate and m
   const gate = lock.split(/\r?\n  complete_security_report:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
   assert.match(gate, /permissions: \{\}/);
   assert.match(gate, /needs\.detection\.result == 'success'/);
+  assert.doesNotMatch(gate, /if: ["']?false\b/);
+  assert.doesNotMatch(lock, /\bcreate_check_run\b/);
   const script = gate.split("node <<'NODE'")[1].split(/\r?\n\s*NODE/)[0];
   const root = mkdtempSync(resolve('security-normalized-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
