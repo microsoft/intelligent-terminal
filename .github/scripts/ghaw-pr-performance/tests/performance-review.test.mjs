@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { createRequire } from 'node:module';
-import { classifyPullRequest, prepareScope, readReviewSummary, verifyFixCommits, verifyProposalTransport, verifyPullRequest } from '../scripts/performance-review.mjs';
+import { classifyPullRequest, prepareScope, readReviewSummary, verifyFixCommits, verifyProposalTransport, verifyPullRequest } from '../performance-review.mjs';
 
 const identity = { prNumber: 42, baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) };
 

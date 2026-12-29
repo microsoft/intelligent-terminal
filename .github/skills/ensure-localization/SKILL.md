@@ -25,9 +25,17 @@ unlocked surrounding words.
 
 ## Caller context
 
-The caller owns repository or PR context, trusted revisions, skip policy,
-automation allowlists, and safe-output rules. This skill owns only the reusable
-file-based localization procedure.
+Supply the goal (author, repair, or read-only review), allowed resource paths
+and edits, and the source authority, shipped locales, and resource layout (or
+where to discover them). For change-scoped work, supply the review base and
+immutable head, the exact original patch, or equivalent before/after resource
+snapshots. Keep any original files needed for encoding comparison. For
+whole-file work, supply the source and target files instead of inventing a diff.
+Do not silently guess missing evidence or broaden a caller-limited scope.
+
+The caller also owns trusted revision selection, skip policy, and any required
+independent review, publishing, or branch write. This skill owns only the
+reusable file-based localization procedure.
 
 For standalone Markdown, start with `## Localization · Review` or
 `## Localization · Repair`, a bold result and next action, then scope
@@ -115,10 +123,10 @@ was discovered or that a translation is correct.
 
 ## Reusable procedure
 
-1. Read the exact original localization patch content against the
-   caller-supplied immutable endpoints before choosing keys or counterpart
-   files. Use:
-   `git diff --no-ext-diff --unified=3 <comparison-base> <immutable-head> -- <resource paths>`.
+1. For change-scoped work, read the exact original localization changes before
+   choosing keys or counterpart files. When the caller supplies git revisions, use:
+   `git diff --no-ext-diff --unified=3 <review-base> <immutable-head> -- <resource paths>`.
+   Otherwise inspect the supplied exact patch or compare the supplied snapshots.
    Supporting summaries such as `git diff --stat`, `--name-only`,
    `--name-status`, `--numstat`, `git status`, or a worktree-only
    `git diff -- <file>` are useful for discovery but are not sufficient to
@@ -140,12 +148,12 @@ was discovered or that a translation is correct.
    `.resw` targets map to `.../Resources/en-US/*.resw` or direct
    `.../Resources/*.resw`, and WTA locale targets map to
    `tools/wta/locales/en-US.yml`.
-3. Before translating changed terms, inspect existing translations in the same
-   locale across both `.resw` files and `tools/wta/locales/*.yml`. Reuse
-   established product terminology when the meaning and UI context match. If no
-   repository precedent exists, prefer Microsoft localized terms and flag
-   conflicting existing translations instead of inventing synonyms or rewriting
-   unrelated strings.
+3. Before translating changed terms, inspect existing translations for the same
+   product and locale. In this repository, look across `.resw` files and
+   `tools/wta/locales/*.yml`. Reuse established terminology when the meaning and
+   UI context match. If no precedent exists, use the product's terminology
+   guidance (Microsoft localized terms here). Flag conflicts instead of
+   inventing synonyms or rewriting unrelated strings.
 4. Use `-Keys` only for native PowerShell function calls, or `-KeysJson` when
    invoking the checker script from the CLI. Optional key scoping exists to
    avoid fixing unrelated old debt, not to hide source additions that the
@@ -163,15 +171,16 @@ was discovered or that a translation is correct.
    explicit review instead of treating the deleted source name as a scoped
    `-Keys` item. If no comparable keys remain for a scoped target pair, skip
    those dependent checks for that pair.
-7. Same-repo repair: run the checks before editing, repair only localized
-   targets, preserve the original patch-derived scope through the final rerun,
+7. Localized repair: run the checks before editing, repair only permitted localized
+   targets, preserve the original scope through the final rerun,
    recompute the comparable key subset from the final on-disk source/target
    files after every edit, include any newly translated source-added keys in
-   that rebuilt comparable set, rerun the same relevant checks, then finish
-   with one independent read-only review before requesting any branch write.
+   that rebuilt comparable set, and rerun the same relevant checks. When the
+   caller requires an independent read-only review, get its actual verdict
+   before completing the caller's result contract.
    Do not swap in a different guessed key set or reuse a stale pre-edit
    comparable subset after a missing key has been added.
-8. Read-only review or fork guidance: stay read-only; cover every scoped target,
+8. Read-only review: stay read-only; cover every scoped target,
    including real locales, not only pseudo-locales. Assess actual target-language
    content rather than only key parity, parent-key lists, or checker bundles;
    reject obvious English sentences, stubs, and provisional fallbacks unless a
@@ -187,11 +196,9 @@ was discovered or that a translation is correct.
   files or deleted source-file counterparts must be inspected. The caller or
   agent must do that repository discovery.
 - A clean working tree or a bare `git diff -- <file>` can hide the authored
-  base-to-head change set you are supposed to review. Always inspect the full
-  `<comparison-base> <immutable-head>` patch when deriving scope.
-- `Test-SourceUnchanged`, `Gate`, and `Validate` are intentionally gone. Skip
-  decisions such as “formatting-only, do not spend AI” belong to the
-  caller/workflow.
+  base-to-head changes. When given revisions, always inspect the full
+  `<review-base> <immutable-head>` patch before deriving scope.
+- Skip decisions such as ignoring formatting-only changes belong to the caller.
 - `Test-ResourceEncoding` is the only check that reasons about BOM
   preservation. Keep source-preservation and safe-write policy in the caller,
   and supply `-OriginalFile` whenever a comparison snapshot exists.

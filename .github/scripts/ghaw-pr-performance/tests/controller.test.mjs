@@ -160,9 +160,9 @@ test('controller loads its helper from the workflow revision when the PR base pr
     fs.writeFileSync(source, 'pub fn value() -> usize { 2 }\n');
     const head = commit('Reviewed source change');
     git(['checkout', '--quiet', 'main']);
-    const helper = path.join(root, '.github', 'workflows', 'ghaw-pr-performance', 'scripts', 'performance-review.mjs');
+    const helper = path.join(root, '.github', 'scripts', 'ghaw-pr-performance', 'performance-review.mjs');
     fs.mkdirSync(path.dirname(helper), { recursive: true });
-    fs.copyFileSync(new URL('../scripts/performance-review.mjs', import.meta.url), helper);
+    fs.copyFileSync(new URL('../performance-review.mjs', import.meta.url), helper);
     commit('Install the reviewer after the PR base');
     git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
         'merge', '--quiet', '--no-ff', '-m', 'Workflow merge revision', 'topic']);
@@ -205,7 +205,7 @@ test('repair worker collects the agent-written report from its pre-created outpu
     execFileSync(process.execPath, ['--input-type=module', '--eval', script], {
         cwd: root, timeout: 15000,
         env: { ...process.env, OUTPUT: output,
-            RUNTIME: fileURLToPath(new URL('../scripts/performance-review.mjs', import.meta.url)) },
+            RUNTIME: fileURLToPath(new URL('../performance-review.mjs', import.meta.url)) },
     });
     assert.equal(fs.readFileSync(path.join(output, '.performance-summary.md'), 'utf8'), markdown);
     assert.match(worker, /Always write[\s\S]*?even when there are no findings or no eligible commits/);

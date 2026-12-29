@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { installTrustedRestore, restoreTrustedInputs } from './restore-security-review-trusted-inputs.mjs';
+import { installTrustedRestore, restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
 
 const SKILL = '.github/skills/pr-security/SKILL.md';
 const MESSAGE = /Trusted security input restoration failed closed: unsafe or malformed paths/;
@@ -191,7 +191,7 @@ test('CLI rejects symlink destinations with one static explicit message and exit
   const before = snapshot(f);
   let error;
   try {
-    execFileSync(process.execPath, [fileURLToPath(new URL('./restore-security-review-trusted-inputs.mjs', import.meta.url)),
+    execFileSync(process.execPath, [fileURLToPath(new URL('../restore-security-review-trusted-inputs.mjs', import.meta.url)),
       'restore', '--workspace', f.workspace, '--trusted-sha', f.options.trustedSha, '--only', 'skill'],
     { stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (failure) {

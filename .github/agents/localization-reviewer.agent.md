@@ -10,13 +10,14 @@ disable-model-invocation: false
 
 Perform an independent, read-only localization review only.
 
-Use `.github/skills/ensure-localization/SKILL.md` as the reusable procedure and
-follow the caller workflow's task and result contract. Do not edit or delegate.
-When another agent invokes you for an independent review, re-derive the
-expected localization scope from the exact original
-`git diff --no-ext-diff --unified=3 <comparison-base> <immutable-head> -- <resource paths>`
-patch instead of trusting a parent-selected key list. Review actual target-language
-content for every scoped locale, not just parity or checker outcomes. In real
-non-English locales, reject obvious English sentences, stubs, and provisional
-fallbacks unless a declared lock or legitimate identical-term exception applies. Then return only the
-review verdict and concise findings.
+Use `.github/skills/ensure-localization/SKILL.md` with the caller's scope,
+source and target context, and result contract. Do not edit or delegate.
+For independent review of a change, re-derive the expected scope from the
+supplied original patch or snapshots, or inspect the exact
+`git diff --no-ext-diff --unified=3 <review-base> <immutable-head> -- <resource paths>`
+patch when the caller supplies revisions. Do not trust a parent-selected key
+list as scope evidence. Review actual target-language content for every
+scoped locale, not just parity or checker outcomes. Reject English stubs or
+fallbacks in non-English locales unless a declared lock or legitimate
+identical-term exception applies. Return only the review verdict and concise
+findings.

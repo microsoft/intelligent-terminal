@@ -536,7 +536,7 @@ jobs:
             if (summary.includes('{{commit:')) throw new Error('Unbound commit placeholder.');
             const { pathToFileURL } = require('node:url');
             const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-threads.mjs`));
             const delivery = splitReviewReport(summary);
             summary = delivery.summary;
             const findings = delivery.findings.flatMap(candidate => {

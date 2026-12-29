@@ -11,9 +11,10 @@ before recommending an optimization.
 
 ## Review context
 
-Establish the baseline and reviewed changes from the caller's local diff,
-commit range, branch comparison or PR. Record the exact snapshot for mutable
-work so later edits cannot be mistaken for reviewed evidence.
+Establish the baseline and reviewed changes from the diff or revisions the
+caller supplies, using only the supplied inspection capabilities. Record the
+exact snapshot for mutable work so later edits cannot be mistaken for reviewed
+evidence.
 
 Identify changed files, affected components and callers. File and line counts
 help estimate effort; execution frequency, data growth and subsystem risk
@@ -33,6 +34,8 @@ execution permissions, additional output formats, validation and delivery.
 Review-only is the default; authorized corrections follow the repair criteria.
 
 ### Large changes
+
+Use the following split only when the caller permits delegation.
 
 1. Give read-only subagents each relevant file's diff at the same immutable base/head, the exact path to this skill, and access to enclosing source and callers. Do not limit review languages to the repair allowlist.
 2. Each returns the reviewed revisions/ranges and source-backed findings, no findings, or "Too big to review - please break down this change." Subagents do not repair or delegate further.

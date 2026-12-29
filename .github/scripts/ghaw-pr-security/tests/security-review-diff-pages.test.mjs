@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { securityDiffPage, readSecurityDiff, readSecurityDiffPage } from './security-review.mjs';
-import { parseTranscript, validateCompleteDiffCoverage } from './security-review-driver.mjs';
+import { securityDiffPage, readSecurityDiff, readSecurityDiffPage } from '../../../skills/pr-security/scripts/security-review.mjs';
+import { parseTranscript, validateCompleteDiffCoverage } from '../security-review-driver.mjs';
 import { captureDiffProducer } from './security-review-diff-producer.fixture.mjs';
 
 const scope = { baseSha: '1'.repeat(40), headSha: '2'.repeat(40),

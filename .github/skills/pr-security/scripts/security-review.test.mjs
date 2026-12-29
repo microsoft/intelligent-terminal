@@ -16,7 +16,7 @@ import {
   CI_DEFINITION_PATHS, validateCiDefinition, validateCiRun, validateCiPull, validateCiArtifacts, verifyCiSecurity,
 } from './security-review.mjs';
 import { PREPARE_SHA256, INSTALL_SHA256, consumedBinding, stageDetectorInputs, verifyDetectorInputs,
-  completeHostDetector, validateOriginalOutcomes, validateNativeConclusionOutput } from './security-detector.mjs';
+  completeHostDetector, validateOriginalOutcomes, validateNativeConclusionOutput } from '../../../scripts/ghaw-pr-security/security-detector.mjs';
 
 const BASE = '1'.repeat(40);
 test('native trusted guidance exclusions are exactly the four setup roots', () => {
@@ -796,7 +796,7 @@ test('native host conclusion rejects exit-zero skip or warning instead of attest
   ]) {
     assert.throws(() => validateNativeConclusionOutput(output), /must evaluate a successful verdict/);
   }
-  const helper = readFileSync(new URL('./security-detector.mjs', import.meta.url), 'utf8');
+  const helper = readFileSync(new URL('../../../scripts/ghaw-pr-security/security-detector.mjs', import.meta.url), 'utf8');
   assert(helper.includes("RUN_DETECTION: 'true'"));
   assert(helper.includes('DETECTION_AGENTIC_EXECUTION_OUTCOME: process.env.DETECTION_EXECUTION_OUTCOME'));
   assert(helper.includes("GH_AW_DETECTION_CONTINUE_ON_ERROR: 'false'"));
@@ -855,7 +855,7 @@ test('pinned native hooks install before inference and reject changed assets bef
       writeFileSync(join(payload, 'security-scope.json'), '{}');
       writeFileSync(join(payload, 'security-findings.validated.json'), '{}');
       const invoke = () => spawnSync(process.execPath, [
-        fileURLToPath(new URL('./security-detector.mjs', import.meta.url)), 'prepare',
+        fileURLToPath(new URL('../../../scripts/ghaw-pr-security/security-detector.mjs', import.meta.url)), 'prepare',
       ], { env: { ...process.env, RUNNER_TEMP: root, GITHUB_PATH: join(root, 'github-path'),
         SECURITY_SCOPE_FILE: 'security-scope.json' }, encoding: 'utf8', timeout: 30_000 });
       const original = readFileSync(join(actions, names[1]));
@@ -866,6 +866,8 @@ test('pinned native hooks install before inference and reject changed assets bef
       writeFileSync(join(actions, names[1]), original);
       const result = invoke();
       assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(readFileSync(join(root, 'gh-aw', 'security-detector-native', 'security-review.mjs')),
+        readFileSync(new URL('./security-review.mjs', import.meta.url)));
       assert(readFileSync(join(actions, names[0]), 'utf8').includes('security-detector.mjs" stage'));
       assert(readFileSync(join(actions, names[1]), 'utf8').includes('security-detector.mjs" install-wrapper'));
       assert(readFileSync(join(root, 'github-path'), 'utf8').includes(join(root, 'gh-aw', 'bin')));
@@ -2602,7 +2604,7 @@ test('repair uses trusted fixed reviewer orchestration', () => {
   assert(repair.includes('watchdog-timeout: 600'));
   assert(repair.includes('max-retries: 0'));
   assert(repair.includes('install_copilot_cli.sh" 1.0.90'));
-  assert(repair.includes('git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs"'));
+  assert(repair.includes('git show "$TRUSTED_SHA:.github/scripts/ghaw-pr-security/security-review-driver.mjs"'));
   assert(!repair.includes('## agent:'));
   const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url), 'utf8');
   const header = profile.split('---')[1];

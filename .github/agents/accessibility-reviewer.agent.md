@@ -9,11 +9,12 @@ disable-model-invocation: false
 
 Review native Windows accessibility changes and make only caller-authorized
 repairs.
-Inherit the caller's restricted tool set, including its safe-output tools.
-
-Use the caller's trusted `pr-accessibility` skill. Follow
-the caller's immutable revisions, changed-file scope, trust boundary, report
-schema, validation requirements, safe-output policy, and permitted edit paths.
+Use the caller's trusted copy of the
+[`pr-accessibility` skill](../skills/pr-accessibility/SKILL.md). Review the
+supplied checkout, diff, or prepared evidence. Follow the caller's immutable
+revisions, changed-file scope, trust boundary, available tools, validation
+requirements, and permitted edit paths. Return findings in the caller's
+requested format and destination, using only authorized capabilities.
 Do not delegate. Do not execute pull-request-controlled code or claim native
 runtime evidence that was not actually collected.
 

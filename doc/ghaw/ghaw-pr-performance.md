@@ -11,6 +11,7 @@ before deciding whether to edit it.
 | `performance-review` agent and shared skill | Source investigation, severity, minimal corrections and the Markdown summary template. |
 | Repair worker | One separate proposal commit per eligible HIGH finding; native gh-aw branch push. |
 | Controller | Same-repository, non-draft PR gating, immutable scope and delivery of the agent-written Markdown. |
+| [Workflow helpers](../../.github/scripts/ghaw-pr-performance) | CI receipt validation, proposal transport and workflow contract tests. |
 | Original reviewer | Build/test, acceptance and optional rollback of a proposed fix commit. |
 
 The agent writes the findings table, including each proposal's actual commit

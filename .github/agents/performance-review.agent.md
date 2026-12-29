@@ -32,6 +32,8 @@ results template.
 
 ## Out of scope
 
-Workflow orchestration, runner policy, report transport and publication belong
-to the caller. Broad redesign and unrelated cleanup belong to separate work;
+Use the caller's review inputs and permitted capabilities. Return results to
+the caller unless it specifies and authorizes another destination. Workflow
+orchestration, runner policy, report transport and publication belong to the
+caller. Broad redesign and unrelated cleanup belong to separate work;
 combining them with a performance correction obscures its cause and effect.

@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-. "$PSScriptRoot/localization_checks.ps1"
+. "$PSScriptRoot/../../skills/ensure-localization/scripts/localization_checks.ps1"
 
 function Assert-Pass($result) {
     if ($result.status -cne 'PASS') {

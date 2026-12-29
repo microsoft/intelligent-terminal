@@ -267,7 +267,7 @@ jobs:
           SECURITY_SCOPE_FILE: security-scope.validated.json
         run: |
           set -euo pipefail
-          node .github/skills/pr-security/scripts/security-detector.mjs prepare
+          node .github/scripts/ghaw-pr-security/security-detector.mjs prepare
           for key in TRUSTED_SHA EXPECTED_WORKFLOW_SHA EXPECTED_BASE_SHA EXPECTED_HEAD_SHA COMPARISON_BASE_SHA PR_NUMBER SECURITY_SCOPE_FILE; do
             printf '%s=%s\n' "$key" "${!key}" >> "$GITHUB_ENV"
           done
@@ -388,7 +388,7 @@ steps:
     run: |
       set -euo pipefail
       restore="$RUNNER_TEMP/gh-aw/restore-security-review-trusted-inputs.mjs"
-      git -c core.fsmonitor=false show "$TRUSTED_SHA:.github/skills/pr-security/scripts/restore-security-review-trusted-inputs.mjs" > "$restore"
+      git -c core.fsmonitor=false show "$TRUSTED_SHA:.github/scripts/ghaw-pr-security/restore-security-review-trusted-inputs.mjs" > "$restore"
       node "$restore" install --workspace "$GITHUB_WORKSPACE" --trusted-sha "$TRUSTED_SHA" --actions-dir "$RUNNER_TEMP/gh-aw/actions"
       bash "${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh"
 
@@ -449,8 +449,8 @@ steps:
       cp "$trusted_validator" "$driver_dir/security-review.mjs"
       cp "$RUNNER_TEMP/gh-aw/ci-security.mjs" "$driver_dir/ci-security.mjs"
       cp "$RUNNER_TEMP/gh-aw/ci-analysis-contract.mjs" "$driver_dir/ci-analysis-contract.mjs"
-      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs" > "$driver_dir/security-review-driver.mjs"
-      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/prepare-security-review-private-logs.mjs" > "$driver_dir/prepare-security-review-private-logs.mjs"
+      git show "$TRUSTED_SHA:.github/scripts/ghaw-pr-security/security-review-driver.mjs" > "$driver_dir/security-review-driver.mjs"
+      git show "$TRUSTED_SHA:.github/scripts/ghaw-pr-security/prepare-security-review-private-logs.mjs" > "$driver_dir/prepare-security-review-private-logs.mjs"
       node "$trusted_validator" scope \
         --base "$EXPECTED_BASE_SHA" \
         --head "$EXPECTED_HEAD_SHA" \
@@ -695,7 +695,10 @@ or suppress those proposals automatically.
 
 Use the prepared `/tmp/gh-aw/agent/security-findings.json` identity and submit
 the completed JSON plus agent-authored Markdown through
-`submit-security-report`. Follow the skill's template, field limits and
+`submit-security-report`. The visible scope is advisory; the tool validates
+against protected native scope before writing the fixed report destination.
+Do not write the report directly or overwrite `/tmp/gh-aw/agent_output.json`.
+Follow the skill's template, field limits and
 commit placeholders. Correct rejected submissions through that same tool.
 Emit exactly one `noop` after acceptance. Never execute PR code, delegate,
 push a commit, or post a PR comment. The caller owns independent review and

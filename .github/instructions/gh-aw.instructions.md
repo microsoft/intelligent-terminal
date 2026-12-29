@@ -1,6 +1,6 @@
 ---
 description: 'Design, author, and verify reliable GitHub Agentic Workflows without duplicating review logic or adding unnecessary runtime work.'
-applyTo: '.github/workflows/**/*.md, .github/workflows/**/*.yml, .github/workflows/**/*.mjs, .github/workflows/**/*.ps1, .github/workflows/**/*.py'
+applyTo: '.github/workflows/**/*.md, .github/workflows/**/*.yml, .github/scripts/**'
 ---
 
 # GitHub Agentic Workflow Best Practices
@@ -35,8 +35,10 @@ Use existing workflows as evidence, not as a topology to copy.
 | --- | --- |
 | `.github/workflows/<workflow>.md` and `<workflow>.lock.yml` | Author the gh-aw entry point in Markdown; GitHub Actions runs the generated lockfile. |
 | `.github/workflows/<workflow>-controller.yml` | Optional, hand-authored Actions workflow for routing, CI evidence admission, or trusted publication. A source-only reviewer can run directly from its Markdown workflow. |
-| `.github/workflows/shared/` | Reuse cross-workflow prompt imports and deterministic helpers here. |
-| `.github/workflows/<workflow>/scripts/` and `tests/` | Keep workflow-specific mechanical helpers and focused tests with their workflow. Keep tools reusable outside the workflow in `.github/skills/<name>/scripts/` with their tests under the owning skill. |
+| `.github/workflows/shared/` | Keep shared workflow fragments and prompt imports here. |
+| `.github/scripts/<workflow>/` | Keep workflow-only executable helpers and their tests under the owning workflow ID. |
+| `.github/scripts/shared/` | Keep executable helpers used by multiple workflows here. Share the common operation, not a workflow's whole driver. |
+| `.github/skills/<name>/` | Keep portable domain procedures, executable checks and their tests with the owning skill. |
 | `.github/workflows/pr-ci.yml` and `pr-ci-native.yml` | PR CI owns native builds and tests. `pr-ci-native.yml` also calls `native-accessibility.yml` for Windows Axe evidence when applicable. |
 
 ## Decide when to spend AI on PR review
@@ -53,13 +55,15 @@ analyzer separately only when it produces distinct evidence.
 
 ## Keep domain judgment reusable
 
-- For new expertise, create or reuse both a locally invocable specialist
-  agent at `.github/agents/<name>.agent.md` and a standalone skill at
-  `.github/skills/<name>/SKILL.md`. The agent defines the role and uses the
-  skill; the skill owns domain criteria, evidence interpretation, and
-  validation guidance. Exercise each independently on a local checkout or
-  supplied diff and evidence, without Actions variables, hosted paths, or
-  PR publication. Keep scheduling outside both.
+- Keep imported agents and skills independent of the execution environment.
+  The agent defines the role; the skill owns domain criteria, interpretation
+  and validation. The caller supplies review inputs, trusted sources, allowed
+  capabilities and the result destination. Do not assume a checkout, Actions
+  variables, hosted paths or permission to write or publish. Keep scheduling,
+  artifact transport and orchestration outside both.
+- For example, keep a resource parity checker in its skill and a verifier for
+  a workflow run's patch artifact with the workflow. Do not add a composite
+  action or an empty directory just to group files.
 - Move as much non-gh-aw-specific logic as possible into the agent and skill,
   with one owner per rule. Keep the hosted workflow a thin adapter for
   admission, immutable inputs, permissions, and publication. Reuse
@@ -109,6 +113,10 @@ analyzer separately only when it produces distinct evidence.
   `gh aw compile ghaw-pr-architecture-design --no-check-update` for changes
   to that entry point. Validate hand-authored Actions YAML and runtime-only
   helpers with their own checks. Do not hand-edit generated output.
+- Compare a compile of unchanged `main` with its checked-in locks before
+  regenerating. Preserve unrelated dependency pins and use the setup action
+  emitted by the matching compiler. Recheck trusted revision reads, sparse
+  checkouts and staged helper paths whenever a helper moves.
 - Exercise the local agent and skill when added or changed. For hosted
   changes, verify the actual input, execution, and published outcome on the
   intended revision. Include a relevant negative control such as a stale

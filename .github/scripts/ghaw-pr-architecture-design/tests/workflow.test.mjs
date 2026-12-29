@@ -6,8 +6,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 
-const source = fs.readFileSync(new URL('../../ghaw-pr-architecture-design.md', import.meta.url), 'utf8');
-const compiled = fs.readFileSync(new URL('../../ghaw-pr-architecture-design.lock.yml', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.md', import.meta.url), 'utf8');
+const compiled = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.lock.yml', import.meta.url), 'utf8');
 const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 

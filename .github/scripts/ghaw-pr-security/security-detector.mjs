@@ -5,7 +5,9 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDetectorPublicationProof, validateDetectorResult } from './security-review.mjs';
+import * as securityReview from './security-review.mjs';
+
+const { createDetectorPublicationProof, validateDetectorResult } = securityReview;
 
 export const PREPARE_SHA256 = 'd825da5d300f2b5d0a03665614bd872a3e3f54a328ef188f4a7fb4ce0e507ae7';
 export const INSTALL_SHA256 = '1f35329a8662e59ba28748c8d18bc5e0dd8f2b47cc1323be067b87bb6763bc6c';
@@ -104,8 +106,11 @@ function prepare() {
     ...(process.env.SECURITY_SCOPE_FILE === 'security-scope.validated.json' ? ['security-repair.patch'] : [])]) {
     writeFileSync(join(payload, name), regular(join(root, 'security-payload', name)), { flag: 'wx', mode: 0o644 });
   }
-  for (const name of ['security-review.mjs', 'security-detector.mjs']) {
-    writeFileSync(join(native, name), regular(new URL(name, import.meta.url)), { flag: 'wx', mode: 0o644 });
+  for (const [name, source] of [
+    ['security-review.mjs', securityReview.repositoryValidatorSource ?? new URL('security-review.mjs', import.meta.url)],
+    ['security-detector.mjs', new URL(import.meta.url)],
+  ]) {
+    writeFileSync(join(native, name), regular(source), { flag: 'wx', mode: 0o644 });
   }
   appendFileSync(process.env.GITHUB_PATH, `${join(root, 'gh-aw', 'bin')}\n`);
   appendFileSync(asset, '\nnode "$RUNNER_TEMP/gh-aw/security-detector-native/security-detector.mjs" stage\n');

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate producer delivery and the small machine-consumed decisions.
+"""Validate hosted accessibility producer delivery and machine-consumed decisions.
 
 Human Markdown is passed through unchanged, not parsed or rendered.
 """

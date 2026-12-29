@@ -7,9 +7,9 @@ import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import { PRIVATE_LOG_ASSETS, prepareSecurityReviewPrivateLogs } from './prepare-security-review-private-logs.mjs';
-import { buildScope, createReportTemplate, SECURITY_NOOP_MESSAGE, validateCandidate, validateQueuedOutput, validateReport } from './security-review.mjs';
-import { projectSecurityReviewOutput } from './security-review-driver.mjs';
+import { PRIVATE_LOG_ASSETS, prepareSecurityReviewPrivateLogs } from '../prepare-security-review-private-logs.mjs';
+import { buildScope, createReportTemplate, SECURITY_NOOP_MESSAGE, validateCandidate, validateQueuedOutput, validateReport } from '../../../skills/pr-security/scripts/security-review.mjs';
+import { projectSecurityReviewOutput } from '../security-review-driver.mjs';
 
 const PUBLIC_DIAGNOSTIC_READERS = {
   'mcp-logs/': 'empty-native-sinks',

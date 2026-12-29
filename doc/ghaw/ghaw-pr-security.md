@@ -223,8 +223,13 @@ rewind; it never authorizes rewriting history.
 
 The worker prompt supplies PR identity and points to the skill as the single
 owner of model-facing review and report rules. It does not repeat those rules.
-Runtime logging, detector hooks and publication implementation stay in this
-maintainer guide and the trusted scripts, rather than routine model context.
+The portable validator and CI evidence contract live under
+`.github/skills/pr-security/scripts/`. The hosted driver, guidance restoration,
+private logging, and detector hooks live under `.github/scripts/ghaw-pr-security/`.
+The checkout adapters resolve the skill modules for local imports; the workflow
+stages the trusted implementation bytes directly at the existing runtime paths.
+Runtime and publication details stay in this maintainer guide and the trusted
+scripts, rather than routine model context.
 The model still inspects those files if they are changed or needed for a source
 trace. This reduces repeated instructions; it does not skip changed hunks,
 relax evidence requirements, change models, or lower review budgets.
@@ -327,8 +332,7 @@ tool transcripts or private exception details.
 
 ```powershell
 node --test .github\skills\pr-security\scripts\security-review.test.mjs
-node --test .github\skills\pr-security\scripts\security-review-driver.test.mjs
-node --test .github\skills\pr-security\scripts\prepare-security-review-private-logs.test.mjs
+node --test .github\scripts\ghaw-pr-security\tests\*.test.mjs
 gh aw compile ghaw-pr-security --no-check-update
 gh aw validate ghaw-pr-security --no-check-update
 ```

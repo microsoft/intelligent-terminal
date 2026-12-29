@@ -39,7 +39,7 @@ engine:
 imports:
   - .github/agents/globalization-reviewer.agent.md
   - shared/review-evidence.md
-# Admission and publication reuse Architecture's verifySnapshot export.
+# Admission and publication use the shared immutable PR snapshot check.
 # Keep that export available to both workflows when refactoring its helper.
 # An authorized label stays opted in until removed. If CI is pending when it
 # is applied, the CI completion event handles it; both paths use one queue.
@@ -93,9 +93,9 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { verifySnapshot } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
             const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
             const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
               { pull: context.payload.pull_request });
             if (!admitted) return;
@@ -177,7 +177,7 @@ pre-agent-steps:
       script: |
         const { pathToFileURL } = require('node:url');
         const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
-          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+          `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
         const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
           { pull: JSON.parse(process.env.EXPECTED_PULL), source: JSON.parse(process.env.EXPECTED_CI) });
         if (!admitted || !await activeGlobalizationOptIn(github, context, admitted.pr, admitted.timeline))
@@ -257,9 +257,9 @@ safe-outputs:
         script: |
           const { pathToFileURL } = require('node:url');
           const { verifySnapshot } = await import(pathToFileURL(
-            `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
+            `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
           const { activeGlobalizationOptIn } = await import(pathToFileURL(
-            `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+            `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
           const expected = JSON.parse(process.env.EXPECTED_PULL);
           const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
           verifySnapshot(pr, expected, context.payload.repository);

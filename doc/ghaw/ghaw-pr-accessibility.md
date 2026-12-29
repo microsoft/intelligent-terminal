@@ -25,14 +25,19 @@ default-branch controller → triage → Related/Uncertain: deep review
 | Workflow controller/worker | Relevance, default-branch operating code, minimal dispatch identity and publication scheduling |
 | `ci-accessibility-payload.py` | Portable TestHost staging and actual Windows scan-result validation; no archive/hash inventory engine |
 | `ci-accessibility-scope.mjs` | Shared conservative producer/admission path predicate |
-| `accessibility_handoff.py` | Small deterministic Markdown routing and actual-file/producer-completion checks; no rendering or session scraping |
-| `accessibility_review.py` | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
+| [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | Small deterministic Markdown routing, PR context and actual-file/producer-completion checks; no rendering or session scraping |
+| [Portable review checker](../../.github/skills/pr-accessibility/scripts/accessibility_review.py) | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
 | Agent + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
 | Existing gh-aw framework | Native diagnostics, session logs/ZIPs and redaction |
 
 No separate accessibility admission action, Linux native replay, receipt engine,
 summary-rendering script, custom cancellation controller or model retry exists.
 The daily AI-credit cap is 100,000.
+
+Triage is a stage of the Accessibility pipeline, not an independent consumer.
+The hosted handoff helper and hosted contract tests belong to that pipeline
+under `.github/scripts/ghaw-pr-accessibility/`, not to the shared helper area.
+The skill retains the checker and its evidence and repair tests for local use.
 
 ## CI evidence
 
@@ -126,9 +131,11 @@ Use gh-aw v0.87.10; compile and validate both accessibility workflows and
 
 ```powershell
 python -m unittest discover -s .github/skills/pr-accessibility/tests -p "test_*.py"
+python -m unittest discover -s .github/scripts/ghaw-pr-accessibility/tests -p "test_*.py"
 python build/scripts/test_ci_accessibility_payload.py
 node --test .github/skills/pr-security/scripts/security-review.test.mjs
 ```
 
+The hosted contract suite uses PyYAML from its `tests/requirements.txt`.
 Local fixtures prove contracts, not hosted execution. Product fixes have no
 post-fix build/test prerequisite in this review workflow.

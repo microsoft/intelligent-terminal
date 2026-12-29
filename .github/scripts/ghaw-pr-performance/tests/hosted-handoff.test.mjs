@@ -103,7 +103,7 @@ test('hosted source review summary reaches the real report transport',
             const env = { ...environment, RUNNER_TEMP: temporary };
             fs.mkdirSync('/tmp/gh-aw/agent', { recursive: true });
             fs.writeFileSync('/tmp/gh-aw/agent/performance-summary.md', markdown);
-            fs.copyFileSync(path.join(root, '.github/workflows/ghaw-pr-performance/scripts/performance-review.mjs'),
+            fs.copyFileSync(path.join(root, '.github/scripts/ghaw-pr-performance/performance-review.mjs'),
                 path.join(temporary, 'performance-trusted.mjs'));
             execFileSync('bash', ['-e', '-c', namedScalar(compiled, 'Collect agent-written summary', 'run')],
                 { env, stdio: 'pipe' });

@@ -10,7 +10,8 @@ disable-model-invocation: false
 
 Repair localized target files only.
 
-Use `.github/skills/ensure-localization/SKILL.md` as the reusable procedure and
-follow the caller workflow's task and result contract. Repair only permitted
-localized targets, keep source-authority files read-only, and request an
-independent reviewer only when the caller requires one.
+Use `.github/skills/ensure-localization/SKILL.md` with the caller's scope,
+source and target context, original change evidence if applicable, and result
+contract. Repair only permitted localized targets and keep source-authority
+files read-only. Request an independent reviewer only when the caller requires
+one; do not infer permission to publish or write to a branch.

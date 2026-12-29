@@ -9,14 +9,14 @@ import {
   buildScope, createReportTemplate, submitSecurityReport, validateCandidate, validateProposal, validateReport,
   SECURITY_REPORT_MAX_BYTES, serializeSecurityReport, readSecurityDiff, readSecuritySource,
   readImmutableHunks, inspectSecurityRepair, writeSecurityRepair, securityDiffPage,
-} from './security-review.mjs';
-import { restoreTrustedInputs } from './restore-security-review-trusted-inputs.mjs';
-import { proposeWarningDecisions, readWarningPage } from './ci-security.mjs';
+} from '../../../skills/pr-security/scripts/security-review.mjs';
+import { restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
+import { proposeWarningDecisions, readWarningPage } from '../../../skills/pr-security/scripts/ci-security.mjs';
 import { collectSarif } from '../../../../build/scripts/ci-security-analysis.mjs';
 import {
   buildPhaseArguments, parseTranscript, runSecurityReviewDriver, validateCompleteDiffCoverage,
   validateReviewerTranscript as validateTranscript,
-} from './security-review-driver.mjs';
+} from '../security-review-driver.mjs';
 
 const BASE = '1'.repeat(40);
 const HEAD = '2'.repeat(40);
@@ -593,7 +593,7 @@ test('a submitted report and noop cannot authorize publication after driver cove
     const completion = join(fixture.reportPath, '..', 'security-driver-completion.json');
     assert.equal(existsSync(completion), false);
     assert.throws(() => execFileSync(process.execPath, [
-      fileURLToPath(new URL('./security-review.mjs', import.meta.url)),
+      fileURLToPath(new URL('../../../skills/pr-security/scripts/security-review.mjs', import.meta.url)),
       'check-driver-completion', '--scope', fixture.scopePath, '--report', fixture.reportPath,
       '--completion', completion,
     ], { encoding: 'utf8', stdio: 'pipe' }));
@@ -616,7 +616,7 @@ test('successful no-patch driver completion binds the exact report and scope bef
       reportSha256: createHash('sha256').update(bytes).digest('hex'),
     });
     const check = () => execFileSync(process.execPath, [
-      fileURLToPath(new URL('./security-review.mjs', import.meta.url)),
+      fileURLToPath(new URL('../../../skills/pr-security/scripts/security-review.mjs', import.meta.url)),
       'check-driver-completion', '--scope', fixture.scopePath, '--report', fixture.reportPath,
       '--completion', completion,
     ], { encoding: 'utf8', stdio: 'pipe' });
@@ -725,7 +725,7 @@ test('repair worker installs and invokes the protected metadata-only driver', ()
     assert(workflow.includes('install_copilot_cli.sh" 1.0.90'));
     assert(workflow.includes('max-retries: 0'));
     assert(workflow.includes('watchdog-timeout: 600'));
-    assert(workflow.includes('git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs"'));
+    assert(workflow.includes('git show "$TRUSTED_SHA:.github/scripts/ghaw-pr-security/security-review-driver.mjs"'));
     assert(workflow.includes('cp "$trusted_validator" "$driver_dir/security-review.mjs"'));
   }
 });
@@ -747,7 +747,7 @@ test('deterministic fake children prove sequential fixed routing, exact native e
     assert(!report.checks.some(check => check.name === 'wta-tests' && check.status === 'pass'));
     assert(!report.checks.some(check => check.name !== 'deterministic-scope' && check.status === 'pass'));
     assert.doesNotThrow(() => execFileSync(process.execPath, [
-      fileURLToPath(new URL('./security-review.mjs', import.meta.url)),
+      fileURLToPath(new URL('../../../skills/pr-security/scripts/security-review.mjs', import.meta.url)),
       'check-driver-completion', '--scope', fixture.scopePath, '--report', fixture.reportPath,
       '--completion', join(fixture.reportPath, '..', 'security-driver-completion.json'),
     ], { encoding: 'utf8', stdio: 'pipe' }));
@@ -788,7 +788,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     };
     assert.equal(runSecurityReviewDriver(options).reviewed, true);
   });
-  const skill = readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const skill = readFileSync(new URL('../../../skills/pr-security/SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert(skill.includes('Missing or ambiguous production ownership leaves the finding `blocked`'));
   assert(skill.includes('semantic source-review gate, not deterministic Rust conditional parsing'));
 });
@@ -1562,7 +1562,7 @@ test('existing raw evidence is neither rewritten nor deleted', () => {
 test('entrypoint never forwards source-bearing native error messages to harness stderr', () => {
   const sentinel = 'DUMMY_SOURCE_SECRET_SENTINEL_NOT_A_REAL_SECRET';
   assert.throws(() => execFileSync(process.execPath, [
-    resolve('.github/skills/pr-security/scripts/security-review-driver.mjs'), resolve(sentinel),
+    resolve('.github/scripts/ghaw-pr-security/security-review-driver.mjs'), resolve(sentinel),
   ], { cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), error => {
     assert.equal(error.status, 1);
     assert(!error.stdout.includes(sentinel));

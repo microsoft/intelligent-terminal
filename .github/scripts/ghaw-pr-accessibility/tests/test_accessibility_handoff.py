@@ -14,7 +14,7 @@ import yaml
 
 ROOT = Path(__file__).parents[4]
 SPEC = importlib.util.spec_from_file_location(
-    "handoff", ROOT / ".github/skills/pr-accessibility/scripts/accessibility_handoff.py"
+    "handoff", Path(__file__).parents[1] / "accessibility_handoff.py"
 )
 handoff = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(handoff)

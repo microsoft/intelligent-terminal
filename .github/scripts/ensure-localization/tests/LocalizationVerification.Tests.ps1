@@ -2,7 +2,7 @@
 
 Describe 'Native localization publication verification' -Tag 'Unit' {
     BeforeAll {
-        $verifier = Join-Path $PSScriptRoot '../scripts/verify-localization.ps1'
+        $verifier = Join-Path $PSScriptRoot '../verify-localization.ps1'
         function Save-Commit([string]$Message) {
             git add --all
             git -c user.email=test@example.com -c user.name=Test -c commit.gpgsign=false commit -qm $Message

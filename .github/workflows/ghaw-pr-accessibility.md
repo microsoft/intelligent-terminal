@@ -152,7 +152,7 @@ jobs:
               'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.head.sha, pr.base.sha],
               { timeout: 60000, stdio: 'pipe' });
             const { planReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/incremental-review.mjs`));
             const base = execFileSync('git', ['--no-replace-objects', 'merge-base', pr.base.sha, pr.head.sha],
               { encoding: 'utf8', timeout: 30000 }).trim();
             core.setOutput('comparison_base_sha', base);
@@ -211,7 +211,7 @@ jobs:
           set -euo pipefail
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             fetch --no-tags --no-recurse-submodules origin "$BASE_SHA" "$HEAD_SHA"
-          route="$(python3 .github/skills/pr-accessibility/scripts/accessibility_handoff.py triage \
+          route="$(python3 .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py triage \
             "Generated Files/$ACCESSIBILITY_RUN/triage-input/triage.md" \
             --base "$BASE_SHA" --head "$HEAD_SHA")"
           echo "route=$route" >> "$GITHUB_OUTPUT"
@@ -333,8 +333,8 @@ jobs:
             const { lstatSync, readFileSync } = require('node:fs');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/`);
-            const { selectReviewComment } = await import(new URL('workflows/shared/incremental-review.mjs', root));
-            const { splitReviewReport, publishReviewThreads } = await import(new URL('workflows/shared/review-threads.mjs', root));
+            const { selectReviewComment } = await import(new URL('scripts/shared/incremental-review.mjs', root));
+            const { splitReviewReport, publishReviewThreads } = await import(new URL('scripts/shared/review-threads.mjs', root));
             const { PR_NUMBER, EXPECTED_HEAD_SHA, EXPECTED_BASE_SHA, COMPARISON_BASE_SHA,
               TRIAGE_ROUTE, TRIAGE_MODE, DEEP_MODE, PUBLISH_DEEP, PUSH_REQUESTED, PUSHED_SHA } = process.env;
             const target = { ...context.repo, issue_number: Number(PR_NUMBER) };
@@ -434,7 +434,7 @@ steps:
       PRIOR_TRIAGE_ID: ${{ needs.admission.outputs.triage_comment_id }}
     run: |
       set -euo pipefail
-      python3 .github/skills/pr-accessibility/scripts/accessibility_handoff.py context \
+      python3 .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py context \
         "Generated Files/$ACCESSIBILITY_RUN/prior-reviews.json" \
         --repository "$REPOSITORY" --pr-number "$PR_NUMBER"
       if [[ "$PRIOR_COMMENT_ID" =~ ^[1-9][0-9]*$ ]]; then
@@ -465,7 +465,7 @@ steps:
         > "$TRUSTED_ACCESSIBILITY/SKILL.md"
       git show "$WORKFLOW_SHA:.github/skills/pr-accessibility/scripts/accessibility_review.py" \
         > "$TRUSTED_ACCESSIBILITY/accessibility_review.py"
-      git show "$WORKFLOW_SHA:.github/skills/pr-accessibility/scripts/accessibility_handoff.py" \
+      git show "$WORKFLOW_SHA:.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py" \
         > "$TRUSTED_ACCESSIBILITY/accessibility_handoff.py"
       git cat-file -e "$HEAD_SHA^{commit}"
       python3 "$TRUSTED_ACCESSIBILITY/accessibility_review.py" prepare \

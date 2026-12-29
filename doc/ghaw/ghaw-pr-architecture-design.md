@@ -13,8 +13,11 @@ it does not indicate that native jobs ran.
 One small helper reads GitHub's paginated PR changed-files API and admits
 **100 relevant added+deleted lines OR five relevant files**, inclusively.
 Only the two constants in
-`.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`
+`.github/scripts/ghaw-pr-architecture-design/architecture-design-review.mjs`
 define those thresholds. These are cost controls, not architectural-risk scores.
+Architecture and Globalization share the
+[live PR snapshot check](../../.github/scripts/shared/review-snapshot.mjs),
+not Architecture's change-size thresholds.
 
 The counting exclusions are:
 

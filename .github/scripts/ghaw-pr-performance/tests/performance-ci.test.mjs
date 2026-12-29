@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { admitPerformanceCi, preparePrDiagnostics, scopePerformanceDiagnostics, validatePerformanceArtifacts, validatePerformanceFiles, validatePerformanceResult, verifyPerformanceCi } from '../scripts/performance-ci.mjs';
+import { admitPerformanceCi, preparePrDiagnostics, scopePerformanceDiagnostics, validatePerformanceArtifacts, validatePerformanceFiles, validatePerformanceResult, verifyPerformanceCi } from '../performance-ci.mjs';
 import { CI_DEFINITION_PATHS } from '../../../skills/pr-security/scripts/security-review.mjs';
 
 function fixture() {

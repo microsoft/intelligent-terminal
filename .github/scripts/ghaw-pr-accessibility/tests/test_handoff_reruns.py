@@ -32,6 +32,23 @@ def source(name):
 
 
 class ActualOutputSourceTests(unittest.TestCase):
+    def test_handoff_runs_from_trusted_workflow_code_in_both_stages(self):
+        helper = ".github/scripts/ghaw-pr-accessibility/accessibility_handoff.py"
+        deep = source("ghaw-pr-accessibility")
+        prepare = step_named(deep, "Prepare trusted accessibility evidence")["run"]
+        self.assertLess(prepare.index(f'git show "$WORKFLOW_SHA:{helper}"'),
+                        prepare.index('git checkout -B "$HEAD_REF" "$HEAD_SHA"'))
+        self.assertIn(f"python3 {helper} context",
+                      step_named(deep, "Read existing PR review context")["run"])
+        route = deep["jobs"]["triage-route"]["steps"]
+        self.assertEqual("${{ github.workflow_sha }}", route[0]["with"]["ref"])
+        self.assertIn(f"python3 {helper} triage",
+                      next(step["run"] for step in route if step.get("id") == "delivered"))
+        triage = source("ghaw-accessibility-triage")
+        self.assertEqual("${{ github.workflow_sha }}", triage["checkout"]["ref"])
+        self.assertIn(f'cp {helper} "$RUNNER_TEMP/gh-aw/accessibility-trusted/"',
+                      step_named(triage, "Prepare run directory")["run"])
+
     @unittest.skipUnless(shutil.which("node"), "Node required for checkpoint publication")
     def test_checkpoint_publisher_separates_route_range_and_validated_findings(self):
         job = source("ghaw-pr-accessibility")["jobs"]["checkpoints"]

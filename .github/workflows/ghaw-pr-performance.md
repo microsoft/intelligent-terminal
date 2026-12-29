@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_WORKFLOW_SHA"
           node --input-type=module <<'NODE'
-          import { verifyPerformanceCi } from './.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs';
+          import { verifyPerformanceCi } from './.github/scripts/ghaw-pr-performance/performance-ci.mjs';
           verifyPerformanceCi();
           NODE
       - name: Read live PR metadata
@@ -124,7 +124,7 @@ jobs:
           }
           if ($env:REPOSITORY -cne $env:GITHUB_REPOSITORY -or $env:SAME_REPO -cne 'true') { throw 'Proposal push requires this repository PR.' }
           $file = Join-Path $env:RUNNER_TEMP 'performance-pr.json'
-          & node .github/workflows/ghaw-pr-performance/scripts/performance-review.mjs verify-pr `
+          & node .github/scripts/ghaw-pr-performance/performance-review.mjs verify-pr `
             --input $file --pr $env:PR_NUMBER --base $env:BASE_SHA --head $env:HEAD_SHA `
             --expected-base $env:EXPECTED_BASE_SHA --repo $env:REPOSITORY `
             --head-repo $env:HEAD_REPO --head-ref $env:HEAD_REF --base-ref $env:BASE_REF --same-repo true
@@ -167,7 +167,7 @@ pre-agent-steps:
     run: |
       set -euo pipefail
       test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-      git show "${TRUSTED_SHA}:.github/workflows/ghaw-pr-performance/scripts/performance-review.mjs" > "$RUNNER_TEMP/performance-trusted.mjs"
+      git show "${TRUSTED_SHA}:.github/scripts/ghaw-pr-performance/performance-review.mjs" > "$RUNNER_TEMP/performance-trusted.mjs"
       node "$RUNNER_TEMP/performance-trusted.mjs" prepare --output-dir /tmp/gh-aw \
         --pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
       test "$HEAD_REF" != "performance-proposal-$PR_NUMBER"
@@ -191,11 +191,11 @@ pre-agent-steps:
       set -euo pipefail
       test "$TRUSTED_SHA" = "$EXPECTED_WORKFLOW_SHA"
       root="$RUNNER_TEMP/performance-ci"
-      mkdir -p "$root/.github/workflows/ghaw-pr-performance/scripts" "$root/.github/skills/pr-security/scripts"
-      for file in .github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs .github/skills/pr-security/scripts/security-review.mjs; do
+      mkdir -p "$root/.github/scripts/ghaw-pr-performance" "$root/.github/skills/pr-security/scripts"
+      for file in .github/scripts/ghaw-pr-performance/performance-ci.mjs .github/skills/pr-security/scripts/security-review.mjs; do
         git show "$TRUSTED_SHA:$file" > "$root/$file"
       done
-      node "$root/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs" collect /tmp/gh-aw/performance-ci /tmp/gh-aw/performance-scope.json
+      node "$root/.github/scripts/ghaw-pr-performance/performance-ci.mjs" collect /tmp/gh-aw/performance-ci /tmp/gh-aw/performance-scope.json
   - name: Read prior review as untrusted evidence
     if: github.event.inputs.review_mode == 'delta'
     shell: bash

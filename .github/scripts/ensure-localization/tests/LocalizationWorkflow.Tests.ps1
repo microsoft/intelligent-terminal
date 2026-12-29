@@ -153,7 +153,7 @@ run(github, context, { warning: () => {} }).then(() => {
                 $workflow | Should -Match "(?m)^      ${inputName}:\s+description: [^\r\n]+\s+required: true\s+type: string"
             }
             $step = [regex]::Match($workflow, '(?ms)^(?<indent> +)- name: Revalidate the CI attempt before allowing inference\r?\n(?<body>.*?)(?=^\k<indent>- |\z)').Groups['body'].Value
-            $step | Should -Match 'shared/pr-review-admission\.mjs'
+            $step | Should -Match '\.github/scripts/shared/pr-review-admission\.mjs'
             $step | Should -Match 'const input = context\.payload\.inputs;'
             $step | Should -Match 'id: Number\(input\.ci_run_id\), run_attempt: Number\(input\.ci_run_attempt\)'
             $step | Should -Match 'admitSourceReview\(github, context, process\.env\.GITHUB_SHA, \{ pull, source \}\)'
@@ -181,11 +181,12 @@ run(github, context, { warning: () => {} }).then(() => {
         $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
         $gate = [regex]::Match($controller, 'step\.name === "([^"]+)"\s*&&').Groups[1].Value
         $gate | Should -Not -BeNullOrEmpty
-        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?verify-localization\.ps1.*?Reject stale worker output before publication") |
+        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?\.github/scripts/ensure-localization/verify-localization\.ps1.*?Reject stale worker output before publication") |
             Should -BeTrue
         $lock | Should -Match '(?s)  safe_outputs:.*?needs\.agent\.result == ''success'''
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $repair | Should -Match 'path: \$\{\{ steps\.verification-path\.outputs\.path \}\}'
+        $repair | Should -Match '(?s)cd "\$GITHUB_WORKSPACE/\$VERIFICATION_PATH".*?\.github/scripts/ensure-localization/verify-localization\.ps1'
         $repair | Should -Match 'patch-format: am'
         Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw |
             Should -Not -Match '\[regex\]|ReadAllText'
@@ -194,8 +195,8 @@ run(github, context, { warning: () => {} }).then(() => {
     It 'stages the sandbox initializer from the trusted workflow revision' {
         foreach ($file in @($script:repairPath, (Join-Path $script:workflowRoot 'ensure-localization.lock.yml'))) {
             $workflow = Get-Content -LiteralPath $file -Raw
-            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/workflows/ensure-localization/scripts'
-            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/workflows/ensure-localization/scripts/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
+            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/scripts/ensure-localization'
+            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/scripts/ensure-localization/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
         }
     }
 
@@ -203,7 +204,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $match = [regex]::Match($repair, '(?m)^pwsh -NoProfile -NonInteractive -Command ''(?<command>.*)''$')
         $match.Success | Should -BeTrue
-        $initializer = Join-Path $script:workflowRoot 'ensure-localization/scripts/Initialize-LocalizationPowerShell.ps1'
+        $initializer = Join-Path $PSScriptRoot '../Initialize-LocalizationPowerShell.ps1'
         $command = $match.Groups['command'].Value.Replace('/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', "'$initializer'")
         $repoRoot = (Resolve-Path (Join-Path $script:workflowRoot '../..')).Path
         Push-Location $repoRoot
@@ -366,7 +367,7 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
         $verify | Should -Match 'COMPARISON_BASE_SHA: \$\{\{ steps\.gate\.outputs\.comparison_base_sha \}\}'
         $finalHeadBinding = 'FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| fromJSON\(steps\.ci\.outputs\.pull \|\| ''\{\}''\)\.head\.sha \}\}'
         $verify | Should -Match $finalHeadBinding
-        $verify | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
+        $verify | Should -Match '(?s)\.github/scripts/ensure-localization/verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
         $check = [regex]::Match($controller, '(?ms)^      - name: Publish localization check on the PR head\r?\n(?<step>.*?)(?=^      - name:|\z)').Groups['step'].Value
         $check | Should -Match "if: .*!cancelled\(\).*steps\.ci\.outputs\.pull != ''.*steps\.gate\.outputs\.has_resources == 'true'.*steps\.gate\.outcome == 'failure'"
         $check | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
@@ -511,7 +512,7 @@ const github = { paginate: async () => [
     '<!-- ensure-localization -->', '<!-- reviewed-head: ' + expectedHead + ' -->',
     '<!-- comparison-base: ' + comparisonBase + ' -->', '<!-- review-state: complete -->']);
   assert.ok(writes[0].body.endsWith(summary));
-  const { decideReview } = await import(pathToFileURL(path.join($workspace, '.github/workflows/shared/incremental-review.mjs')));
+  const { decideReview } = await import(pathToFileURL(path.join($workspace, '.github/scripts/shared/incremental-review.mjs')));
   assert.equal(decideReview({ workflow: 'ensure-localization', cwd: $workspace, head: expectedHead,
     base: comparisonBase, comment: { id: 21, body: writes[0].body } }).mode, 'skip');
   existing = false;

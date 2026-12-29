@@ -28,9 +28,8 @@ file or submit a PR comment only when the caller explicitly authorizes that
 destination and a permitted output tool is available; otherwise return the
 report and state the delivery limitation. Do not invent a report path, expand
 permissions or publish merely because the input includes a PR URL.
-In hosted use, the trusted workflow supplies the publication tool, target,
-snapshot-label requirements and limits. Follow that delivery policy rather
-than creating another publication mechanism. Report delivery failures explicitly.
+When the caller authorizes publication, use the supplied tool, target,
+snapshot-label requirements and limits. Report delivery failures explicitly.
 
 ## Research approach
 

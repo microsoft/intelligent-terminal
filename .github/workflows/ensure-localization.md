@@ -266,8 +266,8 @@ pre-agent-steps:
       path: .localization-ci-${{ github.run_id }}-${{ github.run_attempt }}
       sparse-checkout: |
         .github/skills/pr-security/scripts
-        .github/workflows/ensure-localization/scripts
-        .github/workflows/shared
+        .github/scripts/ensure-localization
+        .github/scripts/shared
       persist-credentials: false
   - name: Revalidate the CI attempt before allowing inference
     uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
@@ -276,7 +276,7 @@ pre-agent-steps:
         const { pathToFileURL } = require('node:url');
         const { copyFileSync, constants, mkdirSync, rmSync } = require('node:fs');
         const policy = `${process.env.GITHUB_WORKSPACE}/.localization-ci-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
-        const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/workflows/shared/pr-review-admission.mjs`));
+        const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/scripts/shared/pr-review-admission.mjs`));
         const input = context.payload.inputs;
         const pull = { number: Number(input.pr_number),
           head: { sha: input.expected_head_sha, ref: input.head_ref }, base: { sha: input.expected_base_sha } };
@@ -293,7 +293,7 @@ pre-agent-steps:
             aw.comparison_base_sha !== input.comparison_base_sha)
           throw Error('Localization dispatch context differs from the admitted PR.');
         mkdirSync('/tmp/gh-aw', { recursive: true });
-        copyFileSync(`${policy}/.github/workflows/ensure-localization/scripts/Initialize-LocalizationPowerShell.ps1`,
+        copyFileSync(`${policy}/.github/scripts/ensure-localization/Initialize-LocalizationPowerShell.ps1`,
           '/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', constants.COPYFILE_EXCL);
         rmSync(policy, { recursive: true, force: true });
   - name: Fetch prior localization review as evidence
@@ -355,8 +355,7 @@ post-steps:
     run: |
       set -euo pipefail
       cd "$GITHUB_WORKSPACE/$VERIFICATION_PATH"
-      scripts=.github/skills/ensure-localization/scripts
-      pwsh -NoProfile -NonInteractive -File "$scripts/verify-localization.ps1" \
+      pwsh -NoProfile -NonInteractive -File .github/scripts/ensure-localization/verify-localization.ps1 \
         -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$EXPECTED_HEAD_SHA" -OutputDirectory /tmp/gh-aw
       # Only a successfully verified push outcome can have a native patch.
       if compgen -G '/tmp/gh-aw/aw-*.patch' > /dev/null; then

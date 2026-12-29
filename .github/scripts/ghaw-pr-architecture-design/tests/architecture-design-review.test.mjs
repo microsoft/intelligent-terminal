@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyChanges, prepareReview, verifySnapshot } from '../scripts/architecture-design-review.mjs';
+import { classifyChanges, prepareReview } from '../architecture-design-review.mjs';
+import { verifySnapshot } from '../../shared/review-snapshot.mjs';
 
 const file = (filename, additions = 0, deletions = 0) => ({ filename, additions, deletions });
 const repository = { id: 123, full_name: 'example/project' };

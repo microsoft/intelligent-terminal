@@ -41,7 +41,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { admitSourceReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
             const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA);
             if (!admitted) return;
             const { pr, run } = admitted;
@@ -286,7 +286,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { planReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/incremental-review.mjs`));
             await planReview(github, context, core, {
               workflow: 'ensure-localization',
               number: Number(process.env.PR_NUMBER),
@@ -618,7 +618,7 @@ jobs:
           evidence="$RUNNER_TEMP/localization-controller-verification"
           mkdir -m 700 "$evidence"
           printf '%s\n' '{"items":[{"type":"noop"}]}' > "$evidence/agent_output.json"
-          pwsh -NoProfile -NonInteractive -File .github/skills/ensure-localization/scripts/verify-localization.ps1 \
+          pwsh -NoProfile -NonInteractive -File .github/scripts/ensure-localization/verify-localization.ps1 \
             -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$FINAL_HEAD_SHA" -OutputDirectory "$evidence"
           test "$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha + " " + .base.sha')" = "$FINAL_HEAD_SHA $EXPECTED_BASE_SHA"
 
@@ -649,7 +649,7 @@ jobs:
             const path = require('node:path');
             const { pathToFileURL } = require('node:url');
             const { selectReviewComment } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/incremental-review.mjs`));
             const expected = JSON.parse(process.env.ADMITTED_PULL);
             const issue = { ...context.repo, issue_number: expected.number };
             const head = process.env.FINAL_HEAD_SHA;
@@ -661,7 +661,7 @@ jobs:
               path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
             // A PR can update this workflow before the helper exists on the trusted base.
             const threads = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`)).catch(() => null);
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-threads.mjs`)).catch(() => null);
             const { summary, findings } = threads?.splitReviewReport(raw) ?? { summary: raw };
             const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
             const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);

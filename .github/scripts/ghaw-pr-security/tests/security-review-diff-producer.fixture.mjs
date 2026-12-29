@@ -7,8 +7,8 @@ import { appendFileSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { readSecurityDiff, readSecurityDiffPage } from './security-review.mjs';
-import { buildPhaseArguments } from './security-review-driver.mjs';
+import { readSecurityDiff, readSecurityDiffPage } from '../../../skills/pr-security/scripts/security-review.mjs';
+import { buildPhaseArguments } from '../security-review-driver.mjs';
 
 const phaseTools = {
   mcpscripts: ['read_security_diff', 'read_security_source', 'inspect_security_repair',

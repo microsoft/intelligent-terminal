@@ -51,7 +51,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { admitPerformanceCi } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-performance/performance-ci.mjs`));
             const admitted = await admitPerformanceCi(github, context, process.env.TRUSTED_CI_SHA);
             if (!admitted) { core.info('No build-backed performance review for this CI run.'); return; }
             const { pr, run } = admitted;
@@ -78,7 +78,7 @@ jobs:
           fetched_head="$(git rev-parse "$remote_ref")"
           test "$fetched_head" = "$HEAD_SHA"
           comparison_base="$(git merge-base "$BASE_SHA" "$fetched_head")"
-          node .github/workflows/ghaw-pr-performance/scripts/performance-review.mjs prepare \
+          node .github/scripts/ghaw-pr-performance/performance-review.mjs prepare \
             --output-dir "$RUNNER_TEMP/performance-scope" \
             --pr "$PR_NUMBER" --base "$comparison_base" --head "$HEAD_SHA"
           applicable="$(node -e "const s=require(process.argv[1]);process.stdout.write(String(s.applicable))" "$RUNNER_TEMP/performance-scope/performance-scope.json")"
@@ -97,9 +97,9 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const load = file => import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/${file}`));
+            const load = file => import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/${file}`));
             const { planReview } = await load('shared/incremental-review.mjs');
-            const { classifyPullRequest } = await load('ghaw-pr-performance/scripts/performance-review.mjs');
+            const { classifyPullRequest } = await load('ghaw-pr-performance/performance-review.mjs');
             const number = Number(process.env.PR_NUMBER), base = process.env.BASE_SHA, head = process.env.HEAD_SHA;
             const client = { rest: github.rest, async paginate(...args) {
               const comments = await github.paginate(...args);
@@ -370,9 +370,9 @@ jobs:
             const path = require("path");
             const { pathToFileURL } = require("url");
             const { readReviewSummary } = await import(pathToFileURL(
-              path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/ghaw-pr-performance/scripts/performance-review.mjs")).href);
+              path.join(process.env.GITHUB_WORKSPACE, ".github/scripts/ghaw-pr-performance/performance-review.mjs")).href);
             const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
-              path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/shared/review-threads.mjs")).href);
+              path.join(process.env.GITHUB_WORKSPACE, ".github/scripts/shared/review-threads.mjs")).href);
             let reviewSummary;
             let findings = [];
             let summaryDelivered = false;

@@ -82,13 +82,13 @@ jobs:
           script: |
             const { execFileSync } = require('node:child_process');
             const { pathToFileURL } = require('node:url');
-            const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
+            const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/`);
             const { admitSourceReview } = await import(new URL('shared/pr-review-admission.mjs', root));
             const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
             if (!admission) return;
             const { pr, run } = admission;
             context.payload.pull_request = pr;
-            const { prepareReview } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
+            const { prepareReview } = await import(new URL('ghaw-pr-architecture-design/architecture-design-review.mjs', root));
             const scope = await prepareReview(github, context);
             core.setOutput('admitted', String(scope.admitted));
             core.setOutput('comparison_base', scope.comparisonBase);
@@ -158,7 +158,7 @@ pre-agent-steps:
       script: |
         const { pathToFileURL } = require('node:url');
         const { admitSourceReview } = await import(pathToFileURL(
-          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+          `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
         if (!await admitSourceReview(github, context, process.env.GITHUB_SHA,
           { pull: JSON.parse(process.env.EXPECTED_PULL) }))
           throw Error('Architecture requires successful PR CI for the live PR head and admitted attempt.');
@@ -214,8 +214,8 @@ safe-outputs:
           if (errors?.length || !Array.isArray(items) || items.length !== 1 || items[0]?.type !== 'add_comment' ||
               typeof items[0].body !== 'string' || !items[0].body.trim())
             throw Error('Architecture review did not produce a complete report.');
-          const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
-          const { verifySnapshot } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
+          const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/`);
+          const { verifySnapshot } = await import(new URL('shared/review-snapshot.mjs', root));
           const { selectReviewComment } = await import(new URL('shared/incremental-review.mjs', root));
           const { splitReviewReport, publishReviewThreads } = await import(new URL('shared/review-threads.mjs', root));
           const { summary, findings } = splitReviewReport(items[0].body);

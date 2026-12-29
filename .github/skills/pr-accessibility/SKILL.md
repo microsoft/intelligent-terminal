@@ -15,6 +15,12 @@ repository-specific evidence interpretation and repair judgment.
 Use caller-provided source signals and validation results as evidence leads,
 not complete accessibility conclusions.
 
+When the caller provides Git revisions instead of prepared evidence and
+authorizes execution, run [the source checker](./scripts/accessibility_review.py)
+against those revisions. From the repository root, run
+`python .github/skills/pr-accessibility/scripts/accessibility_review.py prepare --help`
+for the inputs. Preparing source evidence does not require PR publication.
+
 The source rules are intentionally conservative:
 
 - `AXSTATIC001`: a changed interactive control explicitly placed in the raw UIA

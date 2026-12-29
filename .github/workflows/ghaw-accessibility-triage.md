@@ -67,7 +67,7 @@ steps:
     run: |
       set -euo pipefail
       mkdir -p "Generated Files/$ACCESSIBILITY_RUN" "$RUNNER_TEMP/gh-aw/accessibility-trusted"
-      cp .github/skills/pr-accessibility/scripts/accessibility_handoff.py "$RUNNER_TEMP/gh-aw/accessibility-trusted/"
+      cp .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py "$RUNNER_TEMP/gh-aw/accessibility-trusted/"
       if [[ "$PRIOR_COMMENT_ID" =~ ^[1-9][0-9]*$ ]]; then
         gh api "repos/$GITHUB_REPOSITORY/issues/comments/$PRIOR_COMMENT_ID" --jq .body \
           > "Generated Files/$ACCESSIBILITY_RUN/prior-triage.md"

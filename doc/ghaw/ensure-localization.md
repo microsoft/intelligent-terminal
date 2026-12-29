@@ -9,6 +9,12 @@ findings and limitations. When no in-scope files changed since that review,
 the check retains the prior verdict without claiming a fresh AI review.
 Native verification still covers the full PR when resources changed.
 
+The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
+owns portable file checks and can run without Actions or a PR. The workflow
+owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/ensure-localization):
+the worker loads them from the trusted workflow revision, and the controller
+uses the native verifier from its trusted checkout for snapshot-only checks.
+
 The [worker](../../.github/workflows/ensure-localization.md) writes the
 [summary](../../.github/workflows/shared/localization-summary.md) for Actions
 and PR publication. `Localization · Review` means read-only; `Localization · Repair`
