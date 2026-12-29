@@ -24,10 +24,11 @@ Review every relevant language independently of edit permissions. A Rust-only
 repair allowlist does not exclude C++, XAML, rendering or UI-thread paths from
 source review. State uninspected paths as coverage gaps.
 
-Start with the patch and affected callers, then use diagnostics to investigate
-those paths. Do not turn the repository's warning inventory into the PR's
-review queue. An unchanged warning belongs in a finding only when the change
-demonstrably worsens its cost through a caller or shared dependency.
+Start substantive review with the patch and affected callers, even when CI is
+quiet. Inspect analyzer receipts as coverage evidence; use diagnostics as
+clues after tracing the changed paths, not as the review queue. An unchanged
+warning belongs in a finding only when the change demonstrably worsens its
+cost through a caller or shared dependency.
 
 Review produces Markdown using the results template below. The caller owns
 execution permissions, additional output formats, validation and delivery.
@@ -131,6 +132,21 @@ underlying defect.
 | Unrelated baseline debt, negligible bounded cost, intentional behavior or false positive | Explain the exclusion in check evidence. |
 
 Every finding needs an introduced, unintended cost and its affected scenario.
+Explain what work was added relative to base, who runs or retains it, and how
+often it runs or how its cost grows under relevant bounds. Offer the smallest
+feasible behavior-preserving recommendation and say what would verify it; use
+a manual handoff if a safe local remedy is not established. For example, a
+position lookup that scans all tabs for each matching Tab Search result adds
+quadratic lookup work when all tabs match on each filter refresh, even if CI
+reports no diagnostic. Indexing positions once per refresh from the current
+tab order can remove the repeated scan without caching across reorder events.
+
+Do not repeat a diagnostic or another review's claim unless you can add
+decision-useful evidence or an action (for example, caller frequency, a
+bound that lowers severity, or a more localized remedy). Prior reviews are
+optional context, not a browsing requirement. State confidence and any missing
+baseline or runtime evidence. If the missing proof prevents attributing a
+material change to the PR, record a gap, not a finding. Do not fill a quota.
 Do not fill finding rows with observations that conclude the work is negligible,
 unchanged or intentional; record those exclusions in checks instead. A source
 proof of blocking, repeated work or unbounded retention does not require a

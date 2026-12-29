@@ -70,7 +70,8 @@ review reasoning and the structured report.
    source reads, then trace changed callers, callees, data ownership, error
    propagation, and tests far enough to prove or refute the behavior. Review
    reasoning remains model-driven; tools only provide trusted reads and contract
-   checks. A test name or green check is not proof.
+   checks. Start with the patch and affected paths even when CI is quiet.
+   A test name or green check is not proof that a control is applied.
 4. Review each applicable domain:
    - **C++/WinRT:** object/callback lifetime, weak/strong references, apartment
      and UI dispatch, integer/buffer arithmetic, HRESULT and exception
@@ -106,6 +107,17 @@ review reasoning and the structured report.
    behavior as a regression or recommend restoring silent unsafe degradation.
    Severity does not expand scope: exclude pure UX, observability, or feature
    suggestions, including notifications for correct fail-closed behavior.
+
+   For defensive control guidance, identify the control's intended scope and
+   owner, where the base and head enforce it, and which affected path, effective
+   permission or coverage changes materially. Recommend the smallest feasible
+   correction that preserves the control, and a benign check the owner can
+   use to validate it. If baseline or coverage evidence is missing, name it
+   and calibrate confidence. If the material change is not established, report
+   the gap without asserting a finding. There is no minimum finding count.
+   Do not repeat an analyzer or prior review claim as a finding unless adding
+   decision-useful evidence or action. Prior reviews are optional context;
+   do not browse for them as a prerequisite.
 7. In `repair` mode only, propose an automatic fix when all are true:
    - severity and confidence are both HIGH;
    - repository-specific source evidence is strong;
@@ -207,16 +219,15 @@ procedure. Keep only source-proven introduced security regressions in the
 normal `findings` array; ignored or unrelated warnings are not discoveries.
 
 Add a **CI warning proposals** section to the agent-authored Markdown: group
-by priority and PR relevance, state fix/ignore with reasons and owner actions,
-and clearly distinguish these from your own security findings. Include a
+by priority, PR relevance and disposition. Surface evidence and actions that
+help the owner decide what to do, not a copy of the analyzer messages.
+Keep this section distinct from source findings. Include a
 handoff asking the owner/coding agent to review the proposals before acting.
 Link the native `ciRunUrl` and name the built head and CI attempt; those tests
 covered the original PR revision, not any subsequently proposed fix.
 Use the native tool's `proposalArtifact` and `reviewRunUrl` when linking the
-complete per-warning proposals. If the warning list exceeds
-the Markdown limit, summarize groups and highest-priority actions there while
-retaining every individual decision in that artifact. No script builds the
-summary.
+complete per-warning proposals; individual decisions belong in that artifact
+even when the Markdown has room to repeat them. No script builds the summary.
 
 ## Severity and confidence
 

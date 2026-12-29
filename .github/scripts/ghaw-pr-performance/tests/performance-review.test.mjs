@@ -94,6 +94,26 @@ test('one completed no-findings result is bound to the trusted head, not an agen
     assert.equal(fs.readFileSync(path.join(destination, 'review-head.txt'), 'utf8'), `${identity.headSha}\n`);
 });
 
+test('a CI-quiet Tab Search source finding survives report collection', t => {
+    // Expected report for P1 from the #1564 trial, not model output or a claim
+    // that the receipt measured the cost. The quadratic term is source-derived.
+    const markdown = [
+        '### Findings',
+        '| Severity | Rule / location | Finding and impact | Disposition | Commit | Validation |',
+        '| --- | --- | --- | --- | --- | --- |',
+        '| MEDIUM | PERF-REPEATED-WORK; CommandPalette.cpp | Tab Search refresh adds a tab-order scan for each match. With N tabs and all matching, the position lookup adds O(N²) work on each filter refresh. High confidence in source cost; UI delay not measured. | Advice only: index current tab positions once per refresh; verify labels after reorder. | None | Source trace only |',
+        '',
+        '### Checks performed',
+        '| Check | Scope / command | Result | Missing evidence |',
+        '| --- | --- | --- | --- |',
+        `| CI receipts | Run 123 attempt 1, head \`${identity.headSha}\` | C++: no applicable diagnostics in scope. Rust: skipped, no eligible inputs. | No paired analyzer baseline or UI timings. |`,
+        '',
+    ].join('\n');
+    const destination = path.join(fixture(t), 'output');
+    collectReviewReport({ items: [{ type: 'submit_performance_report', markdown }] }, destination, identity.headSha);
+    assert.equal(readReviewSummary(path.join(destination, '.performance-summary.md')), markdown);
+});
+
 test('absent, incomplete or conflicting safe outputs cannot produce a performance report', t => {
     const destination = path.join(fixture(t), 'output');
     const report = { type: 'submit_performance_report', markdown: 'No actionable findings.' };

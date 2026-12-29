@@ -16,7 +16,7 @@ const scope = {
   version: 1, mode: 'guide', repositoryRelation: 'same-repo', applicable: true,
   prNumber: 27, baseSha: environment.COMPARISON_BASE_SHA, headSha: environment.EXPECTED_HEAD_SHA,
   observedBaseSha: environment.EXPECTED_BASE_SHA, scopeSha256: 'd'.repeat(64),
-  changedFiles: [{ status: 'M', path: 'docs/example.md' }],
+  changedFiles: [{ status: 'M', path: '.github/workflows/report-fixture.yml' }],
 };
 const warnings = JSON.stringify({
   version: 1, ci: { runId: '398', runAttempt: 1, headSha: scope.headSha }, findings: [],
@@ -35,6 +35,33 @@ test('hosted guidance rejects repair artifacts and approval claims before public
     [{ ...report, review: { status: 'source-pass' } }, scope],
     [{ ...report, summaryMarkdown: 'Unbound {{commit: token' }, scope],
   ]) assert.throws(() => validateHostedReport(input, nativeScope), /guidance|commit placeholders/);
+});
+
+test('hosted guidance accepts a sourced permission recommendation, not a raw analyzer record', () => {
+  const file = scope.changedFiles[0].path;
+  const finding = {
+    rule: 'report-job-permissions', severity: 'medium', confidence: 'high',
+    category: 'workflow-security', file, startLine: 10, endLine: 10,
+    observed: 'The fixture report job changes its explicit contents: read grant to read-all.',
+    expected: 'Grant only the read permission needed to collect the report.',
+    impact: 'The job receives read access to additional repository resources without a report requirement.',
+    evidence: [{ kind: 'source-trace', reference: `${file}:10`,
+      detail: 'Base grants contents: read; head uses read-all. The job still only reads a repository file.' }],
+    proposedFix: 'Restore the job-level contents: read permission.',
+    validation: 'Confirm the report fixture still collects the same output with contents: read.',
+    fixDisposition: { state: 'advice-only', reason: 'The report owner decides whether to apply the recommendation.' },
+  };
+  const guidance = { ...report, summary: 'The report job can keep its narrower read grant.',
+    summaryMarkdown: 'The report job only reads one repository file; retain `contents: read`.',
+    findings: [finding] };
+  const accepted = validateHostedReport(guidance, scope);
+  assert.equal(accepted.blocking, false);
+  assert.deepEqual(accepted.report.findings.map(({ id, ...entry }) => entry), [finding]);
+  assert.equal(accepted.summary, guidance.summaryMarkdown);
+  assert.throws(() => validateHostedReport({ ...guidance, findings: [{
+    id: 'tool-warning-1', ruleId: 'broad-read-permissions', priority: 'medium',
+    message: 'Broad permission declaration', file, startLine: 10,
+  }] }, scope), /invalid classification/);
 });
 
 test('native handoff requires current identity, exact driver completion and CI digest, and emits no patch', t => {

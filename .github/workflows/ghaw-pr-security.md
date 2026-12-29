@@ -522,15 +522,17 @@ native completion proof requires all PR hunks, and the CI
 warning dispositions must cover the exact admitted CI run and attempt.
 
 The skill is authoritative for review coverage, evidence, severity, privacy,
-and report presentation. Inspect every changed hunk and follow each applicable
-trust boundary. Read PR source through the immutable native tools, not from
-the trusted workflow checkout. Report actionable guidance and validation
-plans without editing source or producing a patch.
+and report presentation. Use its defensive control guidance: inspect every
+changed hunk and trace affected control intent, effective permissions and
+coverage. Do not seek vulnerabilities, investigate attack paths, or propose
+adversarial checks. Read PR source through the immutable native tools, not from
+the trusted workflow checkout. Report actionable defensive guidance and benign
+validation plans without editing source or producing a patch.
 
 Follow its CI warning proposal procedure as well: read the matching CI
-warnings, record a fix-or-ignore proposal for each, and include priority,
-PR relevance and an owner/coding-agent handoff in your summary. Do not apply
-or suppress those proposals automatically.
+warnings, record a fix-or-ignore proposal for each in the required artifact,
+and summarize dispositions and owner actions rather than repeating raw
+warnings. Do not apply or suppress those proposals automatically.
 
 Use the prepared `/tmp/gh-aw/agent/security-findings.json` identity and submit
 the completed JSON plus agent-authored Markdown through
