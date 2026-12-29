@@ -345,8 +345,8 @@ pre-agent-steps:
       done
       [[ "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
 
-      # The hosted prompt owns the single review. Do not register local
-      # repair agents or candidate-supplied profiles in this checkout.
+      # Use the reusable role as trusted prompt text, not as a registered
+      # agent with standalone repair or delegation capabilities.
       [[ ! -e .agents/agents && ! -L .agents/agents ]]
       [[ -d .github && ! -L .github ]]
       rm -rf -- .github/agents
@@ -354,6 +354,7 @@ pre-agent-steps:
 
       evidence="$RUNNER_TEMP/localization-review"
       mkdir -p "$evidence"
+      git show "$WORKFLOW_SHA:.github/agents/localization.agent.md" > "$evidence/ROLE.md"
       git show "$WORKFLOW_SHA:.github/skills/ensure-localization/SKILL.md" > "$evidence/SKILL.md"
       git show "$WORKFLOW_SHA:.github/skills/ensure-localization/scripts/localization_checks.ps1" > "$evidence/localization_checks.ps1"
       git show "$WORKFLOW_SHA:.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks.ps1" > "$evidence/Invoke-LocalizationReviewChecks.ps1"
@@ -480,8 +481,9 @@ incomplete outcome. There is no shell or file edit tool.
 
 ## Goal
 
-The workflow has bound the exact checked-out head and prepared immutable
-patches. Follow the read-only `/tmp/gh-aw/localization-review/SKILL.md` using:
+Apply the trusted role in `/tmp/gh-aw/localization-review/ROLE.md` in read-only
+review mode. The workflow has bound the exact checked-out head and prepared
+immutable patches. Follow `/tmp/gh-aw/localization-review/SKILL.md` using:
 
 - AI review mode `${{ github.event.inputs.review_mode }}`
 - AI review base `${{ github.event.inputs.review_base_sha }}`

@@ -16,14 +16,16 @@ baselines. If no in-scope files changed since the checkpoint, the check retains
 the prior verdict without claiming a fresh review of the current head.
 
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
-owns the portable file checks. The hosted worker uses the trusted skill and
-checker through a bounded snapshot tool and reviews the immutable resource patches
-once. Exact-head CI inventories changed/deleted English keys and affected
-tracked counterpart files; tracked is not proof of shipment. Localized-only
+owns the portable file checks. The hosted worker reads the trusted Localization
+role and skill, uses the checker through a bounded snapshot tool, and reviews
+the immutable resource patches once. Exact-head CI inventories changed/deleted
+English keys and affected tracked counterpart files; tracked is not proof of
+shipment. Localized-only
 changes are still compared to their source. The hosted specialist does not
 edit resources, create patches, or write PR branches.
-The [standalone Localization agent](../../.github/agents/localization.agent.md)
-still supports caller-authorized repair.
+The [Localization agent](../../.github/agents/localization.agent.md) is supplied
+to the hosted reviewer as read-only text, not registered with its standalone
+repair tools. It still supports caller-authorized repair when invoked locally.
 
 The [report](../../.github/workflows/shared/localization-summary.md) begins
 with `Localization · Review`. A completed report can be clean or contain

@@ -173,6 +173,7 @@ pre-agent-steps:
       evidence="$RUNNER_TEMP/performance-review"
       node .github/scripts/ghaw-pr-performance/performance-review.mjs prepare --output-dir "$evidence" \
         --pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
+      git show "$TRUSTED_SHA:.github/skills/performance-review/SKILL.md" > "$evidence/SKILL.md"
       git --no-pager diff --no-ext-diff --no-textconv --no-color "$REVIEW_BASE_SHA" "$HEAD_SHA" -- > "$evidence/ai-review.patch"
       # Use a separate index to materialize source data without checking out or executing PR code.
       export GIT_INDEX_FILE="$RUNNER_TEMP/performance-review.index"
@@ -283,7 +284,7 @@ concurrency:
 run-name: 'Performance report ${{ github.event.inputs.dispatch_id }}'
 ---
 
-Use the imported role and shared performance-review skill in read-only mode.
+Use the imported role and `/tmp/gh-aw/performance-review/SKILL.md` in read-only mode.
 Before inspecting source or reading a prior review, use the file-view tool
 (`view`) separately on each current CI evidence file:
 

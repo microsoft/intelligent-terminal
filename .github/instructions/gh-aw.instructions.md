@@ -5,8 +5,29 @@ applyTo: '.github/workflows/**/*.md, .github/workflows/**/*.yml, .github/scripts
 
 # GitHub Agentic Workflow Best Practices
 
-Design for useful findings, repeatable execution, and low review cost.
-Use existing workflows as evidence, not as a topology to copy.
+## Mandatory contract
+
+- **Bind the specialist explicitly.** Identify and import the reusable domain
+  agent and skill from a trusted revision, using a compile-time import or
+  explicit runtime binding. Reuse an existing role and skill; transport-only
+  CI, controllers, and shared fragments do not need profiles.
+- **Keep dependencies one-way:** gh-aw caller → agent role → skill method.
+  The caller supplies immutable inputs, CI evidence, capabilities, and result
+  destination. Portable agents and skills must not depend on hosted paths,
+  runner configuration, hosted tools, or workflow completion signals.
+- **Keep files with their owner.** Source workflows and generated locks go in
+  `.github/workflows/`; hosted-only scripts and tests in
+  `.github/scripts/<workflow-name>/`; genuinely multi-workflow helpers in
+  `.github/scripts/shared/`; portable checks and tests with their skill.
+- **Hosted specialists check and report only.** Enforce the boundary in the
+  effective tools, locks, and controllers. PR CI owns builds and reusable
+  evidence for the exact reviewed head. The
+  [PR review loop](../skills/copilot-pr-review-loop/SKILL.md) owns independent
+  adjudication and caller-authorized repair handoff.
+
+Use the [agent authoring checklist](agents.instructions.md#agent-creation-checklist)
+and [shared review evidence contract](../workflows/shared/review-evidence.md).
+See [workflow authoring and repository examples](#references) for details.
 
 ## Prove the need before adding a workflow
 
@@ -30,18 +51,6 @@ Use existing workflows as evidence, not as a topology to copy.
   avoid enough deep runs to justify its own cost. Do not copy a topology for
   consistency alone.
 
-## Repository layout and CI ownership
-
-| Location | Responsibility |
-| --- | --- |
-| `.github/workflows/<workflow>.md` and `<workflow>.lock.yml` | Author the gh-aw entry point in Markdown; GitHub Actions runs the generated lockfile. |
-| `.github/workflows/<workflow>-controller.yml` | Optional, hand-authored Actions workflow for routing, CI evidence admission, or trusted publication. A source-only reviewer can run directly from its Markdown workflow. |
-| `.github/workflows/shared/` | Keep shared workflow fragments and prompt imports here. |
-| `.github/scripts/<workflow>/` | Keep workflow-only executable helpers and their tests under the owning workflow ID. |
-| `.github/scripts/shared/` | Keep executable helpers used by multiple workflows here. Share the common operation, not a workflow's whole driver. |
-| `.github/skills/<name>/` | Keep portable domain procedures, executable checks and their tests with the owning skill. |
-| `.github/workflows/pr-ci.yml` and `pr-ci-native.yml` | PR CI owns native builds and tests. `pr-ci-native.yml` also calls `native-accessibility.yml` for Windows Axe evidence when applicable. |
-
 ## Decide when to spend AI on PR review
 
 - **Successful PR CI:** Start hosted PR review inference only after the authoritative `PR CI` run succeeds for the exact reviewed head. PR events can admit or prepare work earlier; they do not authorize inference. A failed, cancelled, pending, missing, or stale run does not qualify.
@@ -54,41 +63,20 @@ accept an earlier producer attempt only if the consumer's contract permits it.
 Do not rebuild solely to replace an existing CI artifact. Run a specialist
 analyzer separately only when it produces distinct evidence.
 
-## Keep domain judgment reusable
+## Choose the right owner for logic
 
-- Keep imported agents and skills independent of the execution environment.
-  The agent defines the role; the skill owns domain criteria, interpretation
-  and validation. The caller supplies review inputs, trusted sources, allowed
-  capabilities and the result destination. Do not assume a checkout, Actions
-  variables, hosted paths or permission to write or publish. Keep scheduling,
-  artifact transport and orchestration outside both.
-- Dependencies go one way: gh-aw workflows may call portable agents and
-  skills; reusable definitions must not require gh-aw to run. Keep runner
-  paths, CI evidence retrieval and provenance checks, hosted tool names,
-  completion signals, and safe-output mappings in the owning workflow
-  Markdown or existing workflow helper. Keep input identity, evidence
-  limits, and finding/report requirements in the callee. A local caller
-  must be able to supply equivalent inputs without a hosted run.
-- For example, keep a resource parity checker in its skill and a verifier for
-  a workflow run's report artifact with the workflow. Do not add a composite
-  action or an empty directory just to group files.
-- Move as much non-gh-aw-specific logic as possible into the agent and skill,
-  with one owner per rule. Keep the hosted workflow a thin adapter for
-  admission, immutable inputs, permissions, and publication. Reuse
-  [shared review evidence](../workflows/shared/review-evidence.md) rather than
-  copying its reporting or incremental-review rules.
-- Use scripts only for predictable operations with clear inputs and outcomes:
-  obtaining a diff, running a checker, or validating a versioned handoff.
-  Leave qualitative judgment to AI. Never parse AI prose to establish
-  coverage or authorize publication. Add static rules only for precise
-  invariants with failing and benign examples.
+Keep one owner per rule: share common operations, not a workflow's driver.
+For example, resource parity belongs to its skill; verifying a run's report
+artifact belongs to its workflow. Keep shared prompts and workflow fragments
+in `.github/workflows/shared/`. Do not add a composite action just to group files.
+Use scripts for predictable operations and versioned handoffs, not qualitative
+judgment. Never parse AI prose to establish coverage or authorize publication.
+Add static rules only for precise invariants with failing and benign examples.
 
 ## Keep execution and publication separate
 
-- **Hosted PR reviewers only check and report.** Enforce this in effective
-  tools, the generated lock and every controller branch. No candidate code
-  edits (including workspace-only fixes), staging, commit creation, patch
-  transport, branch pushes or fallback PRs. Keep report-only temporary output,
+- No candidate code edits (including workspace-only fixes), staging, commit
+  creation, patch transport, branch pushes or fallback PRs. Keep report-only temporary output,
   trusted comment/review publication and read-only deterministic validation.
   Suggest fixes in prose. Severity reflects likely impact, not authority to
   fix or publish. Keep standalone agent capabilities caller-scoped.
@@ -105,8 +93,6 @@ analyzer separately only when it produces distinct evidence.
   review. Label historical advice with the revision actually reviewed.
   Bind a complete report to its reviewed head, trusted workflow run and
   attempt. Preserve the clean result and incomplete diagnostics separately.
-  The [PR review loop](../skills/copilot-pr-review-loop/SKILL.md) owns
-  independent adjudication and authorized repair handoff.
 
 ## Match evidence to the claim
 
@@ -156,4 +142,5 @@ analyzer separately only when it produces distinct evidence.
   explains event payloads, ref/SHA selection, and trust boundaries.
 - Repository examples: [direct Architecture review](../../doc/ghaw/ghaw-pr-architecture-design.md),
   [CI-backed Performance review](../../doc/ghaw/ghaw-pr-performance.md),
-  and [Accessibility triage and native evidence](../../doc/ghaw/ghaw-pr-accessibility.md).
+  [Accessibility native evidence](../../doc/ghaw/ghaw-pr-accessibility.md), and
+  [Localization role and skill binding](../../doc/ghaw/ghaw-pr-localization.md).
