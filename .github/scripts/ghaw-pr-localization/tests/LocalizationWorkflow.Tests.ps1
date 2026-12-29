@@ -121,8 +121,18 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair | Should -Match 'shared/localization-summary\.md'
         $repair | Should -Match 'independent review'
         $repair | Should -Match 'actual returned `PASS` before requesting any branch write'
-        $repair | Should -Match 'agent_type: "Localization Reviewer"'
-        $repair | Should -Match '## agent: `localization-reviewer`'
+        $repair | Should -Match 'agent_type: "Localization Verifier"'
+        $repair | Should -Match '(?m)^  - \.github/agents/localization\.agent\.md\r?$'
+        $repair | Should -Match '(?m)^## agent: `localization-verifier`\r?\n\{\{#runtime-import \.github/agents/localization-verifier\.agent\.md\}\}'
+        $repair | Should -Match '(?m)^## end agent: `localization-verifier`\r?$'
+        $verifier = Get-Content -LiteralPath (Join-Path $script:workflowRoot '../agents/localization-verifier.agent.md') -Raw
+        $verifier | Should -Match "(?m)^name: 'Localization Verifier'\r?$"
+        $verifier | Should -Match "(?m)^tools: \['read', 'search', 'execute'\]\r?$"
+        $verifier | Should -Match 'Do not edit or delegate'
+        $verifier | Should -Match 'ensure-localization/SKILL\.md'
+        $lock | Should -Match 'GH_AW_AGENT_FILE: "\.github/agents/localization\.agent\.md"'
+        $lock | Should -Match 'Restore inline sub-agents from activation artifact'
+        $lock | Should -Match 'group: localization-expert-'
         $repair | Should -Not -Match 'localization-review-gate'
         $repair | Should -Match '(?s)allowed-files:.*src/cascadia/\*\*/Resources/\*\.resw.*tools/wta/locales/\*\.yml'
         $repair | Should -Match 'protected-files: blocked'

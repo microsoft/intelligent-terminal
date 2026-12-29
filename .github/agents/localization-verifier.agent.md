@@ -1,12 +1,12 @@
 ---
-name: 'Localization Reviewer'
+name: 'Localization Verifier'
 description: 'Performs read-only localization review by following the shared ensure-localization skill'
 tools: ['read', 'search', 'execute']
 user-invocable: true
 disable-model-invocation: false
 ---
 
-# Localization Reviewer
+# Localization Verifier
 
 Perform an independent, read-only localization review only.
 

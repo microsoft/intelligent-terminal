@@ -32,7 +32,7 @@ engine:
   id: copilot
   model: auto
 imports:
-  - .github/agents/performance-review.agent.md
+  - .github/agents/performance.agent.md
   - shared/review-evidence.md
 
 checkout:

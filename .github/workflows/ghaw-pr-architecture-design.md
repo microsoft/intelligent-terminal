@@ -17,7 +17,7 @@ permissions:
 
 engine:
   id: copilot
-  agent: architecture-design-reviewer
+  agent: architecture-design
   bare: true
   env:
     OTEL_EXPORTER_OTLP_HEADERS: "${{ '' }}"
@@ -27,7 +27,7 @@ engine:
     max-retries: 0
 
 imports:
-  - .github/agents/architecture-design-reviewer.agent.md
+  - .github/agents/architecture-design.agent.md
   - shared/review-evidence.md
 skills:
   - .github/skills/architecture-design-review
@@ -168,7 +168,7 @@ pre-agent-steps:
       WORKFLOW_SHA: ${{ github.workflow_sha }}
     run: |
       set -euo pipefail
-      profile=.github/agents/architecture-design-reviewer.agent.md
+      profile=.github/agents/architecture-design.agent.md
       git restore --source="$WORKFLOW_SHA" --worktree -- "$profile"
       grep -Eq "^tools: \\['read', 'search', 'execute'\\]"$'\r?$' "$profile"
       sed -bEi "s|^tools: [^\r]*(\r?)$|tools: ['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']\1|" "$profile"

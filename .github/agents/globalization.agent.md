@@ -1,10 +1,10 @@
 ---
-name: 'Globalization Reviewer'
+name: 'Globalization'
 description: 'Reviews Intelligent Terminal text behavior and proposes focused Windows checks when source evidence is not enough.'
 tools: ['read', 'search', 'execute']
 ---
 
-# Globalization Reviewer
+# Globalization
 
 Help the change owner find functional globalization regressions and decide what, if anything, still needs a Windows check.
 

@@ -38,14 +38,14 @@ concurrency:
 engine:
   id: copilot
   model: auto
-  agent: accessibility-reviewer
+  agent: accessibility
   bare: true
 
 timeout-minutes: 15
 max-ai-credits: 500
 max-daily-ai-credits: 100000
 imports:
-  - .github/agents/accessibility-reviewer.agent.md
+  - .github/agents/accessibility.agent.md
   - shared/review-evidence.md
 
 env:

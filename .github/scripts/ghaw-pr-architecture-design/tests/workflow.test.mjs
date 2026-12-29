@@ -129,9 +129,9 @@ test('hosted research prepares pinned source before inference without model shel
 
 test('source reviewers need no hosted tools locally and bind the same report tools before hosted execution', () => {
     const cases = [
-        ['architecture-design-reviewer', 'ghaw-pr-architecture-design', 'Architecture',
+        ['architecture-design', 'ghaw-pr-architecture-design', 'Architecture',
             "['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']"],
-        ['globalization-reviewer', 'ghaw-pr-globalization', 'Globalization',
+        ['globalization', 'ghaw-pr-globalization', 'Globalization',
             "['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']"],
     ];
     for (const [profile, workflow, label, hostedTools] of cases) {
@@ -146,6 +146,8 @@ test('source reviewers need no hosted tools locally and bind the same report too
         assert.ok(adapter > agent.lastIndexOf('Restore inline skills'));
         const execution = agent.indexOf('name: Execute GitHub Copilot CLI');
         assert.ok(execution > adapter);
+        assert.ok(agent.includes(`GH_AW_AGENT_FILE: ".github/agents/${profile}.agent.md"`));
+        assert.ok(agent.slice(adapter, execution).includes(`profile=.github/agents/${profile}.agent.md`));
         assert.ok(agent.slice(adapter, execution).includes(`tools: ${hostedTools}`));
         assert.ok(agent.slice(execution).includes(`--agent ${profile} --allow-tool safeoutputs`));
     }

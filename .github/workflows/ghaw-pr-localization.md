@@ -122,7 +122,7 @@ permissions:
 
 engine: copilot
 imports:
-  - .github/agents/localization-expert.agent.md
+  - .github/agents/localization.agent.md
   - shared/localization-summary.md
   - shared/review-evidence.md
 
@@ -414,7 +414,7 @@ run-name: 'Ensure Localization ${{ github.event.inputs.dispatch_id }}'
 Same-repo localization repair for PR #${{ github.event.inputs.pr_number }} in
 `${{ github.repository }}`.
 
-Imported runtime role: `localization-expert`.
+Imported runtime role: `localization`.
 
 The shell tool runs Bash, not PowerShell. In every checker process, including
 the independent review, begin with
@@ -477,8 +477,8 @@ in the Markdown summary.
 
 Repair only localized targets in that English-derived scope. Keep source
 authority read-only and finish with the required independent review. Invoke the
-registered `Localization Reviewer` agent with the native `task` tool
-(`agent_type: "Localization Reviewer"`) after the final checks and require its
+registered `Localization Verifier` agent with the native `task` tool
+(`agent_type: "Localization Verifier"`) after the final checks and require its
 actual returned `PASS` before requesting any branch write. Invoke it even when
 there is no English-derived scope, to independently confirm that no work is
 required. Registration or your own assessment is not a reviewer verdict.
@@ -539,8 +539,8 @@ If checks or review cannot complete, describe the limitation in the summary and
 use the appropriate native incomplete outcome instead of a push or success
 acknowledgement. No extra output, extra commit, or source-authority edit.
 
-## agent: `localization-reviewer`
-{{#runtime-import .github/agents/localization-reviewer.agent.md}}
+## agent: `localization-verifier`
+{{#runtime-import .github/agents/localization-verifier.agent.md}}
 
 Caller contract for this reviewer: pass the AI review base, original PR
 comparison base, immutable head, the exact repaired or reviewed resource paths,
@@ -555,4 +555,4 @@ scope is mismatched or omitted.
 Denied or failed checker execution and missing validation are `BLOCKED`, never
 `PASS`. Reuse actual successful final checker results, but do not infer them
 from matching resource shapes, a parent verdict, or a clean working tree.
-## end agent: `localization-reviewer`
+## end agent: `localization-verifier`

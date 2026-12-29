@@ -81,7 +81,7 @@ require end-to-end execution evidence; compilation and local tests are not that.
 ```powershell
 node --test .github\workflows\ghaw-pr-architecture-design\tests\*.test.mjs
 gh aw compile ghaw-pr-architecture-design --no-check-update
-markdownlint -c .github\linters\.markdown-lint.yml .github\agents\architecture-design-reviewer.agent.md .github\skills\architecture-design-review\SKILL.md doc\ghaw\ghaw-pr-architecture-design.md
+markdownlint -c .github\linters\.markdown-lint.yml .github\agents\architecture-design.agent.md .github\skills\architecture-design-review\SKILL.md doc\ghaw\ghaw-pr-architecture-design.md
 actionlint -shellcheck= -pyflakes= -ignore 'unknown permission scope "copilot-requests"' -ignore 'unexpected key "queue" for "concurrency" section' .github\workflows\ghaw-pr-architecture-design.lock.yml
 ```
 

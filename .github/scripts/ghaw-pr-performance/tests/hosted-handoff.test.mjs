@@ -14,6 +14,17 @@ const nativeRequire = createRequire(import.meta.url);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const environment = process.env;
 
+test('hosted worker imports and stages the Performance agent', () => {
+    const profile = '.github/agents/performance.agent.md';
+    const agent = job('agent');
+    assert.ok(compiled.includes(`{{#runtime-import ${profile}}}`));
+    assert.ok(agent.includes(`GH_AW_AGENT_FILE: "${profile}"`));
+    assert.ok(agent.includes(`GH_AW_AGENT_IMPORT_SPEC: "${profile}"`));
+    const role = fs.readFileSync(path.join(root, profile), 'utf8');
+    assert.match(role, /^name: 'Performance'\r?$/m);
+    assert.match(role, /\.github\/skills\/performance-review\/SKILL\.md/);
+});
+
 // Read the actual compiler-owned scalar, including its JSON-quoted run form.
 // Fail if its shape changes rather than silently testing a copied shell body.
 function namedScalar(document, name, key) {

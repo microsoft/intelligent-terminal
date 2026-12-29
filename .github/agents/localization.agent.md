@@ -1,12 +1,12 @@
 ---
-name: 'Localization Expert'
+name: 'Localization'
 description: 'Repairs localized customer-facing resources by following the shared ensure-localization skill'
 tools: ['read', 'edit', 'search', 'execute', 'agent']
 user-invocable: true
 disable-model-invocation: false
 ---
 
-# Localization Expert
+# Localization
 
 Repair localized target files only.
 

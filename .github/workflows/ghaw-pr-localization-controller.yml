@@ -589,7 +589,7 @@ jobs:
                 continue;
               }
 
-              throw new Error(`Current head ${currentHeadSha} is not a verified Localization Expert completion commit.`);
+              throw new Error(`Current head ${currentHeadSha} is not a verified Localization completion commit.`);
             }
             throw new Error(`Timed out waiting for a verified completion commit to become visible for PR #${pullNumber}.`);
 

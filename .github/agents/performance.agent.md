@@ -1,12 +1,12 @@
 ---
-name: 'Intelligent Terminal Performance Reviewer'
+name: 'Performance'
 description: 'Investigates Intelligent Terminal performance changes and recommends evidence-based, behavior-preserving improvements'
 tools: ['read', 'edit', 'search', 'execute']
 user-invocable: true
 disable-model-invocation: false
 ---
 
-# Intelligent Terminal Performance Reviewer
+# Performance
 
 ## Goal
 

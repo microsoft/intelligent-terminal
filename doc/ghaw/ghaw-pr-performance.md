@@ -8,7 +8,7 @@ before deciding whether to edit it.
 
 | Owner | Responsibility |
 | --- | --- |
-| `performance-review` agent and shared skill | Source investigation, severity, minimal corrections and the Markdown summary template. |
+| `performance` agent and `performance-review` skill | Source investigation, severity, minimal corrections and the Markdown summary template. |
 | Repair worker | One separate proposal commit per eligible HIGH finding; native gh-aw branch push. |
 | Controller | Same-repository, non-draft PR gating, immutable scope and delivery of the agent-written Markdown. |
 | [Workflow helpers](../../.github/scripts/ghaw-pr-performance) | CI receipt validation, proposal transport and workflow contract tests. |
@@ -98,7 +98,7 @@ than being automatically rebased.
 The controller dispatches only `ghaw-pr-performance.lock.yml`, passing ordinary
 pull-request context. The worker independently verifies the live PR identity,
 immutable revisions and same-repository status before preparing a proposal.
-The shared performance-review agent and skill retain their read-only review
+The Performance agent and `performance-review` skill retain their read-only review
 capabilities for use outside this automated same-repository flow.
 
 ## CI performance evidence

@@ -15,6 +15,13 @@ owns the [PowerShell sandbox setup and native verifier](../../.github/scripts/gh
 the worker loads them from the trusted workflow revision, and the controller
 uses the native verifier from its trusted checkout for snapshot-only checks.
 
+The [Localization agent](../../.github/agents/localization.agent.md) owns
+repair. It invokes [Localization Verifier](../../.github/agents/localization-verifier.agent.md)
+as a separate, read-only agent in fresh context. Both use `ensure-localization`,
+but the verifier independently derives the expected scope and cannot edit or
+delegate. Commit subjects still end in `[localization-expert]` so the
+controller can recognize completion commits across versions.
+
 The [worker](../../.github/workflows/ghaw-pr-localization.md) writes the
 [summary](../../.github/workflows/shared/localization-summary.md) for Actions
 and PR publication. `Localization · Review` means read-only; `Localization · Repair`

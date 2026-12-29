@@ -27,7 +27,7 @@ default-branch controller → triage → Related/Uncertain: deep review
 | `ci-accessibility-scope.mjs` | Shared conservative producer/admission path predicate |
 | [Hosted handoff helper](../../.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py) | Small deterministic Markdown routing, PR context and actual-file/producer-completion checks; no rendering or session scraping |
 | [Portable review checker](../../.github/skills/accessibility-review/scripts/accessibility_review.py) | Immutable source evidence, strict report/repair policy and per-finding commit attribution |
-| Agent + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
+| [Accessibility agent](../../.github/agents/accessibility.agent.md) + domain skill | Accessibility judgment and directly authored Markdown; skill has no CI scheduling policy |
 | Existing gh-aw framework | Native diagnostics, session logs/ZIPs and redaction |
 
 No separate accessibility admission action, Linux native replay, receipt engine,
