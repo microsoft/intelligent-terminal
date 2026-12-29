@@ -4,6 +4,19 @@ Decision rubric for whether to fix or decline each Copilot finding.
 The goal is correctness, not appeasement — decline confidently when
 warranted.
 
+## Step 4 triage by source
+
+Check each signal and decide whether to fix, decline, or hand it off.
+PR Delivery authorizes fixes and selects a domain agent when needed. A
+finding or failed check does not grant edit, reply, or resolution authority.
+
+| Source | Action | Wait as reviewer input? |
+| --- | --- | --- |
+| Copilot review comments | Use source-checked triage to fix or decline. | Yes, for Copilot on the current head. |
+| Human comments | Check comments already posted; fix only if explicitly authorized, otherwise hand off. | No. |
+| gh-aw comments and reports | Verify and deduplicate published current-head findings; route valid fixes through PR Delivery. | No. Report pending or unavailable coverage, not a clean result. |
+| CI checks (spelling, build, tests) | Check available current-head results; fix PR-caused failures within scope and report unrelated or pending results separately. | No. Required build, test, and readiness gates still apply. |
+
 ## ROI vs Risk
 
 Score every proposed change on two axes, then decide:
