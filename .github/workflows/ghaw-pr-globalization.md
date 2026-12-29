@@ -1,6 +1,6 @@
 ---
 name: Functional Globalization Review
-description: 'Opt-in source review of selected application text boundaries on same-repository PRs.'
+description: 'Opt-in source review of relevant or uncertain globalization changes on same-repository PRs.'
 run-name: Globalization review ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }} at ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
 
 on:
@@ -111,15 +111,14 @@ jobs:
             const files = await github.paginate(github.rest.pulls.listFiles, { ...request, per_page: 100 });
             if (files.length !== before.changed_files || new Set(files.map(file => file.filename)).size !== files.length)
               throw Error('Globalization review incomplete: PR file inventory changed.');
-            // Pilot admission scope only; the local skill is not limited to these paths.
-            const scoped = /^(?:src\/tools\/wtcli\/main\.cpp|src\/cascadia\/RichTabProviders\/[^\\\r\n]+\.ps1|src\/cascadia\/TerminalApp\/AgentUsage\.cpp|tools\/wta\/src\/(?:ui\/input|text_selection|transcript_selection)\.rs)$/;
-            const paths = [...new Set(files.flatMap(file => [file.filename, file.previous_filename])
-              .filter(path => typeof path === 'string' && scoped.test(path)))];
+            const { globalizationScope } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-globalization/globalization-scope.mjs`));
+            const paths = globalizationScope(files);
             const after = await read();
             verifySnapshot(after, expected, context.payload.repository);
             if (!after.labels.some(label => label.name === 'globalization-review')) return;
             if (!paths.length) {
-              await core.summary.addRaw('Outside globalization pilot scope. No files reviewed; this is not a clean review.').write();
+              await core.summary.addRaw('No opted-in text or locale boundary touched. No specialist review or publication.').write();
               return;
             }
             const { data } = await github.rest.repos.compareCommits({
@@ -345,7 +344,8 @@ attempt's existing WTA unit result, if observed. It checks verbatim locale-tag
 preservation in ACP prompt context (including the pseudo-locale case), not
 general Unicode conformance, title matching, rendered strings or clipping.
 Use it only for changes that touch that behavior; otherwise omit it. A skipped
-producer or an unobserved result is not a pass. Continue the scoped source review.
+producer or an unobserved result is a coverage gap, not a pass. Continue the
+scoped source review.
 
 Supplemental diagnostics are optional; do not fetch them with an ungranted
 capability. If the caller supplies PR CI diagnostics from `pr-ci-native.yml`,

@@ -3,6 +3,18 @@ import { execFileSync } from 'node:child_process';
 const sha = /^[0-9a-f]{40}$/;
 const workflowId = /^[a-z0-9-]+$/;
 
+const git = (cwd, args, execute = execFileSync) => execute('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...args], {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
+    maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
+});
+
+export function immutableChangedPaths(base, head, cwd, execute) {
+    if (!sha.test(base) || !sha.test(head)) throw Error('Invalid review endpoints.');
+    // Both sides of a rename must reach each domain's path predicate.
+    return git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames',
+        '-z', base, head, '--'], execute).split('\0').filter(Boolean);
+}
+
 // Only the workflow's own top-level marker is trusted. Legacy matches allow
 // updating an older comment in place, but never authorize incremental coverage.
 export function selectReviewComment(comments, workflow, repository) {
@@ -24,16 +36,9 @@ export function decideReview({ workflow, comment, base, head, inScope = () => tr
     if (marker !== `<!-- ${workflow} -->` || !previous || comparison !== `<!-- comparison-base: ${base} -->` ||
         state !== '<!-- review-state: complete -->') return full;
 
-    const git = args => execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...args], {
-        cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
-        maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
-    });
     try {
-        git(['merge-base', '--is-ancestor', previous, head]);
-        // Disabling rename detection makes both a rename's old and new paths
-        // visible to the same existing path predicate.
-        const files = git(['diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', previous, head, '--'])
-            .split('\0').filter(Boolean);
+        git(cwd, ['merge-base', '--is-ancestor', previous, head]);
+        const files = immutableChangedPaths(previous, head, cwd);
         return { mode: files.some(inScope) ? 'delta' : 'skip', review_base_sha: previous,
             prior_comment_id: String(comment.id) };
     } catch {

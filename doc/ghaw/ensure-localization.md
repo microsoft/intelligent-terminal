@@ -4,8 +4,9 @@ The [controller](../../.github/workflows/ghaw-pr-localization-controller.yml)
 admits same-repository reviews after successful `PR CI` for the live head. It
 runs deterministic, read-only checks on committed resource snapshots across
 the full PR diff. Findings such as placeholder or key mismatches are reported
-as `FIXABLE`; a check that cannot complete blocks the review. Formatting-only
-changes can skip inference.
+as `FIXABLE`; missing optional checker coverage is a gap to investigate, not
+a reason to declare the scope unrelated. Formatting-only changes can skip
+inference; translator context changes cannot.
 
 The [worker](../../.github/workflows/ghaw-pr-localization.md) verifies the
 exact CI run and attempt before inference. **Full** starts at the PR merge base;
@@ -16,16 +17,17 @@ the prior verdict without claiming a fresh review of the current head.
 
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
 owns the portable file checks. The hosted worker uses the trusted skill and
-checker through a bounded snapshot tool, the immutable resource patches, and a fresh, file-inspection-only
-projection for independent semantic review. English-source changes expand to
-shipped counterparts; localized-only changes are reviewed against their source.
-Neither hosted reviewer edits resources, creates patches, or writes PR branches.
+checker through a bounded snapshot tool and reviews the immutable resource patches
+once. Exact-head CI inventories changed/deleted English keys and affected
+tracked counterpart files; tracked is not proof of shipment. Localized-only
+changes are still compared to their source. The hosted specialist does not
+edit resources, create patches, or write PR branches.
 The [standalone Localization agent](../../.github/agents/localization.agent.md)
 still supports caller-authorized repair.
 
 The [report](../../.github/workflows/shared/localization-summary.md) begins
 with `Localization · Review`. A completed report can be clean or contain
-actionable findings. A missing check or independent review is incomplete, not
+actionable findings. Missing required source or checking evidence is incomplete, not
 clean. Delivery of `localization-summary-<worker-attempt>` requires positive
 detector results for the same native report payload. Inspect
 `localization-draft-<worker-attempt>` for incomplete diagnostic drafts.

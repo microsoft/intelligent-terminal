@@ -113,29 +113,43 @@ run(github, context, { warning: () => {} }).then(() => {
         }
     }
 
-    It 'keeps actual checks, independent review, and native publication restrictions' {
+    It 'treats translator guidance as scope but ignores XML layout alone' {
+        $controller = Get-Content -LiteralPath $script:controllerPath -Raw
+        $scriptBody = [regex]::Match($controller, '(?ms)^      - name: Gate localization changes\r?\n.*?^        run: \|\r?\n(?<body>.*?)(?=^      - name:)').Groups['body'].Value
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput(($scriptBody -replace '(?m)^          ', ''), [ref]$null, [ref]$null)
+        $fingerprint = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                $node.Name -eq 'Get-SemanticFingerprint'
+        }, $true)
+        $fingerprint | Should -Not -BeNullOrEmpty
+        . (Join-Path $script:workflowRoot '../skills/ensure-localization/scripts/localization_checks.ps1')
+        . ([scriptblock]::Create($fingerprint.Extent.Text))
+        $source = Join-Path $TestDrive 'original.resw'
+        $format = Join-Path $TestDrive 'format.resw'
+        $context = Join-Path $TestDrive 'new-context.resw'
+        '<root><data name="Open"><value>Open</value><comment>Verb for opening a window.</comment></data></root>' | Set-Content $source
+        '<root>', '<data name="Open"><value>Open</value><comment>Verb for opening a window.</comment></data>', '</root>' | Set-Content $format
+        '<root><data name="Open"><value>Open</value><comment>Adjective for an existing pane.</comment></data></root>' | Set-Content $context
+        (Get-SemanticFingerprint $format) | Should -BeExactly (Get-SemanticFingerprint $source)
+        (Get-SemanticFingerprint $context) | Should -Not -BeExactly (Get-SemanticFingerprint $source)
+    }
+
+    It 'keeps actual checks and native publication restrictions with one specialist' {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $lock = Get-Content -LiteralPath $script:lockPath -Raw
         $repair | Should -Match '\.github/skills/ensure-localization/SKILL\.md'
         $repair | Should -Match 'use\s+`report_incomplete` instead'
         $repair | Should -Match 'shared/localization-summary\.md'
-        $repair | Should -Match 'independent review'
-        $repair | Should -Match '(?s)agent_type:\s*"localization-verification"`, `mode: "sync"'
         $repair | Should -Not -Match '(?m)^  - \.github/agents/localization\.agent\.md\r?$'
         $agentRoot = Join-Path $script:workflowRoot '../agents'
         @(Get-ChildItem -LiteralPath $agentRoot -Filter 'localization*.agent.md').Name |
             Should -BeExactly 'localization.agent.md'
         $profile = Get-Content -LiteralPath (Join-Path $agentRoot 'localization.agent.md') -Raw
         $profile | Should -Match "(?m)^tools: \['read', 'edit', 'search', 'execute', 'agent'\]\r?$"
-        $verifier = [regex]::Match($repair, '(?ms)^## agent: `localization-verification`\r?\n(.*?)^## end agent: `localization-verification`\r?$').Groups[1].Value
-        $verifier | Should -Match '(?m)^name: localization-verification\r?$'
-        $verifier | Should -Match '(?m)^tools: \[view, grep, glob\]\r?$'
-        $verifier | Should -Match '(?m)^strict-tools-list: true\r?$'
-        $verifier | Should -Match '(?m)^user-invocable: false\r?$'
-        $verifier | Should -Match '/localization-review/SKILL\.md'
         $lock | Should -Not -Match 'GH_AW_AGENT_FILE: "\.github/agents/localization\.agent\.md"'
-        $lock | Should -Match 'Restore inline sub-agents from activation artifact'
-        $lock | Should -Match '(?s)Restore inline sub-agents from activation artifact.*Bind trusted Localization reviewer and original patches.*Execute GitHub Copilot CLI'
+        $lock | Should -Not -Match 'localization-verification'
+        $lock | Should -Match '(?s)Bind trusted Localization reviewer and original patches.*Execute GitHub Copilot CLI'
         $lock | Should -Match 'group: localization-expert-'
         $repair | Should -Not -Match 'localization-review-gate'
         $repair | Should -Not -Match 'push-to-pull-request-branch|patch-format|allowed-files'
@@ -158,8 +172,6 @@ run(github, context, { warning: () => {} }).then(() => {
             $workflow | Should -Match '"\$REVIEW_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/review\.patch"'
             $workflow | Should -Match '"\$COMPARISON_BASE" "\$HEAD_SHA" -- "\$\{resources\[@\]\}" > "\$evidence/comparison\.patch"'
         }
-        $repair | Should -Match 'actual checker evidence'
-        $repair | Should -Match 'derive scope independently'
     }
 
     It 'admits only successful same-repository PR CI before dispatch and does not restore fork workers' {

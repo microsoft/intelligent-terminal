@@ -2,8 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { verifySnapshot } from '../shared/review-snapshot.mjs';
 
 export { verifySnapshot };
-export const MIN_RELEVANT_LINES = 100;
-export const MIN_RELEVANT_FILES = 5;
+// Product code, declarative dependencies and workflow/agent ownership can
+// change design even in a one-line patch. General prose is not that signal.
+export const architectureReviewPath = file =>
+    /^(?:src|tools|build|installer)\/.+\.(?:cpp|h|hpp|inl|rs|idl|cs|xaml|ps1|py|mjs|json|toml|lock|props|targets|vcxproj|slnx?)$/.test(file) ||
+    /^(?:AGENTS\.md|ARCHITECTURE\.md|Directory\.Build\.(?:props|targets)|OpenConsole\.slnx|vcpkg\.json|doc\/ORGANIZATION\.md)$/.test(file) ||
+    /^(?:doc\/specs\/|\.github\/(?:agents|skills|workflows)\/)/.test(file) && !excluded(file);
 
 function excluded(filename) {
     return /^(dep|oss|vendor|node_modules|Generated Files)\//.test(filename) ||
@@ -80,8 +84,7 @@ export function classifyChanges(files) {
         relevantLines += file.additions + file.deletions;
         if (!Number.isSafeInteger(relevantLines)) throw Error('Change-size count overflow.');
     }
-    return { relevantLines, relevantFiles,
-        admitted: relevantLines >= MIN_RELEVANT_LINES || relevantFiles >= MIN_RELEVANT_FILES };
+    return { relevantLines, relevantFiles };
 }
 
 export async function prepareReview(github, context) {

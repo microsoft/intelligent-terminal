@@ -533,6 +533,12 @@ Follow its CI warning proposal procedure as well: read the matching CI
 warnings, record a fix-or-ignore proposal for each in the required artifact,
 and summarize dispositions and owner actions rather than repeating raw
 warnings. Do not apply or suppress those proposals automatically.
+In Validation, identify which language receipts completed and what they
+actually cover. Distinguish SARIF rule descriptors from executed rules, and
+unknown file or line coverage from the locations of real alerts. Zero
+warnings, or only LOW warnings, do not change routing or the requirement to
+read the full diff. LOW warning counts are aggregate here, not scoped
+positions. Do not inflate severity or treat an unrelated warning as a PR finding.
 
 Use the prepared `/tmp/gh-aw/agent/security-findings.json` identity and submit
 the completed JSON plus agent-authored Markdown through

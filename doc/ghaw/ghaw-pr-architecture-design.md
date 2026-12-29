@@ -1,6 +1,6 @@
 # Architecture and design PR review
 
-The workflow reviews material same-repository PRs using the architecture
+The workflow reviews relevant or uncertain same-repository PRs using the architecture
 reviewer/skill, read-only Git inspection and native gh-aw comment
 publication with threat detection. It provides advice, not approval or repairs.
 Trusted default-branch code runs after `PR CI` succeeds for the live PR head.
@@ -10,14 +10,11 @@ it does not indicate that native jobs ran.
 
 ## Admission before inference
 
-One small helper reads GitHub's paginated PR changed-files API and admits
-**100 relevant added+deleted lines OR five relevant files**, inclusively.
-Only the two constants in
-`.github/scripts/ghaw-pr-architecture-design/architecture-design-review.mjs`
-define those thresholds. These are cost controls, not architectural-risk scores.
-Architecture and Globalization share the
-[live PR snapshot check](../../.github/scripts/shared/review-snapshot.mjs),
-not Architecture's change-size thresholds.
+Admission uses immutable Git paths (including both rename sides); a material
+change can be one line. Proven unrelated community/support text alone is
+skipped. A valid prior checkpoint is retained on an unrelated delta; uncertain
+changes receive source review. Exact-head CI supplies file and documented
+area counts as routing context, never a dependency graph or design verdict.
 
 The counting exclusions are:
 
@@ -34,13 +31,8 @@ reported line counts.
 
 The helper checks the returned file count against PR metadata and rejects
 incomplete results, invalid counts and API errors. GitHub caps this endpoint at
-3,000 files; larger PRs fail explicitly rather than receive a partial or clean
-assessment. This is an API limitation, not an architectural review-depth policy.
-The comparison merge base comes from GitHub's commit comparison API.
-
-Both activation and review depend on admission. Below threshold, the run summary
-explains that inference and publication were skipped; no clean-assessment
-comment is posted.
+3,000 files; API size counts are optional, not part of admission. The immutable
+Git comparison remains the source-review input.
 
 ## Research and delivery
 

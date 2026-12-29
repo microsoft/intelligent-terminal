@@ -517,8 +517,8 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
   };
 }
 
-test('CI warning proposals require complete reads and owner-action proposals before trusted completion', () => {
-  for (const variant of ['complete', 'reordered-data', 'unread', 'missing-proposal']) {
+test('completed matching CI with zero or only low warnings still requires one immutable source review', () => {
+  for (const variant of ['zero-warnings', 'zero-unread-diff', 'low-only', 'complete', 'reordered-data', 'unread', 'missing-proposal']) {
     withFixture(fixture => {
       const directory = resolve(fixture.scopePath, '..', 'ci-security');
       mkdirSync(directory);
@@ -529,7 +529,7 @@ test('CI warning proposals require complete reads and owner-action proposals bef
         version: '2.1.0', runs: [{
           tool: { driver: { name: 'CodeQL', semanticVersion: '2.27.4', rules: [{
             id: 'rust/example', shortDescription: { text: 'Example warning' },
-            properties: { 'security-severity': '7.5' },
+            properties: { 'security-severity': variant === 'low-only' ? '3.0' : '7.5' },
           }] } }, invocations: [{ executionSuccessful: true }],
           results: [{ ruleId: 'rust/example', locations: [{ physicalLocation: {
             artifactLocation: { uri: PATH }, region: { startLine: 1 },
@@ -539,7 +539,7 @@ test('CI warning proposals require complete reads and owner-action proposals bef
       for (const language of ['cpp', 'rust']) {
         mkdirSync(resolve(directory, language));
         const input = structuredClone(sarif);
-        if (language === 'cpp') input.runs[0].results = [];
+        if (language === 'cpp' || variant.startsWith('zero-')) input.runs[0].results = [];
         writeFileSync(resolve(directory, language, 'findings.json'), JSON.stringify(collectSarif(input, {
           language, headSha: HEAD, ciRunId: '123', ciRunAttempt: 1,
         })));
@@ -552,16 +552,24 @@ test('CI warning proposals require complete reads and owner-action proposals bef
         headSha: HEAD, patch: '', patchSha256: createHash('sha256').update('').digest('hex'), paths: [],
       });
       const primary = options.runChild;
+      let invocations = 0;
       options.runChild = (...args) => {
+        invocations++;
         const result = primary(...args);
         const page = readWarningPage(directory, scope);
+        if (variant.startsWith('zero-') || variant === 'low-only') {
+          assert.equal(scope.applicable, true);
+          assert.equal(page.total, 0);
+          assert.equal(page.counts.low, variant === 'low-only' ? 1 : 0);
+          assert.deepEqual(page.analyzers.map(a => [a.language, a.rulesInSarif]), [['cpp', 1], ['rust', 1]]);
+        }
         const readResult = variant === 'reordered-data' ? {
           ...page,
           ci: Object.fromEntries(Object.entries(page.ci).reverse()),
           findings: page.findings.map(item => Object.fromEntries(Object.entries(item).reverse())),
         } : page;
         const events = variant === 'unread' ? [] : call('mcpscripts-read_ci_security_findings', readResult);
-        if (variant !== 'missing-proposal') {
+        if (page.total && variant !== 'missing-proposal') {
           const decisions = JSON.stringify(page.findings.map(item => ({
             id: item.id, decision: 'fix', relatedToPr: 'uncertain',
             reason: 'Confirm ownership at the changed caller before applying a fix.',
@@ -570,21 +578,26 @@ test('CI warning proposals require complete reads and owner-action proposals bef
           events.push(...call('mcpscripts-propose_ci_warning_decisions',
             proposeWarningDecisions(directory, scope, decisions), { decisions_json: decisions }));
         }
-        result.stdout = output([...events, ...result.stdout.trim().split('\n').map(line => JSON.parse(line))]);
+        const transcript = result.stdout.trim().split('\n').map(line => JSON.parse(line))
+          .filter(event => variant !== 'zero-unread-diff' || event.data?.toolCallId !== 'mcpscripts-read_security_diff');
+        result.stdout = output([...events, ...transcript]);
         return result;
       };
-      if (['complete', 'reordered-data'].includes(variant)) {
+      if (['zero-warnings', 'low-only', 'complete', 'reordered-data'].includes(variant)) {
         assert.equal(runSecurityReviewDriver(options).reviewed, false);
         const finalReport = JSON.parse(readFileSync(fixture.reportPath, 'utf8'));
         const warningBytes = readFileSync(resolve(fixture.reportPath, '..', 'security-ci-warning-dispositions.json'));
         assert.equal(finalReport.ciWarningDispositionsSha256, createHash('sha256').update(warningBytes).digest('hex'));
-        assert.equal(JSON.parse(warningBytes).findings[0].decision, 'fix');
+        if (['zero-warnings', 'low-only'].includes(variant)) assert.deepEqual(JSON.parse(warningBytes).findings, []);
+        else assert.equal(JSON.parse(warningBytes).findings[0].decision, 'fix');
         assert.match(JSON.parse(warningBytes).ownerAction, /decides/);
       } else {
         assert.throws(() => runSecurityReviewDriver(options),
-          variant === 'unread' ? /must be read/ : /fix-or-ignore proposal/);
+          variant === 'zero-unread-diff' ? /complete immutable original diff/ :
+            variant === 'unread' ? /must be read/ : /fix-or-ignore proposal/);
         assert.equal(existsSync(resolve(fixture.reportPath, '..', 'security-driver-completion.json')), false);
       }
+      assert.equal(invocations, 1, 'source guidance uses one specialist invocation');
     });
   }
 });

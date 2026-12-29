@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyChanges, countAreaTouches, prepareReview } from '../architecture-design-review.mjs';
+import { architectureReviewPath, classifyChanges, countAreaTouches, prepareReview } from '../architecture-design-review.mjs';
 import { verifySnapshot } from '../../shared/review-snapshot.mjs';
 
 const file = (filename, additions = 0, deletions = 0) => ({ filename, additions, deletions });
@@ -57,25 +57,24 @@ function api(files = [file('src/core.cpp', 100)], states = [expected, expected],
     };
 }
 
-test('admission is inclusive OR with independent line-only and file-only boundaries', () => {
-    assert.equal(classifyChanges([file('src/core.cpp', 49, 50)]).admitted, false);
-    assert.equal(classifyChanges([file('src/core.cpp', 49, 51)]).admitted, true);
-    assert.equal(classifyChanges(Array.from({ length: 4 }, (_, i) => file(`src/${i}.cpp`))).admitted, false);
-    assert.equal(classifyChanges(Array.from({ length: 5 }, (_, i) => file(`src/${i}.cpp`))).admitted, true);
-    assert.equal(classifyChanges([]).admitted, false);
+test('one-line and uncertain dependency changes route to review; support prose does not', () => {
+    assert.equal(architectureReviewPath('src/core.cpp'), true);
+    assert.equal(architectureReviewPath('tools/wta/Cargo.lock'), true);
+    assert.equal(architectureReviewPath('doc/ORGANIZATION.md'), true);
+    assert.equal(architectureReviewPath('SUPPORT.md'), false);
 });
 
 test('count exclusions preserve declarative changes and renames across exclusion boundaries', () => {
     const ignored = ['dep/library.cpp', 'oss/library.cpp', 'vendor/library.cpp', 'node_modules/p/index.js',
         'Generated Files/report.md', 'tools/wta/Cargo.lock', 'nested/package-lock.json',
         'yarn.lock', 'pnpm-lock.yaml', 'packages.lock.json', '.github/workflows/review.lock.yml'];
-    assert.equal(classifyChanges(ignored.map(name => file(name, 1000))).admitted, false);
+    assert.equal(classifyChanges(ignored.map(name => file(name, 1000))).relevantFiles, 0);
     for (const name of ['.github/workflows/review.md', '.github/agents/reviewer.agent.md',
         '.github/skills/review/SKILL.md', 'AGENTS.md', 'docs/design.md', 'src/generated/contract.h']) {
-        assert.equal(classifyChanges([file(name, 100)]).admitted, true, name);
+        assert.equal(classifyChanges([file(name, 100)]).relevantFiles, 1, name);
     }
-    assert.equal(classifyChanges([{ ...file('vendor/new.cpp', 100), previous_filename: 'src/old.cpp' }]).admitted, true);
-    assert.equal(classifyChanges([{ ...file('vendor/new.cpp', 100), previous_filename: 'vendor/old.cpp' }]).admitted, false);
+    assert.equal(classifyChanges([{ ...file('vendor/new.cpp', 100), previous_filename: 'src/old.cpp' }]).relevantFiles, 1);
+    assert.equal(classifyChanges([{ ...file('vendor/new.cpp', 100), previous_filename: 'vendor/old.cpp' }]).relevantFiles, 0);
     const counted = classifyChanges([file('src/renamed.cpp'), file('src/binary.bin'), file('src/deleted.cpp', 0, 100)]);
     assert.equal(counted.relevantFiles, 3);
     assert.equal(counted.relevantLines, 100);
@@ -108,8 +107,8 @@ test('preparation paginates API metadata and labels the actual comparison merge 
     const files = Array.from({ length: 101 }, (_, i) => file(`src/${i}.cpp`, 1));
     const pr = { ...expected, changed_files: files.length };
     assert.deepEqual(await prepareReview(api(files, [pr, pr]), context), {
-        comparisonBase, relevantLines: 101, relevantFiles: 101, admitted: true });
-    assert.equal((await prepareReview(api([file('src/small.cpp', 99)]), context)).admitted, false);
+        comparisonBase, relevantLines: 101, relevantFiles: 101 });
+    assert.equal((await prepareReview(api([file('src/small.cpp', 1)]), context)).relevantLines, 1);
 });
 
 test('incomplete API results, limits, failures and drift prevent review preparation', async () => {

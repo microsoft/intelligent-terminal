@@ -36,9 +36,9 @@ for (const domain of ['accessibility', 'localization', 'performance', 'security'
   });
 }
 
-test('Localization keeps independent semantic review without handing it source-write tools', () => {
+test('Localization keeps detector-gated report-only review without a nested specialist', () => {
   const source = workflow('ghaw-pr-localization.md');
-  assert.match(source, /name: localization-verification\r?\n[^\r\n]*\r?\ntools: \[view, grep, glob\]\r?\nstrict-tools-list: true/);
+  assert.doesNotMatch(source, /^## agent:/m);
   assert.match(workflow('ghaw-pr-localization.lock.yml'), /needs\.detection\.outputs\.detection_success == 'true'/);
 });
 

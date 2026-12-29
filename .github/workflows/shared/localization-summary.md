@@ -61,15 +61,15 @@ Coverage: <Full or Delta> — <scope reviewed and any gaps>.
 <summary>Localization evidence</summary>
 
 - **Scoped checks:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT, or not applicable>
-- **Independent review:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
+- **Source and language review:** <reviewed scope and coverage gaps>
 
 ### Scope and findings
 <English-source changes reviewed; affected files/locales and key identifiers;
 actionable checker findings and human-language findings, distinguished clearly>
 
 ### Verification
-<Actual checks and their outcomes; independent review verdict or why it
-could not run; historical snapshot evidence
+<Actual checks and their outcomes; source evidence and what could not be
+reviewed; historical snapshot evidence
 must not be described as current-tree validation>
 
 ### Limitations
@@ -85,5 +85,5 @@ instead of guessing those numbers. This summary does not replace running the
 actual checks, assessing scope and language quality, or the required safe-output
 action.
 The Markdown is not a gate. Report `BLOCKED` when required checks cannot run
-or the independent reviewer did not run; use the native incomplete outcome
+or source review cannot finish; use the native incomplete outcome
 instead of acknowledging completion.

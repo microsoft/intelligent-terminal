@@ -88,26 +88,34 @@ jobs:
             if (!admission) return;
             const { pr, run } = admission;
             context.payload.pull_request = pr;
-            const { prepareReview } = await import(new URL('ghaw-pr-architecture-design/architecture-design-review.mjs', root));
-            const scope = await prepareReview(github, context);
-            core.setOutput('admitted', String(scope.admitted));
-            core.setOutput('comparison_base', scope.comparisonBase);
+            const { architectureReviewPath, prepareReview } = await import(
+              new URL('ghaw-pr-architecture-design/architecture-design-review.mjs', root));
+            const { immutableChangedPaths, planReview } = await import(new URL('shared/incremental-review.mjs', root));
+            execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+              'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.base.sha, pr.head.sha], { timeout: 60000 });
+            const base = execFileSync('git', ['--no-replace-objects', 'merge-base', pr.base.sha, pr.head.sha],
+              { encoding: 'utf8', timeout: 30000 }).trim();
+            const files = immutableChangedPaths(base, pr.head.sha, undefined, execFileSync);
+            const applicable = files.some(architectureReviewPath);
+            core.setOutput('admitted', String(applicable));
+            core.setOutput('comparison_base', base);
+            let counts = 'Comparison API size unavailable; using immutable Git scope.';
+            try {
+              const scope = await prepareReview(github, context);
+              if (scope.comparisonBase === base) counts = `${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files.`;
+            } catch { /* Size is advisory; the immutable Git comparison is available. */ }
             await core.summary.addRaw('## Architecture and design · Admission\n\n' +
-              (scope.admitted ? '**Eligible for source review; size alone is not a finding.**' :
-                '**Below size threshold: inference and publication skipped.** This is not a clean design assessment. AI review credits: 0.') +
-              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files. ` +
-              `PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
-            if (!scope.admitted) return;
+              (applicable ? '**Eligible for source review; size alone is not a finding.**' :
+                '**Unrelated scope: review skipped and any prior checkpoint retained.**') +
+              `\n\n${counts} PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
+            if (!applicable) return;
             const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
             core.setOutput('pull', JSON.stringify({ number: pr.number, state: pr.state, draft: pr.draft,
               head: snapshot(pr.head), base: snapshot(pr.base) }));
             core.setOutput('pr_number', String(pr.number));
             core.setOutput('head', pr.head.sha);
-            execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
-              'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.head.sha], { timeout: 60000 });
-            const { planReview } = await import(new URL('shared/incremental-review.mjs', root));
             const plan = await planReview(github, context, core, { workflow: 'ghaw-pr-architecture-design',
-              number: pr.number, base: scope.comparisonBase, head: pr.head.sha });
+              number: pr.number, base, head: pr.head.sha, inScope: architectureReviewPath });
             if (plan.mode === 'skip') await core.summary.addRaw(
               '## Architecture and design · Review\n\n**AI review skipped. Prior verdict retained.** No in-scope changes since the completed review. AI review credits: 0.').write();
 

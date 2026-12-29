@@ -198,7 +198,7 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
         steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] };
     const runs = [{ ...run }];
     const live = structuredClone(pr);
-    let additions = 100;
+    let filename = 'SUPPORT.md';
     const github = {
         paginate: (method, args) => method(args),
         rest: {
@@ -235,7 +235,7 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
                 },
                 listFiles: async ({ pull_number }) => {
                     assert.equal(pull_number, pr.number);
-                    return [{ filename: 'src/thing.cpp', additions, deletions: 0 }];
+                    return [{ filename, additions: 1, deletions: 0 }];
                 },
             },
             issues: { listEventsForTimeline: async () => [], listComments: async () => [] },
@@ -258,7 +258,12 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     const outputs = {};
     const fetches = [];
     const prepare = () => execute(prepareStep)(github, delivery(), { env: environment },
-        module => module === 'node:child_process' ? { execFileSync: (...args) => fetches.push(args) } : require(module),
+        module => module === 'node:child_process' ? { execFileSync: (...args) => {
+            if (args[1].includes('fetch')) return fetches.push(args);
+            if (args[1].includes('merge-base')) return `${comparisonBase}\n`;
+            if (args[1].includes('diff')) return `${filename}\0`;
+            assert.fail('Unexpected Git call');
+        } } : require(module),
         { setOutput: (name, value) => { outputs[name] = value; }, info() {},
             summary: { addRaw: () => ({ write: async () => {} }) } });
 
@@ -266,11 +271,10 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     await prepare();
     assert.deepEqual(outputs, {});
     live.draft = false;
-    additions = 1;
     await prepare();
     assert.deepEqual(outputs, { admitted: 'false', comparison_base: comparisonBase });
-    assert.deepEqual(fetches, []);
-    additions = 100;
+    assert.equal(fetches.length, 1);
+    filename = 'src/cascadia/TerminalCore/TermDispatch.cpp';
     await prepare();
     assert.equal(outputs.admitted, 'true');
     assert.equal(outputs.head, head);
@@ -279,8 +283,8 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     assert.equal(outputs.review_base_sha, comparisonBase);
     assert.equal(JSON.parse(outputs.pull).base.sha, base);
     assert.equal(JSON.parse(outputs.pull).head.sha, head);
-    assert.equal(fetches.length, 1);
-    assert.equal(fetches[0][1].at(-1), head);
+    assert.equal(fetches.length, 2);
+    assert.equal(fetches[1][1].at(-1), head);
 
     const recheck = () => execute(workerStep)(github, delivery(),
         { env: { ...environment, ...bindPrepareOutputs(workerStep, outputs) } }, require, {});

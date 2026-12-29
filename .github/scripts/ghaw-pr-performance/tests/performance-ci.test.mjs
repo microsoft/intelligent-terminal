@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { admitPerformanceCi, preparePrDiagnostics, scopePerformanceDiagnostics, validatePerformanceArtifacts, validatePerformanceFiles, validatePerformanceResult, verifyPerformanceCi } from '../performance-ci.mjs';
 import { CI_DEFINITION_PATHS } from '../../../skills/pr-security/scripts/security-review.mjs';
+import { classifyPullRequest } from '../performance-review.mjs';
 
 function fixture() {
     const head = 'a'.repeat(40), base = 'b'.repeat(40), trusted = 'c'.repeat(40), merge = 'd'.repeat(40);
@@ -97,6 +98,21 @@ test('native locations are scoped by immutable added lines, not merely touched f
         [{ path: 'tools/wta/src/app.rs', hunks: [{ headStart: 6, headCount: 1 }] }]).diagnostics.length, 1);
     assert.equal(scopePerformanceDiagnostics('warning: unknown format [performance-for-range-copy]', 'cpp', []).unlocated, 1);
     assert.throws(() => scopePerformanceDiagnostics('{"broken":', 'rust', []), SyntaxError);
+});
+
+test('a scoped low-impact diagnostic stays available to review; an unrelated warning does not route it', async () => {
+    const f = fixture();
+    const admitted = await admitPerformanceCi(f.github, f.context, f.trusted);
+    assert.deepEqual([admitted.run.id, admitted.run.run_attempt, admitted.pr.head.sha], [99, 2, f.head]);
+    const file = 'src/renderer/sample.cpp';
+    const identity = { prNumber: 42, baseSha: f.pr.base.sha, headSha: f.head };
+    const cpp = [`${file}:20:3: warning: one bounded copy [performance-for-range-copy]`,
+        'src/host/unchanged.cpp:20:3: warning: repeated copy [performance-for-range-copy]'].join('\n');
+    const scoped = scopePerformanceDiagnostics(cpp, 'cpp', [{ path: file, hunks: [{ headStart: 20, headCount: 1 }] }]);
+    assert.deepEqual(scoped.diagnostics.map(item => item.file), [file]);
+    assert.equal(scoped.outsideChangedLines, 1);
+    assert.equal(classifyPullRequest([{ filename: file }], identity).applicable, true);
+    assert.equal(classifyPullRequest([{ filename: 'doc/usage.md' }], identity).applicable, false);
 });
 
 test('prepared PR evidence uses real immutable Git hunks and retains raw logs unchanged', t => {

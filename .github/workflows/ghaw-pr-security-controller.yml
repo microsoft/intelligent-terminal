@@ -131,11 +131,6 @@ jobs:
           NATIVE_BUILDS_SKIPPED: ${{ steps.admission.outputs.native_builds_skipped }}
         run: |
           set -euo pipefail
-          if [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
-            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
-            printf '## Security · Review\n\n**Native-backed review skipped.** Verified no-build CI; no native evidence to review.\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -164,6 +159,11 @@ jobs:
             --mode guide \
             --output "$scope_file"
           applicable="$(node -p "JSON.parse(require('fs').readFileSync('$scope_file','utf8')).applicable")"
+          if [ "$applicable" = true ] && [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
+            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
+            printf '## Security · Review\n\n**Required CI analyzer evidence not produced.** The immutable diff is applicable, but verified no-build CI did not run the required analyzers. No specialist outcome.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           {
             echo "comparison_base_sha=$comparison_base"
             echo "applicable=$applicable"
@@ -478,7 +478,7 @@ jobs:
               conclusion: notRequired || (completed && !blocking) ? 'success' :
                 blocking ? 'failure' : 'neutral',
               output: {
-                title: buildsSkipped ? 'Native-backed review skipped' :
+                title: buildsSkipped ? 'Required CI analyzer evidence unavailable' :
                   notRequired ? 'Review not required' : blocking ? 'Changes required' :
                   completed ? 'Review completed' : 'Security review unavailable',
                 summary: '## Security · Review\n\n' + (buildsSkipped ? 'Verified no-build CI. No security conclusion is reported; source review is still applicable.' :

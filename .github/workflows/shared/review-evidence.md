@@ -15,6 +15,14 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 - Start with the workflow's immutable inputs. Use bounded reads and follow
   continuation guidance; a path, preview, or successful tool call is not proof
   that the required content was read.
+- After successful exact-head CI admission, a PR-scoped diagnostic (including
+  LOW) or a changed domain boundary that needs judgment can warrant one
+  read-only source review. Zero warnings alone never establishes that a
+  change is unrelated. Proven unrelated or entirely mechanical scope skips
+  and retains any valid earlier checkpoint. An inconclusive scope goes to
+  review; missing optional evidence is a coverage gap, not a skip or pass.
+  Missing required admission or evidence does not authorize inference.
+  Domain-specific CI requirements and opt-ins still apply.
 - Apply this workflow's coverage policy. Name gaps in advisory reviews; for
   required evidence that is unavailable, report the native incomplete outcome.
   Do not turn missing evidence into a clean finding or approval.
@@ -40,10 +48,9 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 For a public report, after any publisher-owned metadata:
 
-1. Start with `## <domain> · <stage>` (Review, Triage or Deep review).
+1. Start with `## <domain> · Review`.
    Use the reviewer's domain, not the bot or workflow ID.
-2. Give the outcome and next action immediately. Triage routes work; it
-   cannot clear a change or claim deep review ran. Failed, cancelled or
+2. Give the outcome and next action immediately. Failed, cancelled or
    incomplete work needs follow-up, never a clean verdict. Delivery is not
    completion. Recommendations still need independent validation.
 3. Identify Full or Delta scope, material limits and the evidence link.
@@ -62,8 +69,8 @@ with the table directly below, using the review's severity labels.
 
 ## PR finding delivery
 
-This applies to Architecture, Security, Performance, deep Accessibility and
-Localization, not the accessibility classifier. Keep **all** findings in the
+This applies to Architecture, Security, Performance, Accessibility and
+Localization. Keep **all** findings in the
 PR overview. Use a `⚠️ Action needed` verdict or findings heading and
 table for unresolved actionable findings, preserving the workflow's other
 required fields. LOW findings and clean runs are summary-only.
