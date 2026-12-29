@@ -45,6 +45,76 @@ class CiNativeGraphTests(unittest.TestCase):
             self.assertFalse(any("MSBUILD" in s.get("run", "") or "razzle.cmd" in s.get("run", "")
                                  for s in self.jobs[job]["steps"]))
 
+    def test_native_scope_preserves_only_known_workflow_helper_exemptions(self):
+        script = next(step["with"]["script"] for step in self.jobs["performance-scope"]["steps"]
+                      if step.get("id") == "scope")
+        moved = ".github/scripts/ghaw-pr-localization/verify-localization.ps1"
+        old = ".github/skills/ensure-localization/scripts/verify-localization.ps1"
+        product = "src/cascadia/TerminalApp/TerminalPage.cpp"
+
+        def change(path, status="modified", **extra):
+            return dict(filename=path, status=status, **extra)
+
+        cases = {
+            "legacy-only": ([change(old)], True),
+            "migrated rename": ([change(moved, "renamed", previous_filename=old)], True),
+            "migrated tests": ([change(".github/scripts/ghaw-pr-accessibility/tests/test_ci_native_graph.py"),
+                                change(".github/scripts/shared/incremental-review.test.mjs")], True),
+            "mixed product diff": ([change(moved), change(product)], False),
+            "product rename out": ([change(moved, "renamed", previous_filename=product)], False),
+            "product rename in": ([change(product, "renamed", previous_filename=old)], False),
+            "native selector": ([change(".github/workflows/pr-ci-native.yml")], False),
+            "localization controller": ([change(".github/workflows/ghaw-pr-localization-controller.yml")], False),
+            "CI producer": ([change("build/scripts/ci-performance-analysis.test.mjs")], False),
+            "formerly non-exempt rename": (
+                [change(".github/scripts/ghaw-pr-performance/performance-ci.mjs", "renamed",
+                        previous_filename=".github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs")], False),
+            "new unrelated helper": ([change(".github/scripts/shared/unknown.mjs")], False),
+            "new shared helper": ([change(".github/scripts/shared/review-snapshot.mjs", "added")], False),
+            "unknown test under known directory": (
+                [change(".github/scripts/ghaw-pr-accessibility/tests/unknown.py", "added")], False),
+            "missing rename source": ([change(moved, "renamed")], False),
+            "unexpected rename source": ([change(moved, previous_filename=old)], False),
+            "unknown status": ([change(moved, "copied", previous_filename=old)], False),
+            "malformed path": ([change(".github/scripts/shared/../shared/incremental-review.test.mjs")], False),
+            "malformed row": ([change(moved), None], False),
+            "empty comparison": ([], False),
+            "possibly truncated comparison": ([change(moved)] * 300, False),
+            "malformed event head": ([change(moved)], False, {"eventHead": ["b" * 40]}),
+            "malformed merge base": ([change(moved)], False, {"mergeBase": ["a" * 40]}),
+            "mismatched comparison base": ([change(moved)], False, {"responseBase": "c" * 40}),
+            "non-default target": ([change(moved)], False, {"baseRef": "release"}),
+        }
+        harness = r"""
+const fs = require('node:fs');
+const { script, cases } = JSON.parse(fs.readFileSync(0, 'utf8'));
+const base = 'a'.repeat(40);
+const head = 'b'.repeat(40);
+const classify = new (Object.getPrototypeOf(async () => {}).constructor)('context', 'github', 'core', script);
+(async () => {
+  const results = {};
+  for (const [name, [files, , {eventHead = head, mergeBase = base, responseBase = base, baseRef = 'main'} = {}]]
+    of Object.entries(cases)) {
+    const outputs = {};
+    const context = {eventName: 'pull_request', repo: {owner: 'example', repo: 'repo'},
+      payload: {pull_request: {base: {sha: base, ref: baseRef}, head: {sha: eventHead}},
+        repository: {default_branch: 'main'}}};
+    const github = {rest: {repos: {compareCommits: async args => {
+      if (args.base !== base || args.head !== eventHead) throw Error('Expected immutable PR refs');
+      return {data: {base_commit: {sha: responseBase}, merge_base_commit: {sha: mergeBase}, status: 'ahead', files}};
+    }}}};
+    await classify(context, github, {setOutput: (key, value) => { outputs[key] = value; }, warning() {}});
+    results[name] = outputs.skip_builds === 'true';
+  }
+  console.log(JSON.stringify(results));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        actual = json.loads(subprocess.check_output(
+            ["node", "-e", harness], input=json.dumps(dict(script=script, cases=cases)), text=True))
+        for name, case in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(case[1], actual[name])
+
     def test_original_tests_and_security_artifacts_remain_required(self):
         tests = next(s for s in self.jobs["cpp-tests"]["steps"] if s.get("name") == "Test all C++ units")
         verify = next(s for s in self.jobs["cpp-tests"]["steps"]

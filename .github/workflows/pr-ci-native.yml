@@ -37,29 +37,59 @@ jobs:
           script: |
             if (context.eventName !== 'pull_request') return;
             const pr = context.payload.pull_request;
-            const sha = /^[0-9a-f]{40}$/;
+            const isSha = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+            // These exact helpers moved from skills/ or workflows/shared/.
+            // New helpers and moves from other workflow directories are not exempt.
+            const movedHelpers = new Set([
+              'ghaw-pr-accessibility/accessibility_handoff.py',
+              'ghaw-pr-accessibility/tests/requirements.txt',
+              'ghaw-pr-accessibility/tests/test_accessibility_handoff.py',
+              'ghaw-pr-accessibility/tests/test_ci_native_graph.py',
+              'ghaw-pr-accessibility/tests/test_handoff_reruns.py',
+              'ghaw-pr-accessibility/tests/test_native_workflow_isolation.py',
+              'ghaw-pr-accessibility/tests/test_workflow_issue_publication.py',
+              'ghaw-pr-localization/verify-localization.ps1',
+              'ghaw-pr-localization/tests/LocalizationSummary.Tests.ps1',
+              'ghaw-pr-localization/tests/LocalizationVerification.Tests.ps1',
+              'ghaw-pr-localization/tests/LocalizationWorkflow.Tests.ps1',
+              'ghaw-pr-security/prepare-security-review-private-logs.mjs',
+              'ghaw-pr-security/restore-security-review-trusted-inputs.mjs',
+              'ghaw-pr-security/security-detector.mjs',
+              'ghaw-pr-security/security-review-driver.mjs',
+              'ghaw-pr-security/tests/prepare-security-review-private-logs.test.mjs',
+              'ghaw-pr-security/tests/restore-security-review-trusted-inputs.test.mjs',
+              'ghaw-pr-security/tests/security-review-diff-pages.test.mjs',
+              'ghaw-pr-security/tests/security-review-diff-producer.fixture.mjs',
+              'ghaw-pr-security/tests/security-review-driver.test.mjs',
+              'shared/incremental-review.mjs',
+              'shared/incremental-review.test.mjs',
+              'shared/pr-review-admission.mjs',
+              'shared/pr-review-admission.test.mjs',
+              'shared/review-threads.mjs',
+              'shared/review-threads.test.mjs',
+            ].map(path => `.github/scripts/${path}`));
             const nonCode = path => {
               if (typeof path !== 'string' || !path || /[\\\x00-\x1f\x7f]/.test(path) ||
                   path.split('/').some(part => !part || part === '.' || part === '..')) return false;
               if (/^(?:src|tools|installer|build|dep|oss|res|\.cargo|test)\//i.test(path) ||
                   /(?:\.props|\.targets|\.sln[^/]*|(?:^|\/)(?:NuGet\.Config|vcpkg\.json|dirs))$/i.test(path) ||
                   /^\.github\/workflows\/(?:pr-ci[^/]*\.yml|native-accessibility\.yml)$/i.test(path)) return false;
-              // Keep the legacy Localization source prefix for previous_filename in comparisons across the rename.
               return /^(?:doc|\.github\/(?:agents|instructions|skills|actions\/spelling|workflows\/shared))\//.test(path) ||
                 /^\.github\/(?:copilot-instructions\.md|PULL_REQUEST_TEMPLATE[^/]*|workflows\/(?:(?:ghaw-|ensure-localization)[^/]*\.md|[^/]+\.lock\.yml))$/.test(path) ||
-                (!/(?:^|\/)\.github\//i.test(path) && /\.md$/.test(path));
+                movedHelpers.has(path) || (!/(?:^|\/)\.github\//i.test(path) && /\.md$/.test(path));
             };
             try {
-              if (!sha.test(pr.base.sha) || !sha.test(pr.head.sha)) return;
+              if (!isSha(pr.base.sha) || !isSha(pr.head.sha)) return;
               const { data } = await github.rest.repos.compareCommits({
                 ...context.repo, base: pr.base.sha, head: pr.head.sha, per_page: 1,
               });
               const base = data.merge_base_commit?.sha;
-              if (!sha.test(base ?? '') || data.base_commit?.sha !== pr.base.sha) return;
+              if (!isSha(base) || data.base_commit?.sha !== pr.base.sha) return;
               core.setOutput('comparison_base_sha', base);
               // GitHub returns the changed files on page one, capped at 300.
               const files = data.files;
-              if (pr.base.ref === context.payload.repository.default_branch &&
+              if (typeof pr.base.ref === 'string' && pr.base.ref &&
+                  pr.base.ref === context.payload.repository.default_branch &&
                   ['ahead', 'diverged'].includes(data.status) &&
                   Array.isArray(files) && files.length > 0 && files.length < 300 &&
                   files.every(file => file && nonCode(file.filename) &&
