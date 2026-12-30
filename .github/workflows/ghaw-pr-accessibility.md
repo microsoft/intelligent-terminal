@@ -57,6 +57,8 @@ checkout:
   repository: ${{ github.repository }}
   ref: ${{ github.workflow_sha }}
   fetch-depth: 0
+  # The controller dispatches with GITHUB_TOKEN; review the SHA-bound worktree below.
+  pull-request: false
   fetch:
     - refs/pulls/open/*
 

@@ -40,6 +40,8 @@ imports:
 checkout:
   ref: ${{ github.workflow_sha }}
   fetch-depth: 0
+  # Keep the trusted checkout; the worker stages candidate trees by immutable SHA.
+  pull-request: false
 
 tools:
   github: false
