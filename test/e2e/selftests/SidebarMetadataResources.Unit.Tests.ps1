@@ -2,7 +2,7 @@
 
 BeforeDiscovery {
     $cases = @(
-        'AgentStatus'
+        'Status'
         'WorkingDirectory'
         'Repository'
         'Branch'

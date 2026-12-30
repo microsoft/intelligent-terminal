@@ -1287,8 +1287,11 @@ no directory was parsed or returned, even when the current source has a
 nonzero shell or agent directory token. For a CWD report, filter by
 `processEpoch` and `session`, then compare the
 `osc-received` token with the following `context-observed` shell token, the
-recorded shell/agent source, the `provider-result` request and token, and the
-`ui-result` token and disposition. Check `recordSequence`, `droppedRecords`,
+recorded shell/agent source, the `provider-result` request and token (when a
+provider runs), and the `ui-result` token and disposition. When only agent
+status and the working directory are requested, the broker projects them
+locally; no invocation or `provider-result` record is expected for that
+refresh. Check `recordSequence`, `droppedRecords`,
 and `cwdTokenLimitReached` before interpreting a missing or zero token.
 An applied UI result may refer to either the active tab header or a visible
 expanded Sidebar pane row; an unmatched result does not imply a hidden pane

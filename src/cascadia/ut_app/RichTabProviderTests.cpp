@@ -37,6 +37,24 @@ namespace
         VERIFY_IS_TRUE(stream.good());
     }
 
+    Registration _GitStatusRegistration()
+    {
+        Registration provider;
+        provider.manifest.id = "com.microsoft.intelligent-terminal.git-status";
+        provider.manifest.activationEvents = { ActivationEvent::ManualRefresh, ActivationEvent::WorkingDirectoryChanged, ActivationEvent::CommandFinished, ActivationEvent::TabActivated };
+        provider.manifest.fields = { { "agentStatus", "Status" },
+                                     { "workingDirectory", "Directory" },
+                                     { "repository", "Repository", FieldType::String, false },
+                                     { "branch", "Branch", FieldType::String, false },
+                                     { "changes", "Changes", FieldType::String, false } };
+        provider.kind = RegistrationKind::Managed;
+        provider.origin = RegistrationOrigin::BuiltInCatalog;
+        provider.root = BuiltInProviderCatalog::PackageRoot() / L"RichTabProviders" / L"GitStatus";
+        provider.enabled = true;
+        provider.integrityValid = true;
+        return provider;
+    }
+
     void _RunGit(const std::filesystem::path& git, const std::wstring& arguments)
     {
         auto commandLine = L"\"" + git.wstring() + L"\" " + arguments;
@@ -71,6 +89,9 @@ namespace TerminalAppUnitTests
         TEST_METHOD(BrokerClearsSuccessfulSnapshotAfterProviderFailure);
         TEST_METHOD(BrokerKeepsAgentStatusPairedWithSnapshotDuringRefresh);
         TEST_METHOD(BrokerKeepsBuiltInStatusWhileMetadataRefreshes);
+        TEST_METHOD(BrokerProjectsHostFieldsWithoutProviderRequests);
+        TEST_METHOD(BrokerResumesGitOnlyForViewsThatNeedIt);
+        TEST_METHOD(BrokerDoesNotBypassOtherProvidersWithHostFieldNames);
         TEST_METHOD(BrokerClearsSnapshotAndSkipsExecutionWhenAllFieldsDeselected);
         TEST_METHOD(BrokerKeepsVisibleFieldsIndependentAcrossWindows);
         TEST_METHOD(BrokerCollectsSharedSessionFieldsForBothWindows);
@@ -1110,6 +1131,122 @@ namespace TerminalAppUnitTests
         VERIFY_IS_FALSE(updates.back().presentation.has_value());
         VERIFY_IS_FALSE(state.snapshot.has_value());
         VERIFY_IS_FALSE(updates.back().diagnostics.empty());
+    }
+
+    void RichTabProviderTests::BrokerProjectsHostFieldsWithoutProviderRequests()
+    {
+        std::vector<BrokerUpdate> updates;
+        ProviderBroker broker{ std::nullopt };
+        const auto provider = _GitStatusRegistration();
+        const auto& id = provider.manifest.id;
+        broker._providers = { provider };
+        broker.SetFieldDisplayNames(id, { { "workingDirectory", "Folder" } });
+        // A regression must fail deterministically rather than racing the test's
+        // callback on a worker. _Refresh allocates request IDs before queuing.
+        broker._sessions["host-only"].providers[id].running = true;
+        const auto nextRequest = broker._nextRequest;
+        const auto attachment = broker.Attach(
+            { "host-only", L"C:\\unconfirmed", false, std::nullopt, { { "agentStatus", "Active" }, { "agentStatusId", "Working" } } },
+            [&](const auto& update) { updates.emplace_back(update); });
+        VERIFY_ARE_EQUAL(size_t{ 1 }, updates.size());
+        VERIFY_IS_TRUE(updates.back().presentation.has_value());
+        VERIFY_ARE_EQUAL(std::wstring{ L"Active" }, updates.back().presentation->text);
+
+        broker.UpdateContext(attachment, L"C:\\src\\\u7EC8\u7AEF", true, std::nullopt);
+        const auto& result = updates.back().presentation.value();
+        VERIFY_ARE_EQUAL(std::wstring{ L"Active\nC:\\src\\\u7EC8\u7AEF" }, result.text);
+        VERIFY_ARE_EQUAL(result.text, result.tooltip);
+        VERIFY_ARE_EQUAL(std::wstring{ L"Status: Active, Folder: C:\\src\\\u7EC8\u7AEF" }, result.accessibilityText);
+        VERIFY_ARE_EQUAL(std::string{ "Working" }, result.agentStatus);
+        VERIFY_ARE_EQUAL(size_t{ 2 }, result.fieldRanges.size());
+        VERIFY_ARE_EQUAL(size_t{ 1 }, result.agentStatusRanges.size());
+        const auto count = updates.size();
+        broker.Notify(attachment, ActivationEvent::CommandFinished);
+        broker.Activate(attachment);
+        broker.Notify(attachment, ActivationEvent::ManualRefresh);
+        VERIFY_ARE_EQUAL(count, updates.size());
+
+        broker.UpdateFirstPartyFields(attachment, {});
+        VERIFY_ARE_EQUAL(std::wstring{ L"C:\\src\\\u7EC8\u7AEF" }, updates.back().presentation->text);
+        broker.UpdateAgentWorkingDirectory(attachment, true, std::string{ "/home/agent" });
+        VERIFY_ARE_EQUAL(std::wstring{ L"/home/agent" }, updates.back().presentation->text);
+        broker.UpdateContext(attachment, L"D:\\new", true, std::nullopt);
+        VERIFY_ARE_EQUAL(std::wstring{ L"/home/agent" }, updates.back().presentation->text);
+        broker.UpdateAgentWorkingDirectory(attachment, true, std::nullopt);
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+        broker.UpdateAgentWorkingDirectory(attachment, false, std::nullopt);
+        VERIFY_ARE_EQUAL(std::wstring{ L"D:\\new" }, updates.back().presentation->text);
+        broker.UpdateContext(attachment, L"D:\\new", false, std::nullopt);
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+
+        broker.UpdateContext(attachment, std::wstring(MaximumFieldValueSize, L'x'), true, std::nullopt);
+        VERIFY_ARE_EQUAL(MaximumFieldValueSize, updates.back().presentation->text.size());
+        broker.UpdateContext(attachment, std::wstring(MaximumFieldValueSize, L'\u7EC8'), true, std::nullopt);
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+        broker.UpdateAgentWorkingDirectory(attachment, true, std::string{ " \t" });
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+        broker.UpdateAgentWorkingDirectory(attachment, true, std::string{ "a\0b", 3 });
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+        broker.UpdateAgentWorkingDirectory(attachment, true, std::string{ "\xff" });
+        VERIFY_IS_FALSE(updates.back().presentation.has_value());
+        VERIFY_ARE_EQUAL(nextRequest, broker._nextRequest);
+    }
+
+    void RichTabProviderTests::BrokerResumesGitOnlyForViewsThatNeedIt()
+    {
+        std::vector<BrokerUpdate> updates;
+        ProviderBroker broker{ std::nullopt };
+        const auto provider = _GitStatusRegistration();
+        const auto& id = provider.manifest.id;
+        broker._providers = { provider };
+        // Hold the runner so each real refresh request is observable as pending work.
+        auto& state = broker._sessions["shared"].providers[id];
+        state.running = true;
+        const auto first = broker.Attach({ "shared", L"C:\\one", true }, [&](const auto& update) { updates.emplace_back(update); });
+        VERIFY_ARE_EQUAL(size_t{ 1 }, updates.size());
+        VERIFY_ARE_EQUAL(std::wstring{ L"C:\\one" }, updates.back().presentation.value().text);
+        VERIFY_IS_FALSE(state.pending.has_value());
+        const auto second = broker.Attach({ "shared", L"C:\\two", true }, [](const auto&) {}, { { id, { "branch" } } });
+        VERIFY_IS_TRUE(state.pending.has_value());
+        VERIFY_ARE_EQUAL(size_t{ 3 }, state.pending->request.visibleFields.size());
+        VERIFY_ARE_EQUAL(std::wstring{ L"C:\\two" }, updates.back().presentation->text);
+        for (const auto* field : { "repository", "branch", "changes" })
+        {
+            broker.SetVisibleFields(second, id, { field });
+            VERIFY_IS_TRUE(state.pending.has_value());
+            VERIFY_ARE_EQUAL(std::string{ field }, state.pending->request.visibleFields.back());
+        }
+        state.snapshot.emplace();
+        state.snapshot->tooltip = "Old Git tooltip";
+        const auto gitGeneration = state.generation;
+        broker.SetVisibleFields(second, id, { "agentStatus" });
+        VERIFY_IS_TRUE(state.generation > gitGeneration);
+        VERIFY_IS_FALSE(state.pending.has_value());
+        VERIFY_IS_FALSE(state.snapshot.has_value());
+        VERIFY_ARE_EQUAL(std::wstring{ L"C:\\two" }, updates.back().presentation->tooltip);
+        broker.UpdateAgentWorkingDirectory(first, true, std::string{ "D:\\agent" });
+        VERIFY_IS_FALSE(updates.back().presentation.has_value()); // Ambiguous while both views are attached.
+        broker.Detach(second);
+        VERIFY_ARE_EQUAL(std::wstring{ L"D:\\agent" }, updates.back().presentation->text);
+        broker.SetVisibleFields(first, id, { "branch", "workingDirectory" });
+        VERIFY_IS_TRUE(state.pending.has_value());
+        VERIFY_ARE_EQUAL(std::string{ "D:\\agent" }, state.pending->request.firstPartyFields.at("agentWorkingDirectory"));
+        broker.SetVisibleFields(first, id, { "workingDirectory" });
+        VERIFY_IS_FALSE(state.pending.has_value());
+        VERIFY_ARE_EQUAL(std::wstring{ L"D:\\agent" }, updates.back().presentation->text);
+    }
+
+    void RichTabProviderTests::BrokerDoesNotBypassOtherProvidersWithHostFieldNames()
+    {
+        ProviderBroker broker{ std::nullopt };
+        auto provider = _GitStatusRegistration();
+        provider.origin = RegistrationOrigin::Unknown;
+        broker._providers = { provider };
+        auto& state = broker._sessions["other"].providers[provider.manifest.id];
+        state.running = true;
+        const auto attachment = broker.Attach({ "other", L"C:\\src", true }, [](const auto&) {});
+        VERIFY_IS_TRUE(state.pending.has_value());
+        broker.Detach(attachment);
     }
 
     void RichTabProviderTests::BrokerKeepsBuiltInStatusWhileMetadataRefreshes()
