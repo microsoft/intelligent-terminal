@@ -22,7 +22,7 @@ $__osc7501InteractiveConsole = $__osc7501ForceInteractive -or (
 $__osc7501IsSsh = (-not $__osc7501IsLocal) -and $__osc7501HasSsh -and $__osc7501InteractiveConsole
 
 if ((-not $__osc7501IsLocal) -and (-not $__osc7501IsSsh)) {
-    Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine', '__osc7501ExistingWrapper', '__osc7501ExistingWrappers', '__osc7501CurrentPrompt', '__osc7501IsKnownPromptWrapper', '__osc7501KnownMarker', '__osc7501ClosurePrompt' -ErrorAction Ignore
+    Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine', '__osc7501ExistingWrapper', '__osc7501ExistingWrappers', '__osc7501CurrentPrompt', '__osc7501IsKnownPromptWrapper', '__osc7501KnownMarker', '__osc7501ClosurePrompt', '__osc7501V15ReadLineBody' -ErrorAction Ignore
     return
 }
 
@@ -70,10 +70,11 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         $Global:__ShellInteg_OriginalPrompt = $__osc7501CurrentPrompt
     }
 
+    $__osc7501V15ReadLineBody = '__ShellInteg_Rearm $line = & $Global:__ShellInteg_OriginalPSConsoleHostReadLine @args $Global:__ShellInteg_LastSubmittedLine = if ($line -is [string]) { $line } else { $null } if ($line -is [string]) { $resume = __ShellInteg_GetResumeTarget $line if ($null -ne $resume) { $resumeMark = ''{0}]9001;Resume;{1};{2}{3}'' -f $Global:__ShellInteg_ESC, $resume.Agent, $resume.SessionId, $Global:__ShellInteg_BEL [Console]::Write($resumeMark) } } return $line'
     if ($__osc7501AlreadyInstalled -and
         $null -ne $__osc7501ExistingOriginalReadLine -and
         (Test-Path Function:\PSConsoleHostReadLine) -and
-        $function:PSConsoleHostReadLine.ToString().Contains('$Global:__ShellInteg_OriginalPSConsoleHostReadLine')) {
+        ((($function:PSConsoleHostReadLine.ToString() -replace '\s+', ' ').Trim()) -ceq $__osc7501V15ReadLineBody)) {
         Set-Item Function:\global:PSConsoleHostReadLine $__osc7501ExistingOriginalReadLine
     }
 
@@ -346,6 +347,120 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         return (__ShellInteg_IsInteractiveInvocation -CommandName $rawName -Arguments $argumentsList)
     }
 
+    function Global:__ShellInteg_IsSynchronousScriptBlock {
+        param($ScriptBlockAstNode)
+        $blockParent = $ScriptBlockAstNode.Parent
+        if ($null -eq $blockParent) { return $false }
+
+        if ($blockParent -is [System.Management.Automation.Language.CommandAst] -and
+            $blockParent.CommandElements.Count -ge 1 -and
+            [object]::ReferenceEquals($blockParent.CommandElements[0], $ScriptBlockAstNode) -and
+            $blockParent.InvocationOperator -in @(
+                [System.Management.Automation.Language.TokenKind]::Ampersand,
+                [System.Management.Automation.Language.TokenKind]::Dot
+            )) {
+            return $true
+        }
+
+        $consumerCommand = if ($blockParent -is [System.Management.Automation.Language.CommandParameterAst]) {
+            if ($blockParent.ParameterName -match '^(?i)(?:InputObject|ArgumentList|Args)$') {
+                return $false
+            }
+            $blockParent.Parent
+        }
+        else {
+            $blockParent
+        }
+        if ($consumerCommand -is [System.Management.Automation.Language.CommandAst] -and
+            $consumerCommand.CommandElements.Count -ge 1 -and
+            -not [object]::ReferenceEquals($consumerCommand.CommandElements[0], $ScriptBlockAstNode)) {
+            if ($blockParent -eq $consumerCommand) {
+                for ($elemIdx = 1; $elemIdx -lt $consumerCommand.CommandElements.Count; $elemIdx++) {
+                    if ([object]::ReferenceEquals($consumerCommand.CommandElements[$elemIdx], $ScriptBlockAstNode)) {
+                        $prevElem = $consumerCommand.CommandElements[$elemIdx - 1]
+                        if ($prevElem -is [System.Management.Automation.Language.CommandParameterAst] -and
+                            $null -eq $prevElem.Argument -and
+                            $prevElem.ParameterName -match '^(?i)(?:InputObject|ArgumentList|Args)$') {
+                            return $false
+                        }
+                        break
+                    }
+                }
+            }
+            $consumerRaw = $consumerCommand.GetCommandName()
+            if (-not [string]::IsNullOrWhiteSpace($consumerRaw)) {
+                $consumerLeaf = ([System.IO.Path]::GetFileName($consumerRaw) -replace '\.(?:exe|cmd|bat|ps1)$', '').ToLowerInvariant()
+                $consumerFlags = @()
+                foreach ($consumerElement in $consumerCommand.CommandElements) {
+                    if ($consumerElement -is [System.Management.Automation.Language.CommandParameterAst]) {
+                        $consumerFlags += ('-' + $consumerElement.ParameterName)
+                    }
+                }
+                if ($consumerLeaf -in @('foreach-object', 'foreach', '%')) {
+                    foreach ($flag in $consumerFlags) {
+                        if ((__ShellInteg_IsOptionPrefix $flag '-Parallel' 3) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-AsJob' 3)) {
+                            return $false
+                        }
+                    }
+                    return $true
+                }
+                if ($consumerLeaf -in @('where-object', 'where', '?', 'measure-command')) {
+                    return $true
+                }
+                if ($consumerLeaf -eq 'invoke-command') {
+                    foreach ($flag in $consumerFlags) {
+                        if ((__ShellInteg_IsOptionPrefix $flag '-AsJob' 3) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-InDisconnectedSession' 4) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-ComputerName' 3) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-Session' 2) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-HostName' 3) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-VMName' 4) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-VMId' 4) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-ContainerId' 4) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-SSHConnection' 4) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-ConnectionUri' 3) -or
+                            (__ShellInteg_IsOptionPrefix $flag '-SSHTransport' 5) -or
+                            $flag -in @('-cn', '-s', '-cu')) {
+                            return $false
+                        }
+                    }
+                    return $true
+                }
+            }
+        }
+
+        if ($blockParent -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+            -not [object]::ReferenceEquals($blockParent.Expression, $ScriptBlockAstNode) -and
+            $blockParent.Member.Extent.Text -match '^(?:ForEach|Where)$') {
+            return $true
+        }
+
+        $unwrapped = $ScriptBlockAstNode
+        while ($null -ne $unwrapped.Parent) {
+            if ($unwrapped.Parent -is [System.Management.Automation.Language.CommandExpressionAst] -and
+                [object]::ReferenceEquals($unwrapped.Parent.Expression, $unwrapped) -and
+                $unwrapped.Parent.Parent -is [System.Management.Automation.Language.PipelineAst] -and
+                $unwrapped.Parent.Parent.PipelineElements.Count -eq 1 -and
+                $unwrapped.Parent.Parent.Parent -is [System.Management.Automation.Language.ParenExpressionAst]) {
+                $unwrapped = $unwrapped.Parent.Parent.Parent
+                continue
+            }
+            if ($unwrapped.Parent -is [System.Management.Automation.Language.ParenExpressionAst]) {
+                $unwrapped = $unwrapped.Parent
+                continue
+            }
+            break
+        }
+        if ($unwrapped.Parent -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+            [object]::ReferenceEquals($unwrapped.Parent.Expression, $unwrapped) -and
+            $unwrapped.Parent.Member.Extent.Text -match '^(?:Invoke|InvokeReturnAsIs)$') {
+            return $true
+        }
+
+        return $false
+    }
+
     function Global:__ShellInteg_ClassifyCommand {
         param([string]$Line)
         if ([string]::IsNullOrWhiteSpace($Line)) {
@@ -366,6 +481,9 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             }
             if (-not $hasCodeToken -and $parseErrors.Count -eq 0) {
                 return @{ IsCommentOnly = $true; Skip = $true; Label = '' }
+            }
+            if ($parseErrors.Count -gt 0) {
+                return @{ IsCommentOnly = $false; Skip = $false; Label = 'Command' }
             }
 
             $allCommands = $ast.FindAll({
@@ -388,19 +506,10 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                         $isForeground = $false
                         break
                     }
-                    if ($parent -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) {
-                        $outerCommand = $parent.Parent
-                        $isImmediateInvoke = ($outerCommand -is [System.Management.Automation.Language.CommandAst]) -and
-                            ($outerCommand.CommandElements.Count -ge 1) -and
-                            ([object]::ReferenceEquals($outerCommand.CommandElements[0], $parent)) -and
-                            ($outerCommand.InvocationOperator -in @(
-                                [System.Management.Automation.Language.TokenKind]::Ampersand,
-                                [System.Management.Automation.Language.TokenKind]::Dot
-                            ))
-                        if (-not $isImmediateInvoke) {
-                            $isForeground = $false
-                            break
-                        }
+                    if ($parent -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -and
+                        -not (__ShellInteg_IsSynchronousScriptBlock $parent)) {
+                        $isForeground = $false
+                        break
                     }
                     $parent = $parent.Parent
                 }
@@ -418,12 +527,15 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             }
 
             $selectedCommand = $null
-            $navigationCommands = @('cd', 'set-location', 'push-location', 'pushd', 'pop-location', 'popd')
+            $skipLabelCommands = @(
+                'cd', 'set-location', 'push-location', 'pushd', 'pop-location', 'popd',
+                'foreach-object', 'foreach', '%', 'measure-command'
+            )
             foreach ($commandAst in $foregroundCommands) {
                 $rawName = $commandAst.GetCommandName()
                 if ([string]::IsNullOrWhiteSpace($rawName)) { continue }
                 $baseName = ([System.IO.Path]::GetFileName($rawName)) -replace '\.(?:exe|cmd|bat|ps1)$', ''
-                if ($baseName.ToLowerInvariant() -notin $navigationCommands) {
+                if ($baseName.ToLowerInvariant() -notin $skipLabelCommands) {
                     $selectedCommand = $commandAst
                     break
                 }
@@ -479,6 +591,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     if ($Global:__ShellInteg_CanInspectErrors) {
         function Global:__ShellInteg_GetResumeTarget {
             param([string]$line)
+            if ($Global:__ShellInteg_ReadingLine) { return }
             $tokens = $null
             $parseErrors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseInput(
@@ -622,7 +735,9 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             }
         }
         try {
-            $Global:__ShellInteg_OriginalPSConsoleHostReadLine = $currentReadLine
+            if ($null -eq (Get-Variable -Name '__ShellInteg_OriginalPSConsoleHostReadLine' -Scope Global -ValueOnly -ErrorAction Ignore)) {
+                $Global:__ShellInteg_OriginalPSConsoleHostReadLine = $currentReadLine
+            }
             $wrapper = __ShellInteg_NewReadLineWrapper $currentReadLine
             if ($null -ne $Global:__ShellInteg_ReadLineWrappers) {
                 $Global:__ShellInteg_ReadLineWrappers.Add($wrapper, $true)
@@ -891,7 +1006,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     }
 }
 
-Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine', '__osc7501ExistingWrapper', '__osc7501ExistingWrappers', '__osc7501CurrentPrompt', '__osc7501IsKnownPromptWrapper', '__osc7501KnownMarker', '__osc7501ClosurePrompt' -ErrorAction Ignore
+Remove-Variable -Name '__osc7501IsLocal', '__osc7501HasSsh', '__osc7501ForceInteractive', '__osc7501FullLanguage', '__osc7501InteractiveConsole', '__osc7501IsSsh', '__osc7501AlreadyInstalled', '__osc7501ExistingOriginalPrompt', '__osc7501ExistingOriginalReadLine', '__osc7501ExistingWrapper', '__osc7501ExistingWrappers', '__osc7501CurrentPrompt', '__osc7501IsKnownPromptWrapper', '__osc7501KnownMarker', '__osc7501ClosurePrompt', '__osc7501V15ReadLineBody' -ErrorAction Ignore
 
 # Recognize restored wrappers as well as the most recent one. Weak keys avoid
 # retaining every transient renderer for the lifetime of an interactive shell.
