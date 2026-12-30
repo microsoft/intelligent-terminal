@@ -158,8 +158,10 @@ your visible prompt.
 
 Review the script first, unblock a downloaded copy with
 `Unblock-File -LiteralPath .\osc-7501-shell-integration.ps1`, and dot-source it
-from `$PROFILE` (wrap the dot-source in `if ($env:SSH_CONNECTION) { ... }` if
-you only want it active in incoming SSH sessions):
+near the end of `$PROFILE` after custom prompt themes and `PSReadLine` (it also
+self-recovers if loaded earlier; wrap the dot-source in
+`if ($env:SSH_CONNECTION) { ... }` if you only want it active in incoming SSH
+sessions):
 
 ```powershell
 . "$HOME\Documents\PowerShell\osc-7501-shell-integration.ps1"
@@ -169,9 +171,10 @@ you only want it active in incoming SSH sessions):
   while running, **Error** with the exit status on failure, and **Completed** with
   elapsed time when a command runs for at least 2 seconds (override with
   `$Global:Osc7501MinDoneSeconds`).
-- **Noise filtering:** Clears fast commands under the threshold, empty
-  prompts, and `Ctrl+C` cancellations (`state=clear`) so routine navigation
-  does not leave unread or stale badges.
+- **Noise filtering:** Suppresses shell completion badges for fast commands
+  under the threshold (letting prompt start clear transient shell status
+  without erasing app-reported results) and clears retained badges on empty
+  prompts or `Ctrl+C` cancellations (`state=clear`).
 - **Interactive CLIs and comments:** Skips comment-only lines and interactive
   TUIs or agent CLIs (`copilot`, `claude`, `codex`, `gemini`, `opencode`,
   `agy`, `pi`, `crush`, `vim`, `nvim`, `ssh`, `tmux`, and custom names in

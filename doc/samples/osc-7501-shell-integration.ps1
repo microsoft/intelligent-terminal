@@ -47,7 +47,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     # ── Snapshot the user's current prompt before we touch it ──────────
     # Unwrap only recognized v15 prompt/ReadLine wrappers so custom prompts
     # (e.g. Oh My Posh) or ReadLine hooks installed after v15 are preserved.
-    $__osc7501CurrentPrompt = $function:prompt
+    $__osc7501CurrentPrompt = $function:global:prompt
     $__osc7501IsKnownPromptWrapper = ($null -ne $__osc7501ExistingWrapper -and $__osc7501CurrentPrompt -eq $__osc7501ExistingWrapper)
     if (-not $__osc7501IsKnownPromptWrapper -and $__osc7501FullLanguage -and $null -ne $__osc7501ExistingWrappers -and $null -ne $__osc7501CurrentPrompt) {
         $__osc7501KnownMarker = $null
@@ -77,12 +77,19 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     }
 
     $__osc7501V15ReadLineBody = '__ShellInteg_Rearm $line = & $Global:__ShellInteg_OriginalPSConsoleHostReadLine @args $Global:__ShellInteg_LastSubmittedLine = if ($line -is [string]) { $line } else { $null } if ($line -is [string]) { $resume = __ShellInteg_GetResumeTarget $line if ($null -ne $resume) { $resumeMark = ''{0}]9001;Resume;{1};{2}{3}'' -f $Global:__ShellInteg_ESC, $resume.Agent, $resume.SessionId, $Global:__ShellInteg_BEL [Console]::Write($resumeMark) } } return $line'
-    $__osc7501ReadLineItem = Get-Item -LiteralPath Function:\PSConsoleHostReadLine -ErrorAction Ignore
+    $__osc7501ReadLineItem = if ($__osc7501FullLanguage) {
+        $ExecutionContext.SessionState.InvokeCommand.GetCommand(
+            'global:PSConsoleHostReadLine',
+            [System.Management.Automation.CommandTypes]::Function)
+    }
+    else {
+        Get-Item -LiteralPath Function:\PSConsoleHostReadLine -ErrorAction Ignore
+    }
     if ($__osc7501AlreadyInstalled -and
         $null -ne $__osc7501ExistingOriginalReadLine -and
         $null -ne $__osc7501ReadLineItem -and
         ($__osc7501ReadLineItem.Options -notmatch 'ReadOnly|Constant') -and
-        ((($function:PSConsoleHostReadLine.ToString() -replace '\s+', ' ').Trim()) -ceq $__osc7501V15ReadLineBody)) {
+        ((($function:global:PSConsoleHostReadLine.ToString() -replace '\s+', ' ').Trim()) -ceq $__osc7501V15ReadLineBody)) {
         try {
             Set-Item Function:\global:PSConsoleHostReadLine $__osc7501ExistingOriginalReadLine -ErrorAction Stop
         }
@@ -109,6 +116,9 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         $null
     }
     $Global:__ShellInteg_ReadingLine = $false
+    $Global:__ShellInteg_LookupHook = $null
+    $Global:__ShellInteg_PrevLookupAction = $null
+    $Global:__ShellInteg_InLookupHook = $false
     $Global:__ShellInteg_CanInspectErrors = $__osc7501FullLanguage
     $Global:__ShellInteg_SshOnly = $__osc7501IsSsh
     $Global:__ShellInteg_Installed = $true
@@ -176,6 +186,16 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         $idx = $CommandName.LastIndexOfAny([char[]]@([char]'/', [char]'\'))
         $leaf = if ($idx -ge 0) { $CommandName.Substring($idx + 1) } else { $CommandName }
         return ($leaf -replace '\.(?:exe|cmd|bat|ps1)$', '')
+    }
+
+    function Global:__ShellInteg_GetGlobalFunction {
+        param([string]$Name)
+        if ($Global:__ShellInteg_CanInspectErrors) {
+            return $ExecutionContext.SessionState.InvokeCommand.GetCommand(
+                "global:$Name",
+                [System.Management.Automation.CommandTypes]::Function)
+        }
+        return (Get-Item -LiteralPath "Function:\$Name" -ErrorAction Ignore)
     }
 
     function Global:__ShellInteg_NormalizePowerShellOption {
@@ -257,6 +277,10 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                 if ($ch -eq [char]"'") {
                     $inSingle = $false
                 }
+                elseif ($ch -eq [char]'\' -and ($idx + 1) -lt $len -and $Text[$idx + 1] -in @([char]"'", [char]'\')) {
+                    [void]$current.Append($Text[$idx + 1])
+                    $idx++
+                }
                 else {
                     [void]$current.Append($ch)
                 }
@@ -268,7 +292,35 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                 }
                 elseif ($ch -eq [char]'\' -and ($idx + 1) -lt $len) {
                     $next = $Text[$idx + 1]
-                    if ($next -in @([char]'"', [char]'\', [char]'$', [char]'`')) {
+                    if ($next -eq [char]'_') {
+                        [void]$current.Append([char]' ')
+                        $idx++
+                    }
+                    elseif ($next -eq [char]'c') {
+                        $idx = $len
+                        break
+                    }
+                    elseif ($next -eq [char]'f') {
+                        [void]$current.Append([char]0x0C)
+                        $idx++
+                    }
+                    elseif ($next -eq [char]'n') {
+                        [void]$current.Append([char]"`n")
+                        $idx++
+                    }
+                    elseif ($next -eq [char]'r') {
+                        [void]$current.Append([char]"`r")
+                        $idx++
+                    }
+                    elseif ($next -eq [char]'t') {
+                        [void]$current.Append([char]"`t")
+                        $idx++
+                    }
+                    elseif ($next -eq [char]'v') {
+                        [void]$current.Append([char]0x0B)
+                        $idx++
+                    }
+                    elseif ($next -in @([char]'"', [char]'\', [char]'$', [char]'`', [char]'#', [char]"'")) {
                         [void]$current.Append($next)
                         $idx++
                     }
@@ -289,6 +341,49 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             }
             if ($ch -eq [char]'\' -and ($idx + 1) -lt $len) {
                 $next = $Text[$idx + 1]
+                if ($next -eq [char]'_') {
+                    if ($hasToken) {
+                        $tokens.Add($current.ToString())
+                        [void]$current.Clear()
+                        $hasToken = $false
+                    }
+                    $idx++
+                    continue
+                }
+                if ($next -eq [char]'c') {
+                    $idx = $len
+                    break
+                }
+                if ($next -eq [char]'f') {
+                    $hasToken = $true
+                    [void]$current.Append([char]0x0C)
+                    $idx++
+                    continue
+                }
+                if ($next -eq [char]'n') {
+                    $hasToken = $true
+                    [void]$current.Append([char]"`n")
+                    $idx++
+                    continue
+                }
+                if ($next -eq [char]'r') {
+                    $hasToken = $true
+                    [void]$current.Append([char]"`r")
+                    $idx++
+                    continue
+                }
+                if ($next -eq [char]'t') {
+                    $hasToken = $true
+                    [void]$current.Append([char]"`t")
+                    $idx++
+                    continue
+                }
+                if ($next -eq [char]'v') {
+                    $hasToken = $true
+                    [void]$current.Append([char]0x0B)
+                    $idx++
+                    continue
+                }
                 if ($next -eq [char]"`n") {
                     $idx++
                     continue
@@ -312,7 +407,10 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                 $hasToken = $true
                 continue
             }
-            if ($ch -in @([char]' ', [char]"`t", [char]"`r", [char]"`n")) {
+            if ($ch -eq [char]'#' -and -not $hasToken) {
+                break
+            }
+            if ($ch -in @([char]' ', [char]"`t", [char]"`r", [char]"`n", [char]0x0B, [char]0x0C)) {
                 if ($hasToken) {
                     $tokens.Add($current.ToString())
                     [void]$current.Clear()
@@ -327,6 +425,89 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             $tokens.Add($current.ToString())
         }
         return [string[]]$tokens.ToArray()
+    }
+
+    function Global:__ShellInteg_IsSimpleInteractiveCommandString {
+        param([string]$CommandString, [int]$Depth = 0)
+        if ([string]::IsNullOrWhiteSpace($CommandString) -or $Depth -gt 4) { return $false }
+        if ($CommandString -match '[;|&<>()$`\\\r\n#]') { return $false }
+        $tokens = New-Object 'System.Collections.Generic.List[string]'
+        $quotedFlags = New-Object 'System.Collections.Generic.List[bool]'
+        $current = New-Object System.Text.StringBuilder
+        $hasToken = $false
+        $tokenQuoted = $false
+        $inSingle = $false
+        $inDouble = $false
+        for ($idx = 0; $idx -lt $CommandString.Length; $idx++) {
+            $ch = $CommandString[$idx]
+            if ($inSingle) {
+                if ($ch -eq [char]"'") { $inSingle = $false }
+                else { [void]$current.Append($ch) }
+                continue
+            }
+            if ($inDouble) {
+                if ($ch -eq [char]'"') { $inDouble = $false }
+                else { [void]$current.Append($ch) }
+                continue
+            }
+            if ($ch -eq [char]"'") {
+                $inSingle = $true
+                $hasToken = $true
+                $tokenQuoted = $true
+                continue
+            }
+            if ($ch -eq [char]'"') {
+                $inDouble = $true
+                $hasToken = $true
+                $tokenQuoted = $true
+                continue
+            }
+            if ($ch -eq [char]' ' -or $ch -eq [char]"`t") {
+                if ($hasToken) {
+                    $tokens.Add($current.ToString())
+                    $quotedFlags.Add($tokenQuoted)
+                    [void]$current.Clear()
+                    $hasToken = $false
+                    $tokenQuoted = $false
+                }
+                continue
+            }
+            $hasToken = $true
+            [void]$current.Append($ch)
+        }
+        if ($inSingle -or $inDouble) { return $false }
+        if ($hasToken) {
+            $tokens.Add($current.ToString())
+            $quotedFlags.Add($tokenQuoted)
+        }
+        $pos = 0
+        while ($pos -lt $tokens.Count -and
+            (-not $quotedFlags[$pos]) -and
+            $tokens[$pos] -cmatch '^[A-Za-z_][A-Za-z0-9_]*=') {
+            $pos++
+        }
+        if ($pos -lt $tokens.Count -and (-not $quotedFlags[$pos]) -and $tokens[$pos] -ceq 'exec') {
+            $pos++
+            while ($pos -lt $tokens.Count -and (-not $quotedFlags[$pos])) {
+                if ($tokens[$pos] -ceq '--') { $pos++; break }
+                if ($tokens[$pos] -ceq '-a') { $pos += 2; continue }
+                if ($tokens[$pos] -cmatch '^-[cl]+$') { $pos++; continue }
+                break
+            }
+        }
+        if ($pos -ge $tokens.Count) { return $false }
+        $cmdWord = $tokens[$pos]
+        if ([string]::IsNullOrWhiteSpace($cmdWord)) { return $false }
+        $cmdArgs = if (($pos + 1) -lt $tokens.Count) {
+            $tailCount = $tokens.Count - ($pos + 1)
+            $slice = New-Object string[] $tailCount
+            $tokens.CopyTo($pos + 1, $slice, 0, $tailCount)
+            $slice
+        }
+        else {
+            @()
+        }
+        return (__ShellInteg_IsInteractiveInvocation -CommandName $cmdWord -Arguments $cmdArgs -Depth ($Depth + 1))
     }
 
     function Global:__ShellInteg_IsInteractiveInvocation {
@@ -448,11 +629,17 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                 if ($HasPipedInput) { return $false }
                 $sawExplicitInteractive = $false
                 $sawReadStdin = $false
+                $sawCommand = $false
+                $commandString = $null
+                $missingCommandArg = $false
                 $hasPositionalScript = $false
                 for ($i = 0; $i -lt $Arguments.Count; $i++) {
                     $argument = $Arguments[$i]
                     if ($argument -ceq '--' -or $argument -ceq '-') {
                         if (($i + 1) -lt $Arguments.Count) {
+                            if ($sawCommand -and $null -eq $commandString) {
+                                $commandString = $Arguments[$i + 1]
+                            }
                             $hasPositionalScript = $true
                         }
                         break
@@ -468,8 +655,23 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                             $sawExplicitInteractive = $true
                             continue
                         }
-                        if ($argument -ceq '--command' -or $argument.StartsWith('--command=', [StringComparison]::Ordinal)) {
-                            return $false
+                        if ($argument -ceq '--command') {
+                            $sawCommand = $true
+                            if ($lowerName -eq 'fish') {
+                                if (($i + 1) -ge $Arguments.Count) {
+                                    $missingCommandArg = $true
+                                }
+                                else {
+                                    $commandString = $Arguments[$i + 1]
+                                    $i++
+                                }
+                            }
+                            continue
+                        }
+                        if ($argument.StartsWith('--command=', [StringComparison]::Ordinal)) {
+                            $sawCommand = $true
+                            $commandString = $argument.Substring(10)
+                            continue
                         }
                         if ($lowerName -eq 'fish' -and $argument -in @('--init-command', '--debug', '--debug-output', '--features', '--profile', '--profile-startup')) {
                             $i++
@@ -495,6 +697,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                     }
                     if ($argument -cmatch '^-[A-Za-z]+$') {
                         $consumeNextArg = $false
+                        $fishConsumedCommand = $false
                         for ($charIdx = 1; $charIdx -lt $argument.Length; $charIdx++) {
                             $ch = $argument[$charIdx]
                             if ($lowerName -eq 'fish' -and ($ch -ceq 'h' -or $ch -ceq 'v' -or $ch -ceq 'n')) {
@@ -504,7 +707,16 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                                 return $false
                             }
                             if ($ch -ceq 'c') {
-                                return $false
+                                $sawCommand = $true
+                                if ($lowerName -eq 'fish') {
+                                    if (($charIdx + 1) -lt $argument.Length) {
+                                        $commandString = $argument.Substring($charIdx + 1)
+                                        break
+                                    }
+                                    $consumeNextArg = $true
+                                    $fishConsumedCommand = $true
+                                    break
+                                }
                             }
                             elseif ($ch -ceq 'i') {
                                 $sawExplicitInteractive = $true
@@ -522,6 +734,14 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                             }
                         }
                         if ($consumeNextArg) {
+                            if ($fishConsumedCommand) {
+                                if (($i + 1) -ge $Arguments.Count) {
+                                    $missingCommandArg = $true
+                                }
+                                else {
+                                    $commandString = $Arguments[$i + 1]
+                                }
+                            }
                             $i++
                         }
                         continue
@@ -529,8 +749,20 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                     if ($argument.StartsWith('-', [StringComparison]::Ordinal)) {
                         continue
                     }
+                    if ($sawCommand -and $null -eq $commandString) {
+                        $commandString = $argument
+                    }
                     $hasPositionalScript = $true
                     break
+                }
+                if ($missingCommandArg) {
+                    return $false
+                }
+                if ($sawCommand) {
+                    if ($null -ne $commandString) {
+                        return (__ShellInteg_IsSimpleInteractiveCommandString -CommandString $commandString -Depth ($Depth + 1))
+                    }
+                    return $false
                 }
                 if ($hasPositionalScript -and -not $sawExplicitInteractive -and -not $sawReadStdin) {
                     return $false
@@ -1041,7 +1273,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             __ShellInteg_Rearm
             $__promptOwned = $false
             if ($null -ne $Global:__ShellInteg_Wrapper) {
-                $__curPrompt = $function:prompt
+                $__curPrompt = $function:global:prompt
                 if ($__curPrompt -eq $Global:__ShellInteg_Wrapper) {
                     $__promptOwned = $true
                 }
@@ -1117,20 +1349,115 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         }.GetNewClosure()
     }
 
+    function Global:__ShellInteg_RemoveDeferredReadLineHook {
+        if ($null -eq $Global:__ShellInteg_LookupHook) { return }
+        try {
+            if ([object]::ReferenceEquals($ExecutionContext.SessionState.InvokeCommand.PostCommandLookupAction, $Global:__ShellInteg_LookupHook)) {
+                $ExecutionContext.SessionState.InvokeCommand.PostCommandLookupAction = $Global:__ShellInteg_PrevLookupAction
+            }
+        }
+        catch {
+        }
+        $Global:__ShellInteg_LookupHook = $null
+        $Global:__ShellInteg_PrevLookupAction = $null
+    }
+
+    function Global:__ShellInteg_EnsureDeferredReadLineHook {
+        if (-not $Global:__ShellInteg_CanInspectErrors) { return }
+        if ($Global:__ShellInteg_ReadLineWrapped) { return }
+        if ($null -ne $Global:__ShellInteg_LookupHook) { return }
+        if ($null -ne (__ShellInteg_GetGlobalFunction 'PSConsoleHostReadLine')) { return }
+        try {
+            $prevLookup = $ExecutionContext.SessionState.InvokeCommand.PostCommandLookupAction
+            $Global:__ShellInteg_PrevLookupAction = $prevLookup
+            $hookScript = {
+                param($CommandName, $CommandLookupEventArgs)
+                $__savedSuccess = $?
+                if ($Global:__ShellInteg_InLookupHook) { return }
+                $Global:__ShellInteg_InLookupHook = $true
+                try {
+                    if ($null -ne $prevLookup) {
+                        try { $prevLookup.Invoke($CommandName, $CommandLookupEventArgs) } catch {}
+                    }
+                    if ((-not $Global:__ShellInteg_Rendering) -and
+                        ($CommandName -ieq 'prompt' -or $CommandName -ieq 'PSConsoleHostReadLine')) {
+                        $targetGlobalInfo = if ($CommandName -ieq 'prompt') {
+                            __ShellInteg_GetGlobalFunction 'prompt'
+                        }
+                        else {
+                            __ShellInteg_GetGlobalFunction 'PSConsoleHostReadLine'
+                        }
+                        $resolvedCmd = if ($null -ne $CommandLookupEventArgs) { $CommandLookupEventArgs.Command } else { $null }
+                        $isTargetGlobal = (
+                            $null -ne $resolvedCmd -and
+                            $null -ne $targetGlobalInfo -and
+                            $resolvedCmd -is [System.Management.Automation.FunctionInfo] -and
+                            [object]::ReferenceEquals($resolvedCmd.ScriptBlock, $targetGlobalInfo.ScriptBlock) -and
+                            [object]::ReferenceEquals($resolvedCmd.Module, $targetGlobalInfo.Module)
+                        )
+                        if ($isTargetGlobal) {
+                            $__preSb = $targetGlobalInfo.ScriptBlock
+                            __ShellInteg_Rearm
+                            $updatedGlobalInfo = if ($CommandName -ieq 'prompt') {
+                                __ShellInteg_GetGlobalFunction 'prompt'
+                            }
+                            else {
+                                __ShellInteg_GetGlobalFunction 'PSConsoleHostReadLine'
+                            }
+                            if ($null -ne $CommandLookupEventArgs -and
+                                $null -ne $updatedGlobalInfo -and
+                                (-not [object]::ReferenceEquals($updatedGlobalInfo.ScriptBlock, $__preSb)) -and
+                                ($null -eq $CommandLookupEventArgs.CommandScriptBlock -or
+                                    [object]::ReferenceEquals($CommandLookupEventArgs.CommandScriptBlock, $__preSb))) {
+                                $CommandLookupEventArgs.CommandScriptBlock = $updatedGlobalInfo.ScriptBlock
+                            }
+                            if ($null -ne (__ShellInteg_GetGlobalFunction 'PSConsoleHostReadLine')) {
+                                __ShellInteg_RemoveDeferredReadLineHook
+                            }
+                        }
+                    }
+                }
+                finally {
+                    $Global:__ShellInteg_InLookupHook = $false
+                }
+                if ($__savedSuccess) { $null = $true }
+                else { Get-Variable '__ShellInteg_NoSuchVariable__' -ErrorAction Ignore }
+            }.GetNewClosure()
+            $ExecutionContext.SessionState.InvokeCommand.PostCommandLookupAction = $hookScript
+            $Global:__ShellInteg_LookupHook = $ExecutionContext.SessionState.InvokeCommand.PostCommandLookupAction
+        }
+        catch {
+            $Global:__ShellInteg_LookupHook = $null
+            $Global:__ShellInteg_PrevLookupAction = $null
+        }
+    }
+
     function Global:__ShellInteg_EnsureReadLineWrapped {
         if (-not $Global:__ShellInteg_CanInspectErrors) { return }
-        $readLineItem = Get-Item -LiteralPath Function:\PSConsoleHostReadLine -ErrorAction Ignore
-        if ($null -eq $readLineItem -or ($readLineItem.Options -match 'ReadOnly|Constant')) { return }
-        $currentReadLine = $function:PSConsoleHostReadLine
+        $readLineItem = __ShellInteg_GetGlobalFunction 'PSConsoleHostReadLine'
+        if ($null -eq $readLineItem) {
+            $Global:__ShellInteg_ReadLineWrapped = $false
+            __ShellInteg_EnsureDeferredReadLineHook
+            return
+        }
+        if ($readLineItem.Options -match 'ReadOnly|Constant') {
+            __ShellInteg_RemoveDeferredReadLineHook
+            return
+        }
+        $currentReadLine = $function:global:PSConsoleHostReadLine
         if ($null -eq $currentReadLine) { return }
         if ($null -ne $Global:__ShellInteg_ReadLineWrapper -and
             $currentReadLine -eq $Global:__ShellInteg_ReadLineWrapper) {
+            $Global:__ShellInteg_ReadLineWrapped = $true
+            __ShellInteg_RemoveDeferredReadLineHook
             return
         }
         if ($null -ne $Global:__ShellInteg_ReadLineWrappers) {
             $known = $null
             if ($Global:__ShellInteg_ReadLineWrappers.TryGetValue($currentReadLine, [ref]$known)) {
                 $Global:__ShellInteg_ReadLineWrapper = $currentReadLine
+                $Global:__ShellInteg_ReadLineWrapped = $true
+                __ShellInteg_RemoveDeferredReadLineHook
                 return
             }
         }
@@ -1145,6 +1472,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             Set-Item Function:\global:PSConsoleHostReadLine $wrapper -ErrorAction Stop
             $Global:__ShellInteg_ReadLineWrapper = $wrapper
             $Global:__ShellInteg_ReadLineWrapped = $true
+            __ShellInteg_RemoveDeferredReadLineHook
         }
         catch {
             # Leave ReadLine untouched if it is ReadOnly/Constant.
@@ -1308,9 +1636,10 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                     $messageField = if ($encodedMessage) { ":msg=$encodedMessage" } else { '' }
                     $prefix += "${E}]7501;app=${shellName}:state=done${messageField}${B}"
                 }
-                else {
-                    $prefix += "${E}]7501;state=clear${B}"
-                }
+                # When a completed fast command falls under $minimumDoneSeconds, do not
+                # emit root state=clear: the immediately following OSC 133;A calls
+                # ProgramStatus::Store::PromptStarted(), clearing transient shell
+                # working records while preserving app-reported Done/Error results.
                 $Global:__ShellInteg_StatusPending = $false
                 $Global:__ShellInteg_StatusLabel = $null
                 $Global:__ShellInteg_StatusStopwatch = $null
@@ -1405,7 +1734,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     else {
         $Global:__ShellInteg_Wrapper = $__osc7501PromptTemplate
     }
-    $__osc7501PromptItem = Get-Item -LiteralPath Function:\prompt -ErrorAction Ignore
+    $__osc7501PromptItem = __ShellInteg_GetGlobalFunction 'prompt'
     if ($null -eq $__osc7501PromptItem -or ($__osc7501PromptItem.Options -notmatch 'ReadOnly|Constant')) {
         try {
             Set-Item Function:\global:prompt $Global:__ShellInteg_Wrapper -ErrorAction Stop
@@ -1430,10 +1759,10 @@ function Global:__ShellInteg_Rearm {
     # An absent registry variable identifies a pre-closure session; do not migrate it.
     if (-not (Get-Variable -Name __ShellInteg_Wrappers -Scope Global -ErrorAction Ignore)) { return }
     if ($null -eq $Global:__ShellInteg_Wrapper) { return }
-    $current = $function:prompt
+    $current = $function:global:prompt
     if ($null -eq $current) { return }
     if ($current -eq $Global:__ShellInteg_Wrapper) { return }
-    $promptItem = Get-Item -LiteralPath Function:\prompt -ErrorAction Ignore
+    $promptItem = __ShellInteg_GetGlobalFunction 'prompt'
     if ($null -ne $promptItem -and ($promptItem.Options -match 'ReadOnly|Constant')) { return }
 
     # Best-effort. This runs from PSConsoleHostReadLine, so a throw here would
