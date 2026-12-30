@@ -169,9 +169,9 @@ you only want it active in incoming SSH sessions):
   while running, **Error** with the exit code on failure, and **Completed** with
   elapsed time when a command runs for at least 2 seconds (override with
   `$Global:Osc7501MinDoneSeconds`).
-- **Noise filtering:** Clears fast commands under the threshold and `Ctrl+C`
-  cancellations (`state=clear`) so routine navigation does not leave unread
-  completion badges.
+- **Noise filtering:** Clears fast commands under the threshold, empty
+  prompts, and `Ctrl+C` cancellations (`state=clear`) so routine navigation
+  does not leave unread or stale badges.
 - **Interactive CLIs and comments:** Skips comment-only lines and interactive
   TUIs or agent CLIs (`copilot`, `claude`, `codex`, `gemini`, `opencode`,
   `agy`, `pi`, `crush`, `vim`, `ssh`, `tmux`, and custom names in
