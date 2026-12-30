@@ -1016,6 +1016,10 @@ namespace winrt::TerminalApp::implementation
         commandline.append(L"\" --master \"");
         commandline.append(_masterPipeName);
         commandline.append(L"\"");
+        if (HookLifecycle.Detached())
+        {
+            commandline.append(L" --detached-hook-lifecycle");
+        }
         for (const auto& arg : extraArgs)
         {
             // Skip empty values defensively — callers shouldn't push

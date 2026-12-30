@@ -139,7 +139,7 @@ namespace winrt::TerminalApp::implementation
         _canDragDrop = ::Microsoft::Console::Utils::CanUwpDragDrop();
 
         _reloadSettings = std::make_shared<ThrottledFunc<>>(
-            DispatcherQueue::GetForCurrentThread(),
+            _hostDispatcher,
             til::throttled_func_options{
                 .delay = std::chrono::milliseconds{ 100 },
                 .debounce = true,
@@ -166,7 +166,79 @@ namespace winrt::TerminalApp::implementation
 
     void AppLogic::ShutdownBackgroundServices() noexcept
     {
+        DispatchHookLifecycle(false);
         SharedWta::Instance().Shutdown();
+    }
+
+    static std::wstring _HookLifecycleWorkerPath()
+    {
+        if (!IsPackaged())
+        {
+            return {};
+        }
+        // Match WTA's supported package families. A worktree/TestHost must
+        // neither service the user's hooks nor suppress master-side setup.
+        const auto family = Package::Current().Id().FamilyName();
+        if (_wcsicmp(family.c_str(), L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe") != 0 &&
+            _wcsicmp(family.c_str(), L"IntelligentTerminal_rd9vj3e6a2mbr") != 0)
+        {
+            return {};
+        }
+
+        // Never fall back to a dev build or PATH for profile maintenance.
+        const auto module = std::filesystem::path{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
+        return (module.parent_path() / L"wta.exe").native();
+    }
+
+    void AppLogic::DispatchHookLifecycle(const bool startup) noexcept
+    {
+        _DispatchHookLifecycle(startup, false);
+    }
+
+    void AppLogic::_DispatchHookLifecycle(const bool startup, const bool servicing) noexcept
+    try
+    {
+        if (const auto wtaPath = _HookLifecycleWorkerPath(); !wtaPath.empty())
+        {
+            const auto settingsPath = CascadiaSettings::SettingsPath();
+            SharedWta::Instance().HookLifecycle.Dispatch(startup,
+                                                        wtaPath,
+                                                        ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(),
+                                                        _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled(),
+                                                        settingsPath.c_str(),
+                                                        CreateProcessW,
+                                                        servicing);
+        }
+    }
+    CATCH_LOG()
+
+    void AppLogic::DispatchServicingHookCleanup() noexcept
+    {
+        _DispatchHookLifecycle(false, true);
+    }
+
+    bool AppLogic::DispatchSessionsEnabledHookLifecycle(const std::wstring_view settingsPath) const noexcept
+    try
+    {
+        const auto wtaPath = _HookLifecycleWorkerPath();
+        if (wtaPath.empty())
+        {
+            return false;
+        }
+        LOG_HR_IF(E_ABORT, !_hostDispatcher.TryEnqueue([wtaPath, path = std::wstring{ settingsPath }]() noexcept {
+            try
+            {
+                SharedWta::Instance().HookLifecycle.DispatchSessionsEnabled(
+                    wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), path);
+            }
+            CATCH_LOG()
+        }));
+        return true;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return true; // Do not bypass the lifecycle policy on failure.
     }
 
     void AppLogic::_UpdateWtaServicePolicy()

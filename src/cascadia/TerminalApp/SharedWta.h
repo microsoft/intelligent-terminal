@@ -38,6 +38,7 @@
 
 #include <wil/resource.h>
 #include <winrt/Windows.Foundation.h>
+#include "WtaHookLifecycle.h"
 
 namespace TerminalAppUnitTests
 {
@@ -265,6 +266,8 @@ namespace winrt::TerminalApp::implementation
         /// constructs the object; subsequent calls return the same
         /// instance. Thread-safe via magic-statics.
         static SharedWta& Instance();
+
+        WtaHookLifecycle HookLifecycle;
 
         SharedWta(const SharedWta&) = delete;
         SharedWta& operator=(const SharedWta&) = delete;

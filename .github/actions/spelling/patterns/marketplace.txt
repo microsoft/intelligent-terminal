@@ -1,0 +1,9 @@
+# Windows launcher argument and Claude CLI environment variable.
+/InvokerPRAID:
+\bDISABLE_AUTOUPDATER\b
+
+# Windows Terminal Services APIs and import library.
+\b(?:WTSEnumerateProcessesW|WTSFreeMemory|WTS_PROCESS_INFOW|wtsapi32)\b
+
+# .NET calling-convention member in the servicing process scan.
+'Standard', \$entry\.result, \$entry\.args, 'Winapi', 'Unicode'

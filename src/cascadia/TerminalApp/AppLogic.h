@@ -15,6 +15,7 @@
 
 #include <inc/cppwinrt_utils.h>
 #include <ThrottledFunc.h>
+#include <string_view>
 
 #ifdef UNIT_TESTING
 // fwdecl unittest classes
@@ -41,6 +42,9 @@ namespace winrt::TerminalApp::implementation
         void ReloadSettingsThrottled();
         void NotifyRootInitialized();
         void ShutdownBackgroundServices() noexcept;
+        void DispatchHookLifecycle(bool startup) noexcept;
+        void DispatchServicingHookCleanup() noexcept;
+        bool DispatchSessionsEnabledHookLifecycle(std::wstring_view settingsPath) const noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
 
@@ -70,6 +74,7 @@ namespace winrt::TerminalApp::implementation
         bool _hasSettingsStartupActions{ false };
         ::TerminalApp::AppCommandlineArgs _settingsAppArgs;
 
+        const Windows::System::DispatcherQueue _hostDispatcher{ Windows::System::DispatcherQueue::GetForCurrentThread() };
         std::shared_ptr<ThrottledFunc<>> _reloadSettings;
 
         std::vector<Microsoft::Terminal::Settings::Model::SettingsLoadWarnings> _warnings{};
@@ -92,6 +97,7 @@ namespace winrt::TerminalApp::implementation
         void _RegisterAgentPolicyChange(HKEY root);
         bool _EnsureAgentPolicyWatchers(HKEY except = nullptr);
         void _OnAgentPolicyChange(HKEY root);
+        void _DispatchHookLifecycle(bool startup, bool servicing) noexcept;
         void _UpdateWtaServicePolicy();
 
         void _setupFolderPathEnvVar();

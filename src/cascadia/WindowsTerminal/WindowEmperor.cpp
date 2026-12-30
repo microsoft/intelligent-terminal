@@ -625,6 +625,7 @@ void WindowEmperor::HandleCommandlineArgs(int nCmdShow)
 
     _app = winrt::TerminalApp::App{};
     _app.Logic().ReloadSettings();
+    _app.Logic().DispatchHookLifecycle(true);
 
     const auto args = commandlineToArgArray(GetCommandLineW());
     const auto isEmbedding = args.size() == 2 && args[1] == L"-Embedding";
@@ -1478,6 +1479,16 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
         case WM_ENDSESSION:
             if (wParam)
             {
+                // Windows may end the process as soon as we return. Dispatch
+                // now, without waiting for the worker or the master to exit.
+                if ((lParam & ENDSESSION_CLOSEAPP) != 0)
+                {
+                    _app.Logic().DispatchServicingHookCleanup();
+                }
+                else
+                {
+                    _app.Logic().DispatchHookLifecycle(false);
+                }
                 LOG_IF_FAILED(TerminalProtocolComServer::s_StopHookListening());
                 _finalizeSessionPersistence();
                 _skipPersistence = true;

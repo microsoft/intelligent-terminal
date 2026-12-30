@@ -177,7 +177,66 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
-            HooksAction::Install { cli, force } => hooks::run_install(cli, force, json_mode),
+            HooksAction::Lifecycle {
+                action,
+                owner_pid,
+                owner_start,
+                allowed_agent_ids,
+                no_session_management,
+                settings_path,
+                host_settings_path,
+                servicing_event,
+            } => {
+                let _ = tokio::task::spawn_blocking(move || {
+                    use crate::agent_hooks_installer::marketplace_lifecycle;
+                    let startup = matches!(action, args::HookLifecycleAction::Startup);
+                    let servicing_settings =
+                        host_settings_path.as_deref().or(settings_path.as_deref());
+                    if servicing_event.is_some()
+                        && (!startup || no_session_management || servicing_settings.is_none())
+                    {
+                        return;
+                    }
+                    let launched = marketplace_lifecycle::run(
+                        action,
+                        owner_pid,
+                        owner_start,
+                        &allowed_agent_ids,
+                        no_session_management,
+                        settings_path.as_deref(),
+                        host_settings_path.as_deref(),
+                    );
+                    if let (Some(launched), Some(event), Some(path)) =
+                        (launched, servicing_event.as_deref(), servicing_settings)
+                    {
+                        marketplace_lifecycle::prepare_servicing(
+                            owner_pid,
+                            owner_start,
+                            launched,
+                            &allowed_agent_ids,
+                            path,
+                            event,
+                        );
+                    }
+                })
+                .await;
+                Ok(())
+            }
+            HooksAction::RefreshMarketplaces => {
+                let _ = tokio::task::spawn_blocking(|| {
+                    use crate::agent_hooks_installer::{refresh_marketplaces_in_scope, CliScope};
+                    refresh_marketplaces_in_scope(CliScope::All);
+                })
+                .await;
+                Ok(())
+            }
+            HooksAction::Install { cli, force } => {
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::agent_hooks_installer::refresh_marketplaces_in_scope(cli.into_scope());
+                })
+                .await;
+                hooks::run_install(cli, force, json_mode)
+            }
             HooksAction::RestoreSessions {
                 allow_claude,
                 allow_copilot,

@@ -119,6 +119,7 @@ Llast
 llm
 Lmid
 locl
+logon
 lol
 Lorigin
 lrx
