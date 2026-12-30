@@ -229,4 +229,32 @@ Describe 'Read-only localization snapshot checks' -Tag 'Unit' {
         $result.ExitCode | Should -Not -Be 0
         $result.Log | Should -Match 'Expected a localization resource path'
     }
+
+    It 'reads only selected candidate and historical values from a trusted checkout' {
+        'Label: "Nouveau {0}"', 'Unrequested: "Autre"' | Set-Content $target
+        $head = Save-Commit 'Candidate values'
+        git switch -q --detach $base
+        $result = Invoke-ScopedChecks @'
+[
+  {"check":"Read-ResourceValues","file":"tools/wta/locales/fr-FR.yml","keys":["Label","Missing"]},
+  {"check":"Read-ResourceValues","file":"tools/wta/locales/fr-FR.yml","keys":["Label"],"at":"comparison-base"}
+]
+'@
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $values = $result.Log | ConvertFrom-Json
+        $values[0].values.Count | Should -Be 2
+        $values[0].values[0].entry.Value | Should -BeExactly 'Nouveau {0}'
+        $values[0].values[1].entry | Should -BeNullOrEmpty
+        $values[1].values[0].entry.Value | Should -Not -Be 'Nouveau {0}'
+        $result.Log | Should -Not -Match 'Unrequested|Autre'
+        git rev-parse HEAD | Should -BeExactly $base
+        git status --porcelain | Should -BeNullOrEmpty
+    }
+
+    It 'rejects an unscoped value read' {
+        $head = $base
+        $result = Invoke-ScopedChecks '[{"check":"Read-ResourceValues","file":"tools/wta/locales/fr-FR.yml"}]'
+        $result.ExitCode | Should -Not -Be 0
+        $result.Log | Should -Match 'non-blank resource keys'
+    }
 }
