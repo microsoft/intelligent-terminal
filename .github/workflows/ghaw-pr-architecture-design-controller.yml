@@ -20,6 +20,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.id == github.repository_id
     uses: ./.github/workflows/ghaw-pr-architecture-design.lock.yml
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT }}
+      GH_AW_DEFAULT_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
     permissions:
       actions: read
       checks: read

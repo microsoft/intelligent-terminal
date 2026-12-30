@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -406,6 +406,39 @@ test('compiled inference steps isolate telemetry while native runner configurati
         assert.ok(inference, `${id} has an inference environment`);
         for (const variable of ['OTEL_EXPORTER_OTLP_HEADERS', 'GH_AW_OTLP_ENDPOINTS', 'GH_AW_OTLP_ALL_HEADERS'])
             assert.match(inference, new RegExp(`${variable}: \\$\\{\\{ '' \\}\\}`));
+    }
+});
+
+test('both reusable review callers forward only the declared default OTLP secrets', () => {
+    const names = ['GH_AW_DEFAULT_OTLP_ENDPOINT', 'GH_AW_DEFAULT_OTLP_HEADERS'];
+    for (const domain of ['architecture-design', 'globalization']) {
+        const read = suffix => fs.readFileSync(new URL(`../../../workflows/ghaw-pr-${domain}${suffix}`, import.meta.url), 'utf8');
+        const call = job(read('-controller.yml'), 'review');
+        const declarations = /^on:\r?\n([\s\S]*?)(?=^\S)/m.exec(read('.lock.yml'))?.[1];
+        assert.ok(declarations);
+        const forwarding = /^    secrets:\r?\n((?:^      .+\r?\n)*)/m.exec(call)?.[1];
+        assert.deepEqual(forwarding?.trim().split(/\r?\n/).map(line => line.trim()),
+            names.map(name => `${name}: \${{ secrets.${name} }}`));
+        for (const name of names) {
+            assert.match(declarations, new RegExp(`^ {6}${name}:\\r?\\n {8}required: false`, 'm'));
+        }
+    }
+});
+
+test('pinned OTLP guard accepts forwarded credentials and rejects an endpoint without headers', {
+    skip: !process.env.SECURITY_GHAW_INSTALLED_ACTIONS,
+}, () => {
+    const check = path.join(process.env.SECURITY_GHAW_INSTALLED_ACTIONS, 'check_otlp_default_credentials.sh');
+    const endpoint = 'https://telemetry.example.invalid';
+    const headers = 'authorization=SYNTHETIC_FIXTURE';
+    for (const [url, credentials, expected] of [['', '', 0], [endpoint, '', 1], [endpoint, headers, 0]]) {
+        const result = spawnSync(process.env.SECURITY_TEST_BASH || 'bash', [check], {
+            encoding: 'utf8',
+            env: { ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: url, OTEL_EXPORTER_OTLP_HEADERS: credentials },
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status, expected);
+        assert(!`${result.stdout}${result.stderr}`.includes(headers));
     }
 });
 
