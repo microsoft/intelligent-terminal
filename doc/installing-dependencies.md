@@ -485,9 +485,11 @@ and select the installed built-in agent. Intelligent Terminal
 checks the agent asynchronously and installs missing hooks or upgrades stale
 ones.
 
-If automatic reconciliation fails, `wta hooks install` remains the supported
-manual retry command. It applies the same smart reconciliation used by
-automatic triggers:
+On startup, Terminal can reuse a successful hook check for up to 24 hours
+when the CLI, registration, bundle and installed files are unchanged. To
+check immediately, use `wta hooks status`. To retry a repair, use
+`wta hooks install`. Both commands bypass the startup cache. Installation
+uses the same reconciliation rules as automatic triggers:
 
 ```powershell
 wta hooks install --cli copilot

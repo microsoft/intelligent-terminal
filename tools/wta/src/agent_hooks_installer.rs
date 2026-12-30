@@ -114,6 +114,7 @@ mod gemini_restore;
 mod opencode;
 mod opencode_restore;
 pub(crate) mod restore_process;
+pub(crate) mod startup;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1358,9 +1359,8 @@ fn wait_for_hook_mutex(
 
 /// Ensure every installed CLI in `scope` has a complete, current hook bridge.
 ///
-/// This is the single automatic reconciliation path used by master startup and
-/// by the default `wta hooks install`, which Terminal invokes after session
-/// management is enabled or the selected built-in agent changes.
+/// Explicit installs and settings-triggered repairs always query the CLI.
+/// Master startup uses the same locked planner with a lower-memory probe policy.
 pub fn reconcile_agent_hooks(scope: CliScope) -> ReconciliationResult {
     let _mutation_guard = match acquire_hook_mutation_mutex() {
         Ok(guard) => guard,
@@ -1384,10 +1384,15 @@ pub fn reconcile_agent_hooks(scope: CliScope) -> ReconciliationResult {
         }
     };
 
-    // Status and planning happen after ownership is acquired so another WTA
-    // process cannot invalidate the plan before mutations begin. Verification
-    // remains under the same ownership for the same reason.
-    let pre_status = status_scoped(scope);
+    reconcile_locked(scope, status_scoped(scope), || status_scoped(scope))
+}
+
+// Keep the mutation mutex across both planning and post-install verification.
+fn reconcile_locked(
+    scope: CliScope,
+    pre_status: StatusReport,
+    verify: impl FnOnce() -> StatusReport,
+) -> ReconciliationResult {
     let plan = build_reconciliation_plan(scope, &pre_status);
     let spawn_failures = if plan.is_empty() {
         Vec::new()
@@ -1399,7 +1404,7 @@ pub fn reconcile_agent_hooks(scope: CliScope) -> ReconciliationResult {
     let status = if plan.is_empty() {
         pre_status
     } else {
-        status_scoped(scope)
+        verify()
     };
     let missing = build_reconciliation_plan(scope, &status)
         .iter()
@@ -1975,6 +1980,16 @@ pub fn status() -> StatusReport {
 /// isn't on this machine", which is the correct semantics — we know
 /// nothing because we didn't ask.
 pub fn status_scoped(scope: CliScope) -> StatusReport {
+    probe_scope(scope, ProbeMode::Interactive)
+}
+
+#[derive(Clone, Copy)]
+enum ProbeMode {
+    Interactive,
+    Startup,
+}
+
+fn probe_scope(scope: CliScope, mode: ProbeMode) -> StatusReport {
     let home = home_dir();
     StatusReport {
         schema_version: STATUS_SCHEMA_VERSION,
@@ -1982,7 +1997,7 @@ pub fn status_scoped(scope: CliScope) -> StatusReport {
             .iter()
             .map(|k| {
                 if scope.includes(*k) {
-                    status_for(*k, home.as_deref())
+                    status_for(*k, home.as_deref(), mode)
                 } else {
                     CliStatus::stub_skipped(*k)
                 }
@@ -1992,13 +2007,13 @@ pub fn status_scoped(scope: CliScope) -> StatusReport {
     }
 }
 
-fn status_for(cli: CliKind, home: Option<&Path>) -> CliStatus {
+fn status_for(cli: CliKind, home: Option<&Path>, mode: ProbeMode) -> CliStatus {
     let (on_path, bin_path) = locate_binary(cli);
     let mut out = match cli {
-        CliKind::Copilot => copilot_status(on_path, bin_path, home),
-        CliKind::Claude => claude_status(on_path, bin_path, home),
+        CliKind::Copilot => copilot_status(on_path, bin_path, home, mode),
+        CliKind::Claude => claude_status(on_path, bin_path, home, mode),
         CliKind::Gemini => gemini_status(on_path, bin_path, home),
-        CliKind::Codex => codex_status(on_path, bin_path, home),
+        CliKind::Codex => codex_status(on_path, bin_path, home, mode),
         CliKind::OpenCode => opencode_status(on_path, bin_path, home),
         CliKind::Antigravity => antigravity::status(on_path, bin_path, home),
     };
@@ -2149,7 +2164,12 @@ fn locate_binary(cli: CliKind) -> (bool, Option<String>) {
     }
 }
 
-fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -> CliStatus {
+fn copilot_status(
+    on_path: bool,
+    bin_path: Option<String>,
+    home: Option<&Path>,
+    mode: ProbeMode,
+) -> CliStatus {
     let mut out = CliStatus {
         name: CliKind::Copilot.name(),
         binary_on_path: on_path,
@@ -2171,32 +2191,14 @@ fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) 
         return out;
     }
 
-    // Spawn both read-only queries on threads. Both are pure reads of
-    // `~/.copilot/` — `plugin list` and `plugin marketplace list` neither
-    // mutate state nor lock files, and Windows opens these for shared
-    // read by default. Running them concurrently cuts wall-clock from
-    // ~2.8s (serial — each is a cold Node CLI startup) to ~1.5s on a
-    // dev box; the peak memory cost is ~150 MB extra for the brief
-    // window both Node processes are live. The two `tracing::info!`
-    // lines they emit may interleave in `wta-install-hooks.<date>.log` (each
-    // line stays atomic — `tracing` synchronizes per-event), but the
-    // log payload is unambiguous because each carries its own
-    // `args=` field.
-    let plugin_handle = spawn_plugin_cli_query("copilot", "plugin-list", &["plugin", "list"]);
-    let mkt_handle = spawn_plugin_cli_query(
+    let (plugins, marketplaces) = plugin_lists(
+        mode,
         "copilot",
-        "marketplace-list",
+        &["plugin", "list"],
         &["plugin", "marketplace", "list"],
     );
-
-    // 1. plugin list (text — Copilot 1.0.44-2 has no --json).
-    let plugin_presence = join_or_run_plugin_cli(plugin_handle, "copilot", &["plugin", "list"])
-        .filter(|o| o.success)
-        .map(|o| parse_copilot_plugin_list(&o.stdout));
-    // 2. marketplace list (text).
-    let mkt_ok = join_or_run_plugin_cli(mkt_handle, "copilot", &["plugin", "marketplace", "list"])
-        .filter(|o| o.success)
-        .map(|o| parse_copilot_marketplace_list(&o.stdout));
+    let plugin_presence = plugins.map(|o| parse_copilot_plugin_list(&o.stdout));
+    let mkt_ok = marketplaces.map(|o| parse_copilot_marketplace_list(&o.stdout));
 
     if let (Some(p), Some(m)) = (plugin_presence, mkt_ok) {
         out.apply_presence(p, m);
@@ -2347,7 +2349,12 @@ fn strip_jsonc_line_comments(input: &str) -> String {
     out
 }
 
-fn claude_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -> CliStatus {
+fn claude_status(
+    on_path: bool,
+    bin_path: Option<String>,
+    home: Option<&Path>,
+    mode: ProbeMode,
+) -> CliStatus {
     let mut out = CliStatus {
         name: CliKind::Claude.name(),
         binary_on_path: on_path,
@@ -2367,30 +2374,14 @@ fn claude_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -
         return out;
     }
 
-    // Spawn both read-only queries on threads (see the equivalent
-    // pattern in `copilot_status` for the full rationale: pure reads,
-    // no shared state, ~2-3s wall-clock saved when Node CLI startup
-    // dominates). `Builder::spawn` failures fall back to serial
-    // execution via `join_or_run_plugin_cli`.
-    let plugin_handle =
-        spawn_plugin_cli_query("claude", "plugin-list", &["plugin", "list", "--json"]);
-    let mkt_handle = spawn_plugin_cli_query(
+    let (plugins, marketplaces) = plugin_lists(
+        mode,
         "claude",
-        "marketplace-list",
+        &["plugin", "list", "--json"],
         &["plugin", "marketplace", "list", "--json"],
     );
-
-    let plugin_json =
-        join_or_run_plugin_cli(plugin_handle, "claude", &["plugin", "list", "--json"])
-            .filter(|o| o.success)
-            .and_then(|o| parse_claude_plugin_list_json(&o.stdout));
-    let mkt_json = join_or_run_plugin_cli(
-        mkt_handle,
-        "claude",
-        &["plugin", "marketplace", "list", "--json"],
-    )
-    .filter(|o| o.success)
-    .and_then(|o| parse_claude_marketplace_list_json(&o.stdout));
+    let plugin_json = plugins.and_then(|o| parse_claude_plugin_list_json(&o.stdout));
+    let mkt_json = marketplaces.and_then(|o| parse_claude_marketplace_list_json(&o.stdout));
 
     if let (Some(p), Some(m)) = (plugin_json, mkt_json) {
         out.apply_presence(p, m);
@@ -3550,6 +3541,25 @@ fn run_plugin_cli_capture(exe: &str, args: &[&str]) -> std::io::Result<CliRunOut
     run_plugin_cli_capture_with_env(exe, args, &[])
 }
 
+/// Master reconciliation is off the critical path. Avoid overlapping two CLI
+/// runtimes there; keep parallel read-only queries for interactive commands.
+fn plugin_lists(
+    mode: ProbeMode,
+    exe: &'static str,
+    plugins: &[&str],
+    marketplaces: &'static [&'static str],
+) -> (Option<CliRunOutcome>, Option<CliRunOutcome>) {
+    let worker = match mode {
+        ProbeMode::Interactive => spawn_plugin_cli_query(exe, "marketplace-list", marketplaces),
+        ProbeMode::Startup => None,
+    };
+    let plugins = run_plugin_cli_capture(exe, plugins)
+        .ok()
+        .filter(|o| o.success);
+    let marketplaces = join_or_run_plugin_cli(worker, exe, marketplaces).filter(|o| o.success);
+    (plugins, marketplaces)
+}
+
 /// Spawn `<exe> <args...>` on a background thread and return a handle the
 /// caller can join later. Used to run two independent read-only `*_status`
 /// queries (`plugin list` + `plugin marketplace list`, or any future
@@ -4184,7 +4194,12 @@ fn paths_equivalent(a: &Path, b: &Path) -> bool {
 // conservative.
 // ---------------------------------------------------------------------------
 
-fn codex_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -> CliStatus {
+fn codex_status(
+    on_path: bool,
+    bin_path: Option<String>,
+    home: Option<&Path>,
+    mode: ProbeMode,
+) -> CliStatus {
     let mut out = CliStatus {
         name: CliKind::Codex.name(),
         binary_on_path: on_path,
@@ -4204,35 +4219,15 @@ fn codex_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) ->
         return out;
     }
 
-    // Spawn both read-only queries on threads. `--marketplace wt-local`
-    // on the plugin list scopes it to our marketplace only — without
-    // that flag Codex dumps every plugin from every registered
-    // marketplace (e.g. the ~150-entry `openai-curated` snapshot),
-    // which is pure noise. See `copilot_status` for the full parallel
-    // rationale.
-    let mkt_handle = spawn_plugin_cli_query(
+    // Scope plugin list to wt-local rather than dumping every marketplace.
+    let (plugins, marketplaces) = plugin_lists(
+        mode,
         "codex",
-        "marketplace-list",
+        &["plugin", "list", "--marketplace", MARKETPLACE_NAME],
         &["plugin", "marketplace", "list"],
     );
-    let plugin_handle = spawn_plugin_cli_query(
-        "codex",
-        "plugin-list",
-        &["plugin", "list", "--marketplace", MARKETPLACE_NAME],
-    );
-
-    let mkt = join_or_run_plugin_cli(mkt_handle, "codex", &["plugin", "marketplace", "list"])
-        .filter(|o| o.success)
-        .map(|o| parse_codex_marketplace_list(&o.stdout));
-    let plugin = join_or_run_plugin_cli(
-        plugin_handle,
-        "codex",
-        &["plugin", "list", "--marketplace", MARKETPLACE_NAME],
-    )
-    .filter(|o| o.success)
-    .map(|o| {
-        // Two views of the same stdout: the boolean the install verifier has
-        // always used, and the richer row that carries the version column.
+    let mkt = marketplaces.map(|o| parse_codex_marketplace_list(&o.stdout));
+    let plugin = plugins.map(|o| {
         (
             parse_codex_plugin_list(&o.stdout),
             parse_codex_plugin_list_entry(&o.stdout).and_then(|i| i.version),
