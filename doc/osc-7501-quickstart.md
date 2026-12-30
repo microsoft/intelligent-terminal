@@ -148,3 +148,38 @@ The wrapper preserves the command's exit code. It can't infer a percentage
 or a hidden approval prompt. For those, report from the application itself.
 Keep stderr connected to the terminal; multiplexers such as tmux can filter
 [status reports](program-status.md#lifecycle-and-limits).
+
+### Track foreground PowerShell commands automatically
+
+The [sample PowerShell integration](samples/osc-7501-shell-integration.ps1)
+reports foreground command activity automatically in local Intelligent Terminal
+PowerShell tabs and interactive remote Windows SSH sessions without changing
+your visible prompt.
+
+Review the script first, unblock a downloaded copy with
+`Unblock-File -LiteralPath .\osc-7501-shell-integration.ps1`, and dot-source it
+near the end of `$PROFILE` after custom prompt themes and `PSReadLine` (it also
+self-recovers if loaded earlier; wrap the dot-source in
+`if ($env:SSH_CONNECTION) { ... }` if you only want it active in incoming SSH
+sessions):
+
+```powershell
+. "$HOME\Documents\PowerShell\osc-7501-shell-integration.ps1"
+```
+
+- **Status and duration:** Reports **Active** with a sanitized command label
+  while running, **Error** with the exit status on failure, and **Completed** with
+  elapsed time when a command runs for at least 2 seconds (override with
+  `$Global:Osc7501MinDoneSeconds`).
+- **Noise filtering:** Suppresses shell completion badges for fast commands
+  under the threshold (letting prompt start clear transient shell status
+  without erasing app-reported results) and clears retained badges on empty
+  prompts or `Ctrl+C` cancellations (`state=clear`).
+- **Interactive CLIs and comments:** Skips comment-only lines and interactive
+  TUIs or agent CLIs (`copilot`, `claude`, `codex`, `gemini`, `opencode`,
+  `agy`, `pi`, `crush`, `vim`, `nvim`, `ssh`, `tmux`, and custom names in
+  `$Global:Osc7501InteractiveCommands`) so they can report their own status
+  without conflict.
+- **SSH isolation:** Emits only `OSC 7501` and `OSC 133;A`/`133;B` prompt
+  boundaries over SSH (omitting local-host-only `OSC 9;9`, `OSC 9001`, and
+  `OSC 133;D`) and skips non-interactive batch SSH commands.
