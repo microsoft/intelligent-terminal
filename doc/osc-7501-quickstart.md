@@ -148,3 +148,41 @@ The wrapper preserves the command's exit code. It can't infer a percentage
 or a hidden approval prompt. For those, report from the application itself.
 Keep stderr connected to the terminal; multiplexers such as tmux can filter
 [status reports](program-status.md#lifecycle-and-limits).
+
+### Track foreground Bash commands automatically
+
+For Bash 4.4+ (Git Bash, WSL, and remote Linux or macOS SSH sessions), the
+[sample Bash integration](samples/osc-7501-shell-integration.sh) reports
+foreground command activity automatically using `PS0` and `PROMPT_COMMAND`
+without calling external processes or changing your visible prompt.
+
+Review the script first, place it in `~/.intelligent-terminal/`, and source it
+near the end of `~/.bashrc` after custom prompt frameworks:
+
+```bash
+[ -f "$HOME/.intelligent-terminal/osc-7501-shell-integration.sh" ] && . "$HOME/.intelligent-terminal/osc-7501-shell-integration.sh"
+```
+
+- **Status and duration:** Reports **Active** with a sanitized command label
+  while running, **Error** with the exit status on failure, and **Completed** with
+  elapsed time after 2 seconds (override with `OSC7501_MIN_DONE_SECONDS`).
+- **Noise filtering:** Suppresses shell completion badges for fast successful
+  commands under the threshold (letting `OSC 133;A` clear transient working
+  state without erasing application-reported results from successful commands)
+  and clears retained badges on empty prompts or `Ctrl+C` (`SIGINT`)
+  cancellations.
+- **Interactive CLIs and comments:** Skips comment-only lines and interactive
+  TUIs or agent CLIs (`copilot`, `claude`, `codex`, `gemini`, `opencode`,
+  `agy`, `pi`, `crush`, `vim`, `nvim`, `less`, `ssh`, `tmux`, plus custom
+  names in `OSC7501_INTERACTIVE_COMMANDS`).
+- **SSH and local coexistence:** Coexists with Intelligent Terminal's
+  installed Bash integration locally and emits only `OSC 7501` plus
+  `OSC 133;A`/`133;B` boundaries over interactive SSH.
+- **Limits:** Under `HISTCONTROL=ignoreboth` (or `ignorespace` combined with
+  `ignoredups`/`erasedups`), an unrecorded space-prefixed command immediately
+  following a skipped TUI/agent session stays untracked until a recorded command
+  runs, and repeating the same recorded command falls back to the generic
+  `Command` label. Non-zero exits (other than skipped commands and
+  `Ctrl+C`/`Ctrl+Z`) and successful commands exceeding `OSC7501_MIN_DONE_SECONDS`
+  replace any root-level `OSC 7501` status emitted by the child application with
+  the shell's exit or completion badge.
