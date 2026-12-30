@@ -768,6 +768,10 @@
   <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
     <value>Tapez un nom d’onglet...</value>
   </data>
+  <data name="TabSearchResultPosition" xml:space="preserve">
+    <value>Onglet {1} sur {0}</value>
+    <comment>Badge next to a tab title in Tab Search. {0} is the tab's one-based position in the window. {1} is the total number of tabs in the window.</comment>
+  </data>
   <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
     <value>Aucun nom d’onglet correspondant</value>
   </data>

@@ -151,8 +151,23 @@ namespace winrt::TerminalApp::implementation
             return { nullptr };
         }
 
+        winrt::hstring PositionLabel() const noexcept
+        {
+            return _positionLabel;
+        }
+
+        void PositionLabel(const winrt::hstring& label)
+        {
+            if (_positionLabel != label)
+            {
+                _positionLabel = label;
+                BaseRaisePropertyChanged(L"PositionLabel");
+            }
+        }
+
     private:
         winrt::weak_ref<winrt::TerminalApp::Tab> _tab;
+        winrt::hstring _positionLabel;
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabChangedRevoker;
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _tabStatusChangedRevoker;
     };

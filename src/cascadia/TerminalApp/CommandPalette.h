@@ -141,6 +141,7 @@ namespace winrt::TerminalApp::implementation
 
         // Tab Switcher
         Windows::Foundation::Collections::IVector<winrt::TerminalApp::FilteredCommand> _tabActions{ nullptr };
+        std::vector<winrt::weak_ref<winrt::TerminalApp::Tab>> _tabPositionOrder;
         Windows::Foundation::Collections::IVector<winrt::TerminalApp::FilteredCommand> _mruTabActions{ nullptr };
         Microsoft::Terminal::Settings::Model::TabSwitcherMode _tabSwitcherMode;
         uint32_t _switcherStartIdx;

@@ -13,9 +13,9 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             print_output(&result, json_mode, format_windows_human);
             Ok(())
         }
-        Command::ListTabs { window_id } => {
+        Command::ListTabs { window_id, title } => {
             let channel = connect_channel().await?;
-            let result = list_tabs(&channel, window_id.as_deref()).await?;
+            let result = list_tabs(&channel, window_id.as_deref(), title.as_deref()).await?;
             print_output(&result, json_mode, format_tabs_human);
             Ok(())
         }
@@ -287,12 +287,27 @@ async fn resolve_pane_id(channel: &CliChannel, target: &Option<String>) -> Resul
     }
 }
 
-async fn list_tabs(channel: &dyn WtChannel, window_id: Option<&str>) -> Result<serde_json::Value> {
+async fn list_tabs(
+    channel: &dyn WtChannel,
+    window_id: Option<&str>,
+    title_filter: Option<&str>,
+) -> Result<serde_json::Value> {
     let mut params = json!({});
     if let Some(window_id) = window_id {
         params["window_id"] = json!(window_id);
     }
-    channel.request("list_tabs", params).await
+    let mut response = channel.request("list_tabs", params).await?;
+    if let Some(filter) = title_filter.filter(|value| !value.is_empty()) {
+        let needle = filter.to_ascii_lowercase();
+        if let Some(tabs) = response.get_mut("tabs").and_then(|v| v.as_array_mut()) {
+            tabs.retain(|tab| {
+                tab.get("title")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|title| title.to_ascii_lowercase().contains(&needle))
+            });
+        }
+    }
+    Ok(response)
 }
 
 async fn list_panes(
@@ -387,7 +402,7 @@ mod tests {
     #[tokio::test]
     async fn list_tabs_delegates_default_window_discovery_to_native_cli() {
         let channel = QueryChannel::new();
-        let result = list_tabs(&channel, None).await.unwrap();
+        let result = list_tabs(&channel, None, None).await.unwrap();
         assert_eq!(result["tabs"][0]["tab_id"], 0);
         channel.assert_request("list_tabs", json!({}));
     }
@@ -396,9 +411,16 @@ mod tests {
     async fn list_tabs_preserves_explicit_window_ids() {
         for window_id in ["1", "18446744073709551615"] {
             let channel = QueryChannel::new();
-            list_tabs(&channel, Some(window_id)).await.unwrap();
+            list_tabs(&channel, Some(window_id), None).await.unwrap();
             channel.assert_request("list_tabs", json!({"window_id": window_id}));
         }
+    }
+
+    #[tokio::test]
+    async fn list_tabs_filters_by_title_substring() {
+        let channel = QueryChannel::new();
+        let result = list_tabs(&channel, None, Some("nonexistent")).await.unwrap();
+        assert_eq!(result["tabs"].as_array().map(Vec::len), Some(0));
     }
 
     #[tokio::test]
@@ -446,7 +468,7 @@ mod tests {
             let mut channel = QueryChannel::new();
             channel.fail_method = Some(method);
             let error = if method == "list_tabs" {
-                list_tabs(&channel, Some("1")).await.unwrap_err()
+                list_tabs(&channel, Some("1"), None).await.unwrap_err()
             } else {
                 list_panes(&channel, Some("0"), Some("1"))
                     .await

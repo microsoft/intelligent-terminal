@@ -1162,6 +1162,16 @@ namespace winrt::TerminalApp::implementation
 
     void CommandPalette::SetTabs(const Collections::IObservableVector<Tab>& tabs, const Collections::IObservableVector<Tab>& mruTabs)
     {
+        if (_tabPositionOrder.size() != tabs.Size())
+        {
+            _tabPositionOrder.clear();
+            _tabPositionOrder.reserve(tabs.Size());
+            for (const auto& tab : tabs)
+            {
+                _tabPositionOrder.emplace_back(tab);
+            }
+        }
+
         _bindTabs(tabs, _tabActions);
         _bindTabs(mruTabs, _mruTabActions);
     }
@@ -1309,8 +1319,11 @@ namespace winrt::TerminalApp::implementation
         {
             auto pattern = std::make_shared<fzf::matcher::Pattern>(fzf::matcher::ParsePattern(searchText));
 
+            const auto tabCount = _currentMode == CommandPaletteMode::TabSearchMode ? commandsToFilter.Size() : 0;
+            uint32_t tabPosition = 0;
             for (const auto& action : commandsToFilter)
             {
+                ++tabPosition;
                 // Update filter for all commands
                 // This will modify the highlighting but will also lead to re-computation of weight (and consequently sorting).
                 // Pay attention that it already updates the highlighting in the UI
@@ -1320,6 +1333,20 @@ namespace winrt::TerminalApp::implementation
                 // if there is active search we skip commands with 0 weight
                 if (searchText.empty() || action.Weight() > 0)
                 {
+                    if (_currentMode == CommandPaletteMode::TabSearchMode)
+                    {
+                        const auto item = winrt::get_self<TabPaletteItem>(action.Item());
+                        if (const auto tab = item->Tab())
+                        {
+                            const auto position = std::ranges::find_if(_tabPositionOrder, [&](const auto& entry) {
+                                return entry.get() == tab;
+                            });
+                            const auto ordinal = position == _tabPositionOrder.end() ?
+                                                     tabPosition :
+                                                     gsl::narrow_cast<uint32_t>(position - _tabPositionOrder.begin() + 1);
+                            item->PositionLabel(winrt::hstring{ RS_fmt(L"TabSearchResultPosition", tabCount, ordinal) });
+                        }
+                    }
                     actions.push_back(action);
                 }
             }

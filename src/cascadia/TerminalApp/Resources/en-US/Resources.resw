@@ -860,6 +860,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
     <value>Type a tab name...</value>
   </data>
+  <data name="TabSearchResultPosition" xml:space="preserve">
+    <value>Tab {0} of {1}</value>
+    <comment>Badge next to a tab title in Tab Search. {0} is the tab's one-based position in the window. {1} is the total number of tabs in the window.</comment>
+  </data>
   <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
     <value>No matching tab name</value>
   </data>

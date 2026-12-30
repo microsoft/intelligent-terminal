@@ -241,6 +241,12 @@
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal">
 
+                        <TextBlock Margin="0,0,8,0"
+                                   VerticalAlignment="Center"
+                                   AutomationProperties.AccessibilityView="Raw"
+                                   Text="{x:Bind Item.(local:TabPaletteItem.PositionLabel), Mode=OneWay}"
+                                   Visibility="{x:Bind mtu:Converters.StringNotEmptyToVisibility(Item.(local:TabPaletteItem.PositionLabel)), Mode=OneWay}" />
+
                         <FontIcon Margin="0,0,8,0"
                                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                   FontSize="12"

@@ -272,6 +272,9 @@ pub(crate) enum Command {
         /// Window ID (defaults to first window)
         #[arg(short = 'w', long)]
         window_id: Option<String>,
+        /// Filter tabs by a case-insensitive title substring
+        #[arg(long)]
+        title: Option<String>,
     },
     /// List panes in a tab
     #[command(alias = "lsp")]

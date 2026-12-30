@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -510,8 +511,10 @@ int wmain(int argc, wchar_t** argv)
 
     // ── list-tabs ──
     std::string listTabsWindowId;
+    std::string listTabsTitle;
     auto* listTabsCmd = app.add_subcommand("list-tabs", "List tabs in a window")->alias("lst");
     listTabsCmd->add_option("-w,--window-id", listTabsWindowId, "Window ID");
+    listTabsCmd->add_option("--title", listTabsTitle, "Filter by a case-insensitive title substring");
     listTabsCmd->callback([&]() {
         auto server = connect();
         if (!server) return;
@@ -537,6 +540,22 @@ int wmain(int argc, wchar_t** argv)
         Json::Value tabs;
         auto hr = CallJson([&](BSTR* j) { return server->ListTabs(wid, j); }, tabs);
         if (FAILED(hr)) { fprintf(stderr, "ListTabs failed: 0x%08X\n", static_cast<uint32_t>(hr)); exitCode = 1; return; }
+        if (!listTabsTitle.empty())
+        {
+            Json::Value matchingTabs{ Json::arrayValue };
+            for (const auto& tab : tabs)
+            {
+                const auto title = tab["title"].asString();
+                const auto match = std::ranges::search(title, listTabsTitle, [](const unsigned char left, const unsigned char right) {
+                    return std::tolower(left) == std::tolower(right);
+                });
+                if (!match.empty())
+                {
+                    matchingTabs.append(tab);
+                }
+            }
+            tabs = std::move(matchingTabs);
+        }
         if (jsonMode)
         {
             Json::Value arr(Json::objectValue);
