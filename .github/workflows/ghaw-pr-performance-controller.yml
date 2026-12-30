@@ -182,7 +182,6 @@ jobs:
                 comparison_base_sha: process.env.COMPARISON_BASE_SHA
               })
             };
-            const startedAt = Date.now() - 5000;
             const readWithRetry = async operation => {
               for (let attempt = 0; ; attempt++) {
                 try {
@@ -194,61 +193,60 @@ jobs:
                 }
               }
             };
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+            // The dispatch response identifies this run even before it appears in the workflow list.
+            const dispatch = await github.rest.actions.createWorkflowDispatch({
+              ...context.repo,
               workflow_id: worker,
               ref: workerRef,
-              inputs
+              inputs,
+              headers: { "X-GitHub-Api-Version": "2026-03-10" }
             });
+            const runId = dispatch.data?.workflow_run_id;
+            if (dispatch.status !== 200 || !Number.isSafeInteger(runId) || runId < 1)
+              throw new Error(`No valid ${worker} run ID returned for ${dispatchId}.`);
+            const target = { ...context.repo, run_id: runId };
+            const readWorker = async () => {
+              const { data: candidate } = await readWithRetry(() => github.rest.actions.getWorkflowRun(target));
+              if (candidate.id !== runId || candidate.event !== "workflow_dispatch" ||
+                  candidate.head_branch !== workerRef || candidate.head_sha !== expectedWorkflowSha ||
+                  candidate.path !== `.github/workflows/${worker}` ||
+                  candidate.display_title !== `Performance report ${dispatchId}`)
+                throw new Error(`Unexpected ${worker} run identity for ${dispatchId}.`);
+              return candidate;
+            };
             let run;
             for (let attempt = 0; attempt < 20 && !run; attempt++) {
-              await new Promise(resolve => setTimeout(resolve, 3000));
-              const runs = await readWithRetry(() => github.rest.actions.listWorkflowRuns({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                workflow_id: worker,
-                event: "workflow_dispatch",
-                branch: workerRef,
-                per_page: 50
-              }));
-              run = runs.data.workflow_runs.find(candidate =>
-                Date.parse(candidate.created_at) >= startedAt &&
-                candidate.head_sha === expectedWorkflowSha &&
-                candidate.path === `.github/workflows/${worker}` &&
-                candidate.display_title.includes(dispatchId));
+              try {
+                run = await readWorker();
+              } catch (error) {
+                if (error.status !== 404 || attempt === 19) throw error;
+                await new Promise(resolve => setTimeout(resolve, 3000));
+              }
             }
-            if (!run) throw new Error(`Could not correlate ${worker} for ${dispatchId}.`);
-            core.setOutput("run_id", String(run.id));
+            core.setOutput("run_id", String(runId));
             core.setOutput("run_url", run.html_url ||
-              `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}`);
+              `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${context.repo.owner}/${context.repo.repo}/actions/runs/${runId}`);
             const deadline = Date.now() + 150 * 60 * 1000;
             const phaseTimeoutMinutes = { activation: 5, conclusion: 3 };
             let completedReads = 0;
             const cancelWorker = async () => {
-              const target = { owner: context.repo.owner, repo: context.repo.repo, run_id: run.id };
               try {
                 await github.rest.actions.cancelWorkflowRun(target);
               } catch (error) {
                 if (error.status !== 409) throw error;
-                const completed = (await readWithRetry(() => github.rest.actions.getWorkflowRun(target))).data;
+                const completed = await readWorker();
                 if (completed.status !== "completed") throw error;
                 core.warning(`Worker ${run.id} completed before cancellation.`);
                 return completed;
               }
               for (let attempt = 0; attempt < 2; attempt++) {
                 await new Promise(resolve => setTimeout(resolve, 10000));
-                const stopped = (await readWithRetry(() => github.rest.actions.getWorkflowRun(target))).data;
+                const stopped = await readWorker();
                 if (stopped.status === "completed") return stopped;
               }
               await github.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel", target);
             };
             while (Date.now() < deadline) {
-              run = (await readWithRetry(() => github.rest.actions.getWorkflowRun({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id
-              }))).data;
               const jobs = await readWithRetry(() => github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -291,6 +289,7 @@ jobs:
                   if (++completedReads < 3) {
                     core.warning(`Worker ${run.id} completed, but required job results are not yet visible; re-reading.`);
                     await new Promise(resolve => setTimeout(resolve, 2000));
+                    run = await readWorker();
                     continue;
                   }
                   throw new Error(`Worker ${run.id} did not complete ${skipping ? "the planned AI skip" : "the agent execution step"} with successful preparation.`);
@@ -301,6 +300,7 @@ jobs:
                 return;
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
+              run = await readWorker();
             }
             await cancelWorker();
             throw new Error(`${worker} run ${run.id} exceeded 150 minutes.`);

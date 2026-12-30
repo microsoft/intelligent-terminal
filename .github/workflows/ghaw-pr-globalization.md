@@ -152,6 +152,24 @@ jobs:
       contents: read
       pull-requests: read
       copilot-requests: write
+
+  require_globalization_publication:
+    needs: [agent, publish_globalization_review]
+    detection-gate: status-only
+    # gh-aw skips the custom job when normalized output lacks its tool type.
+    # An admission or scope skip never reaches a successful agent.
+    if: >-
+      ${{ !cancelled() && needs.agent.result == 'success' &&
+      needs.publish_globalization_review.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail an admitted review that did not publish
+        run: |
+          echo '::error::Globalization review incomplete: no report was published. See the agent output artifact.'
+          exit 1
+
 pre-agent-steps:
   # Activation's defaults read github.sha, verified above to match workflow_sha.
   - name: Check out the exact workflow policy revision

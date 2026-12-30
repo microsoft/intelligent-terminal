@@ -120,21 +120,21 @@ test('tagged collector and actual publisher replay', { skip: !setup }, async t =
             setFailed(error) { throw Error(error); },
         };
         await main();
-        return JSON.parse(outputs.output);
+        return { normalized: JSON.parse(outputs.output), outputTypes: (outputs.output_types ?? '').split(',') };
     };
-    for (const [name, raw, expectedTypes, accepted] of [
+    for (const [name, raw, expectedTypes, accepted, schedulesPublisher = accepted || undefined] of [
         ['complete report', lines(report), [report.type], true],
         ['repaired trailing comma', lines(report).replace(/}$/, ',}'), [report.type], true],
         ['validated noop alongside report', lines(noop, report), ['noop', report.type], true],
         ['filtered probing noop alongside report', lines(probe, report), [report.type], true],
-        ['noop only', lines(noop), null, false],
+        ['noop only', lines(noop), null, false, false],
         ['excess noops', lines(noop, noop, noop, report), null, false],
-        ['missing raw output', null, null, false],
-        ['empty raw output', '', null, false],
+        ['missing raw output', null, null, false, false],
+        ['empty raw output', '', null, false, false],
         ['blank body', lines({ ...report, body: ' ' }), null, false],
         ['invalid body type', lines({ ...report, body: 5 }), null, false],
         ['missing body', lines({ type: report.type }), null, false],
-        ['explicit incomplete', lines(incomplete), null, false],
+        ['explicit incomplete', lines(incomplete), null, false, false],
         ['explicit incomplete then report', lines(incomplete, report), null, false],
         ['report then explicit incomplete', lines(report, incomplete), null, false],
         ['missing-data diagnostic then report', lines({ type: 'report_missing_data', reason: 'missing' }, report), null, false],
@@ -144,7 +144,8 @@ test('tagged collector and actual publisher replay', { skip: !setup }, async t =
         ['unparseable JSON', '{ invalid', null, false],
         ['unparseable JSON alongside report', `${lines(report)}\n{ invalid`, null, false],
     ]) await t.test(name, async () => {
-        const normalized = await collect(raw);
+        const { normalized, outputTypes } = await collect(raw);
+        if (schedulesPublisher !== undefined) assert.equal(outputTypes.includes(report.type), schedulesPublisher);
         if (expectedTypes) assert.deepEqual(normalized.items.map(item => item.type), expectedTypes);
         const { pending, writes } = await f.replay(normalized);
         if (accepted) {

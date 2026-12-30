@@ -37,11 +37,8 @@ imports:
   - .github/agents/performance.agent.md
   - shared/review-evidence.md
 
-checkout:
-  ref: ${{ github.workflow_sha }}
-  fetch-depth: 0
-  # Keep the trusted checkout; the worker stages candidate trees by immutable SHA.
-  pull-request: false
+# Disable the generated PR-branch checkout: candidate contents are review data only.
+checkout: false
 
 tools:
   github: false
@@ -157,6 +154,12 @@ jobs:
     if: always() && !cancelled() && needs.prepare.result == 'success' && needs.activation.result == 'success' && github.event.inputs.review_mode != 'skip'
     timeout-minutes: 75
 pre-agent-steps:
+  - name: Check out the exact workflow policy revision
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      ref: ${{ github.workflow_sha }}
+      fetch-depth: 0
+      persist-credentials: false
   - name: Prepare immutable review inputs
     shell: bash
     env:

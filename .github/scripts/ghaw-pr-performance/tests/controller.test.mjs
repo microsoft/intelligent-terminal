@@ -642,24 +642,29 @@ test('worker/controller do not build, test, or publish code', () => {
 });
 
 async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError,
-    reviewMode = 'full' } = {}) {
-    const dispatch = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout',
+    dispatchResponse, reviewMode = 'full', checkingReceipt = false, omitFromList = false } = {}) {
+    const dispatch = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout', 'Date',
         extract('Dispatch and wait for isolated worker'));
-    const head = 'a'.repeat(40);
-    const base = 'b'.repeat(40);
+    const head = checkingReceipt ? 'f29927ab16dd524249b52597439ef99bcb68ee11' : 'a'.repeat(40);
+    const base = checkingReceipt ? 'c5109c4d877a33d6668833ac5eb791a1afc6210d' : 'b'.repeat(40);
     const mergeBase = 'c'.repeat(40);
-    const dispatchId = `ghaw-pr-performance-42-${head}-100-2`;
+    const prNumber = checkingReceipt ? 1571 : 42;
+    const controllerId = checkingReceipt ? 52496585757 : 100;
+    const attempt = checkingReceipt ? '1' : '2';
+    const dispatchId = `ghaw-pr-performance-${prNumber}-${head}-${controllerId}-${attempt}`;
     const calls = [];
     const outputs = {};
     const warnings = [];
     const summaries = [];
     const waits = [];
     const reads = { list: 0, run: 0, jobs: 0 };
-    const workflowSha = 'd'.repeat(40);
-    const run = { id: 101, display_title: `Performance report ${dispatchId}`,
+    const workflowSha = checkingReceipt ? base : 'd'.repeat(40);
+    const id = checkingReceipt ? 52496663529 : 101;
+    const run = { id, display_title: `Performance report ${dispatchId}`, event: 'workflow_dispatch', head_branch: 'main',
         head_sha: workflowSha, path: '.github/workflows/ghaw-pr-performance.lock.yml',
-        created_at: new Date().toISOString(), status: 'completed', conclusion: 'success',
-        html_url: 'https://github.com/owner/repo/actions/runs/101' };
+        created_at: checkingReceipt ? '2026-12-29T10:01:29Z' : new Date().toISOString(),
+        status: 'completed', conclusion: checkingReceipt ? 'failure' : 'success',
+        html_url: `https://github.com/owner/repo/actions/runs/${id}` };
     const agent = { name: 'agent', conclusion: 'success',
         steps: [{ name: 'Execute GitHub Copilot CLI', conclusion: 'success' }] };
     const read = kind => {
@@ -672,16 +677,17 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
         async createWorkflowDispatch(value) {
             calls.push(['dispatch', value]);
             if (dispatchError) throw Object.assign(new Error('Dispatch failed'), { status: dispatchError });
+            return dispatchResponse ?? { status: 200, data: { workflow_run_id: id, html_url: run.html_url } };
         },
         async listWorkflowRuns(value) {
             read('list');
             calls.push(['list', value]);
             return { data: { workflow_runs: [
-                { ...run, id: 102, display_title: 'Unrelated workflow' }, run,
+                { ...run, id: 102, display_title: 'Unrelated workflow' }, ...(omitFromList ? [] : [run]),
             ] } };
         },
         async getWorkflowRun(value) {
-            assert.equal(value.run_id, 101);
+            assert.equal(value.run_id, id);
             const index = read('run');
             return { data: { ...run, ...runSequence?.[Math.min(index, runSequence.length - 1)] } };
         },
@@ -691,42 +697,53 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
         },
         listJobsForWorkflowRun: 'jobs',
     }, pulls: { async get() {
-        return { data: { number: 42, state: 'open', draft: false,
+        return { data: { number: prNumber, state: 'open', draft: false,
             head: { sha: head, ref: 'feature', repo: { full_name: 'owner/repo' } },
             base: { sha: base, ref: 'main' } } };
     } }, git: { async getRef() {
         return { data: { ref: 'refs/heads/main', object: { type: 'commit', sha: workflowSha } } };
     } } }, async paginate(method, value) {
         assert.equal(method, 'jobs');
-        assert.equal(value.run_id, 101);
+        assert.equal(value.run_id, id);
         const index = read('jobs');
         return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent,
             { name: 'prepare', conclusion: 'success' }];
     } };
     let error;
     try {
-        await dispatch(github, { repo: { owner: 'owner', repo: 'repo' }, runId: 100,
+        await dispatch(github, { repo: { owner: 'owner', repo: 'repo' }, runId: controllerId,
             payload: { repository: { default_branch: 'main' } } },
         { setOutput(name, value) { outputs[name] = value; }, warning(message) { warnings.push(message); },
             summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } },
-        { env: { GITHUB_RUN_ATTEMPT: '2', PR_NUMBER: '42', CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
+        { env: { GITHUB_RUN_ATTEMPT: attempt, PR_NUMBER: String(prNumber),
+            CI_RUN_ID: checkingReceipt ? '52487349781' : '99', CI_RUN_ATTEMPT: checkingReceipt ? '1' : '3',
             EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
             COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo',
             REVIEW_MODE: reviewMode, REVIEW_BASE_SHA: reviewMode === 'full' ? mergeBase : head,
             PRIOR_COMMENT_ID: reviewMode === 'full' ? '' : '77' } },
-        (callback, delay) => { waits.push(delay); callback(); });
+        (callback, delay) => { waits.push(delay); callback(); },
+        checkingReceipt ? { now: () => Date.parse('2026-12-29T10:01:27.890Z'), parse: Date.parse } : Date);
     } catch (caught) { error = caught; }
     return { calls, outputs, warnings, summaries, waits, reads, error, head, base, mergeBase, dispatchId, agent };
 }
 
+test('the #1571 dispatch is correlated by receipt even if the worker is absent from the run list', async () => {
+    const result = await workerRun({ checkingReceipt: true, omitFromList: true });
+    assert.match(result.error?.message, /run 52496663529 concluded failure/);
+    assert.equal(result.outputs.run_id, '52496663529');
+    assert.equal(result.outputs.conclusion, 'failure');
+    assert.equal(result.reads.list, 0);
+    assert.equal(result.calls.filter(([name]) => name === 'dispatch').length, 1);
+});
+
 test('controller dispatches only the report worker with immutable pull-request context and correlates its run', async () => {
     const { calls, outputs, error, head, base, mergeBase, dispatchId } = await workerRun();
     assert.equal(error, undefined);
-    assert.deepEqual(calls.map(([method]) => method), ['dispatch', 'list']);
+    assert.deepEqual(calls.map(([method]) => method), ['dispatch']);
     const inputs = calls[0][1].inputs;
-    for (const [, value] of calls) assert.equal(value.workflow_id, 'ghaw-pr-performance.lock.yml');
+    assert.equal(calls[0][1].workflow_id, 'ghaw-pr-performance.lock.yml');
     assert.equal(calls[0][1].ref, 'main');
-    assert.equal(calls[1][1].branch, 'main');
+    assert.equal(calls[0][1].headers['X-GitHub-Api-Version'], '2026-03-10');
     assert.equal(inputs.dispatch_id, dispatchId);
     assert.equal(inputs.same_repo, 'true');
     assert.equal(inputs.head_repo, 'owner/repo');
@@ -747,11 +764,31 @@ test('controller dispatches only the report worker with immutable pull-request c
 });
 
 test('controller retries transient reads without dispatching another paid worker', async () => {
-    const result = await workerRun({ readErrors: { list: [503], run: [502, 504], jobs: [502] } });
+    const result = await workerRun({ readErrors: { run: [404, 502, 504], jobs: [502] } });
     assert.equal(result.error, undefined);
     assert.equal(result.calls.filter(([name]) => name === 'dispatch').length, 1);
-    assert.equal(result.warnings.length, 4);
+    assert.deepEqual(result.waits, [3000, 1000, 2000, 1000]);
+    assert.equal(result.warnings.length, 3);
     assert.equal(result.outputs.conclusion, 'success');
+});
+
+test('controller rejects a missing dispatch receipt or a run of the wrong identity', async () => {
+    for (const dispatchResponse of [{ status: 204 }, { status: 200, data: { workflow_run_id: '101' } }]) {
+        const result = await workerRun({ dispatchResponse });
+        assert.match(result.error?.message, /No valid .* run ID returned/);
+        assert.equal(result.reads.run, 0);
+        assert.deepEqual(result.outputs, {});
+        assert.deepEqual(result.calls.map(([method]) => method), ['dispatch']);
+    }
+    for (const metadata of [{ id: 102 }, { event: 'pull_request' }, { head_branch: 'feature' },
+        { head_sha: 'e'.repeat(40) }, { path: '.github/workflows/other.yml' },
+        { display_title: `Other Performance report ghaw-pr-performance-42-${'a'.repeat(40)}-100-2` }]) {
+        const result = await workerRun({ runSequence: [metadata] });
+        assert.match(result.error?.message, /Unexpected .* run identity/);
+        assert.equal(result.reads.jobs, 0);
+        assert.deepEqual(result.outputs, {});
+        assert.deepEqual(result.calls.map(([method]) => method), ['dispatch']);
+    }
 });
 
 test('controller bounds transient read retries and does not retry permanent reads or uncertain dispatch', async () => {
@@ -765,6 +802,10 @@ test('controller bounds transient read retries and does not retry permanent read
     assert.equal(dispatch.calls.length, 1);
     assert.equal(dispatch.error.status, 503);
     assert.equal(dispatch.reads.run, 0);
+    const notVisible = await workerRun({ readErrors: { run: Array(20).fill(404) } });
+    assert.equal(notVisible.reads.run, 20);
+    assert.equal(notVisible.error.status, 404);
+    assert.deepEqual(notVisible.outputs, {});
 });
 
 test('controller waits for completed agent-step visibility but still rejects missing execution', async () => {

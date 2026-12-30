@@ -34,7 +34,10 @@ for (const domain of ['accessibility', 'localization', 'performance']) {
         assert.match(lock, /"compiler_version":"v1\.4\.8"/);
         const agent = /\n  agent:\r?\n([\s\S]*?)(?=\r?\n  [\w-]+:\r?\n)/.exec(lock)?.[1];
         assert.ok(agent);
-        assert.match(agent, /name: Checkout repository \(gh-aw default\)[\s\S]*?ref: ["']?\$\{\{ github\.workflow_sha \}\}/);
+        const trustedCheckout = domain === 'performance'
+            ? /name: Check out the exact workflow policy revision[\s\S]*?ref: ["']?\$\{\{ github\.workflow_sha \}\}/
+            : /name: Checkout repository \(gh-aw default\)[\s\S]*?ref: ["']?\$\{\{ github\.workflow_sha \}\}/;
+        assert.match(agent, trustedCheckout);
         assert.doesNotMatch(agent, /name: Checkout PR branch|checkout_pr_branch\.cjs/);
     });
 
