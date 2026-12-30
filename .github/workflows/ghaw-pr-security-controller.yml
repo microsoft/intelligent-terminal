@@ -65,6 +65,9 @@ jobs:
               `${process.env.GITHUB_WORKSPACE}/.github/skills/pr-security/scripts/security-review.mjs`));
             const trustedSha = process.env.TRUSTED_CI_SHA;
             if (!/^[0-9a-f]{40}$/.test(trustedSha || '')) throw Error('Missing trusted CI revision.');
+            const repository = (await github.rest.repos.get(context.repo)).data;
+            if (repository.visibility !== 'public' || repository.full_name !== `${context.repo.owner}/${context.repo.repo}`)
+              throw Error('Hosted Security review requires a public repository.');
             const source = context.payload.workflow_run;
             const run = (await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: source.id })).data;
             const identity = { repository: `${context.repo.owner}/${context.repo.repo}`,
@@ -89,6 +92,7 @@ jobs:
               pr.head?.repo?.id === identity.repositoryId && pr.base?.repo?.id === identity.repositoryId);
             if (candidates.length !== 1) throw Error('Expected exactly one current same-repository CI pull request.');
             const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
+            if (pr.draft !== false) throw Error('Hosted Security review requires a non-draft pull request.');
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
             for (const [key, value] of Object.entries({
               native_builds_skipped: await nativeBuildsSkipped(github, context.repo, run, trustedSha),

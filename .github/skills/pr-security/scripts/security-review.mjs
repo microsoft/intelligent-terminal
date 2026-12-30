@@ -615,8 +615,8 @@ export function readSecurityDiffPage(scope, paths = [], offset = 0, workspace) {
 
 export function readSecuritySource(scope, revision, path, startLine = 1, endLine = 400, workspace) {
   const sha = revision === 'base' ? scope?.baseSha : revision === 'head' ? scope?.headSha : '';
-  if (!SHA.test(sha ?? '') || !Number.isInteger(startLine) || startLine < 1 ||
-      !Number.isInteger(endLine) || endLine < startLine || endLine - startLine >= 800) {
+  if (!SHA.test(sha ?? '') || !Number.isSafeInteger(startLine) || startLine < 1 ||
+      !Number.isSafeInteger(endLine) || endLine < startLine || endLine - startLine >= 800) {
     fail('source read needs immutable base/head and a range of at most 800 lines');
   }
   const content = git(['cat-file', 'blob', `${sha}:${normalizePath(path)}`], workspace);
@@ -1120,7 +1120,7 @@ export function validateCiArtifacts(artifacts, run) {
   });
 }
 
-export function verifyCiSecurity({ environment = process.env, request, artifactNames, producerJob } = {}) {
+export function verifyCiSecurity({ environment = process.env, request, artifactNames, producerJob, requirePublic = false } = {}) {
   const repository = environment.GITHUB_REPOSITORY;
   const identity = {
     repository, repositoryId: Number(environment.GITHUB_REPOSITORY_ID),
@@ -1137,7 +1137,11 @@ export function verifyCiSecurity({ environment = process.env, request, artifactN
   const api = request ?? (endpoint => JSON.parse(capturedCommand('gh', ['api', `/repos/${repository}${endpoint ? `/${endpoint}` : ''}`], {
     encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024,
   })));
-  identity.defaultBranch = api('').default_branch;
+  const repo = api('');
+  if (requirePublic && (repo.visibility !== 'public' || repo.full_name !== repository)) {
+    fail('hosted Security review requires a public repository');
+  }
+  identity.defaultBranch = repo.default_branch;
   const run = api(`actions/runs/${identity.runId}`);
   const collect = (endpoint, key) => {
     const items = [];
@@ -1160,6 +1164,7 @@ export function verifyCiSecurity({ environment = process.env, request, artifactN
     api(`git/trees/${comparison.merge_base_commit.sha}?recursive=1`));
   const pull = api(`pulls/${identity.prNumber}`);
   validateCiPull(pull, run, identity);
+  if (requirePublic && pull.draft !== false) fail('hosted Security review requires a non-draft pull request');
   if (run.pull_requests?.length && !run.pull_requests.some(candidate => candidate.number === pull.number))
     fail('CI was associated with a different pull request');
   // A new PR, a reopen, a force-push back to an old head, or a rerun of the
@@ -1202,7 +1207,8 @@ export function validatePublicationRun(run, jobs, identity, { reportOnly = false
     fail('publication worker identity or conclusion is invalid');
   }
   const required = ['agent', 'detection', 'safe_outputs', 'publication_gate'];
-  if (!reportOnly) required.push('finalize');
+  if (reportOnly) required.push('complete_security_report');
+  else required.push('finalize');
   for (const name of required) {
     const matches = jobs.filter(job => job.name === name);
     if (matches.length !== 1 || matches[0].run_id !== run.id ||
@@ -1218,8 +1224,13 @@ export function validatePublicationRun(run, jobs, identity, { reportOnly = false
         fail('publication requires successful native report producer steps');
       }
     }
+    const completion = jobs.find(job => job.name === 'complete_security_report').steps
+      ?.filter(step => step.name === 'Require unambiguous Security completion');
+    if (completion?.length !== 1 || completion[0].status !== 'completed' || completion[0].conclusion !== 'success') {
+      fail('publication requires successful normalized Security completion');
+    }
   }
-  validateDetectorExecutionJobs(jobs, run.id, run.run_attempt);
+  validateDetectorExecutionJobs(jobs, run.id, run.run_attempt, { reportOnly });
   const gate = jobs.find(job => job.name === 'publication_gate');
   for (const name of ['Attest successful generated detector outcome', 'Upload trusted detector publication proof']) {
     const steps = gate.steps?.filter(step => step.name === name);
@@ -1229,10 +1240,15 @@ export function validatePublicationRun(run, jobs, identity, { reportOnly = false
   }
 }
 
-export function validateDetectorExecutionJobs(jobs, runId, attempt) {
+export function validateDetectorExecutionJobs(jobs, runId, attempt, { reportOnly = false } = {}) {
   const matches = jobs.filter(job => job.name === 'detection' && job.run_id === Number(runId) &&
     job.run_attempt === Number(attempt) && job.status === 'completed' && job.conclusion === 'success');
-  for (const name of ['Conclude detector for publication', 'Attest original detector outcomes on host', 'Upload trusted host detector completion']) {
+  const required = reportOnly
+    ? ['Stage exact public Security report for detection',
+      'Execute threat detection with AWF', 'Attest native Security detector execution',
+      'Upload trusted Security detector input receipt', 'Validate threat detection verdict files', 'Conclude threat detection']
+    : ['Conclude detector for publication', 'Attest original detector outcomes on host', 'Upload trusted host detector completion'];
+  for (const name of required) {
     const steps = matches.length === 1 ? matches[0].steps?.filter(step => step.name === name) : [];
     if (steps?.length !== 1 || steps[0].status !== 'completed' || steps[0].conclusion !== 'success') {
       fail('publication requires actual successful detector execution and conclusion steps');

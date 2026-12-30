@@ -9,7 +9,9 @@ a reason to declare the scope unrelated. Formatting-only changes can skip
 inference; translator context changes cannot.
 
 The [worker](../../.github/workflows/ghaw-pr-localization.md) verifies the
-exact CI run and attempt before inference. **Full** starts at the PR merge base;
+exact CI run and attempt before inference. It retains the trusted workflow
+checkout and fetches the PR ref only as Git objects. A fetched head that
+differs from the admitted SHA stops review. **Full** starts at the PR merge base;
 **Delta** starts at the last report-only checkpoint and carries forward
 applicable findings and limitations. Legacy repair checkpoints are not review
 baselines. If no in-scope files changed since the checkpoint, the check retains
@@ -18,7 +20,9 @@ the prior verdict without claiming a fresh review of the current head.
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
 owns the portable file checks. The hosted worker reads the trusted Localization
 role and skill, uses the checker through a bounded snapshot tool, and reviews
-the immutable resource patches once. Exact-head CI inventories changed/deleted
+the immutable resource patches once. The same tool can read selected resource
+values and comments from the admitted snapshots, rather than from the trusted
+workspace. Exact-head CI inventories changed/deleted
 English keys and affected tracked counterpart files; tracked is not proof of
 shipment. Localized-only
 changes are still compared to their source. The hosted specialist does not

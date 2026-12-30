@@ -1,0 +1,33 @@
+name: 'gh-aw PR review: Architecture and Design'
+run-name: 'Architecture and Design Review'
+
+on:
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ghaw-pr-architecture-design-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  review:
+    if: >-
+      github.sha == github.workflow_sha &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
+    uses: ./.github/workflows/ghaw-pr-architecture-design.lock.yml
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT }}
+      GH_AW_DEFAULT_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      copilot-requests: write
+      id-token: write # Activation and conclusion only in the callee.
+      issues: read
+      pull-requests: write

@@ -174,6 +174,99 @@ run(github, context, { warning: () => {} }).then(() => {
         }
     }
 
+    It 'fetches the admitted PR as objects without checking out candidate files' {
+        $lock = Get-Content -LiteralPath $script:lockPath -Raw
+        $lock | Should -Not -Match 'Checkout PR branch|checkout_pr_branch\.cjs|steps\.checkout-pr'
+        $lock | Should -Match '(?s)Checkout repository \(gh-aw default\).*?ref: "\$\{\{ github\.workflow_sha \}\}"'
+        $lock | Should -Match '(?s)Revalidate the CI attempt before allowing inference.*?Bind trusted Localization reviewer and original patches'
+
+        $stage = [regex]::Match($lock, '(?m)^ +name: Bind trusted Localization reviewer and original patches\r?\n +run: (".*")\r?$').Groups[1].Value |
+            ConvertFrom-Json
+        $guard = [regex]::Match($lock, '(?m)^ +name: Ensure the worker did not edit localization resources\r?\n +run: (".*")\r?$').Groups[1].Value |
+            ConvertFrom-Json
+        $bash = if ($IsWindows) {
+            Join-Path (git --exec-path) '..\..\..\bin\bash.exe'
+        } else { 'bash' }
+        $origin = Join-Path $TestDrive 'origin'
+        $workspace = Join-Path $TestDrive 'workspace'
+        $runner = Join-Path $TestDrive 'runner'
+        $variables = @('RUNNER_TEMP', 'WORKFLOW_SHA', 'PR_NUMBER', 'REVIEW_BASE', 'COMPARISON_BASE', 'HEAD_SHA')
+        $previous = @{}
+        foreach ($name in $variables) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
+        git init -q $origin
+        Push-Location $origin
+        try {
+            $fixtures = @{
+                '.gitattributes' = '* text eol=lf'
+                '.github/agents/localization.agent.md' = 'Trusted role'
+                '.github/skills/ensure-localization/SKILL.md' = 'Trusted skill'
+                '.github/skills/ensure-localization/scripts/localization_checks.ps1' = 'Trusted checks'
+                '.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks.ps1' = 'Trusted runner'
+                'tools/wta/locales/fr-FR.yml' = 'Label: "Base"'
+            }
+            foreach ($path in $fixtures.Keys) {
+                $parent = Split-Path -Parent $path
+                if ($parent) { New-Item -ItemType Directory -Force $parent | Out-Null }
+                Set-Content -LiteralPath $path -Value $fixtures[$path]
+            }
+            git add .
+            git -c user.email=test@example.com -c user.name=Test -c commit.gpgsign=false commit -qm 'Trusted checkout'
+            $env:WORKFLOW_SHA = git rev-parse HEAD
+            git switch -q -c candidate
+            'Label: "Intermediate"' | Set-Content 'tools/wta/locales/fr-FR.yml'
+            git add .
+            git -c user.email=test@example.com -c user.name=Test -c commit.gpgsign=false commit -qm 'Prior head'
+            $env:REVIEW_BASE = git rev-parse HEAD
+            'Label: "Candidate"' | Set-Content 'tools/wta/locales/fr-FR.yml'
+            'Candidate role' | Set-Content '.github/agents/localization.agent.md'
+            'Candidate file' | Set-Content 'candidate-only.txt'
+            git add .
+            git -c user.email=test@example.com -c user.name=Test -c commit.gpgsign=false commit -qm 'Admitted head'
+            $env:HEAD_SHA = git rev-parse HEAD
+            git update-ref refs/pull/42/head $env:HEAD_SHA
+            git switch -q --detach $env:WORKFLOW_SHA
+            git branch -D candidate | Out-Null
+            git clone -q --no-local $origin $workspace
+            Set-Location $workspace
+            $env:PR_NUMBER = '42'
+            $env:COMPARISON_BASE = $env:WORKFLOW_SHA
+            $env:RUNNER_TEMP = $runner.Replace('\', '/')
+
+            git cat-file -e $env:HEAD_SHA 2>$null
+            $LASTEXITCODE | Should -Not -Be 0
+            $output = & $bash -c ($stage -replace "`r", '') 2>&1
+            $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+            git rev-parse HEAD | Should -BeExactly $env:WORKFLOW_SHA
+            Test-Path 'candidate-only.txt' | Should -BeFalse
+            Get-Content "$runner/localization-review/ROLE.md" | Should -BeExactly 'Trusted role'
+            Get-Content "$runner/localization-review/review.patch" -Raw | Should -Match '(?m)^-Label: "Intermediate"$'
+            Get-Content "$runner/localization-review/comparison.patch" -Raw | Should -Match '(?m)^-Label: "Base"$'
+            Get-Content "$runner/localization-review/comparison.patch" -Raw | Should -Match '(?m)^\+Label: "Candidate"$'
+
+            $output = & $bash -c ($guard -replace "`r", '') 2>&1
+            $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+            'Added resource' | Set-Content 'tools/wta/locales/untracked.yaml'
+            & $bash -c ($guard -replace "`r", '')
+            $LASTEXITCODE | Should -Not -Be 0
+            Remove-Item 'tools/wta/locales/untracked.yaml'
+            'Changed resource' | Set-Content 'tools/wta/locales/fr-FR.yml'
+            & $bash -c ($guard -replace "`r", '')
+            $LASTEXITCODE | Should -Not -Be 0
+            git restore 'tools/wta/locales/fr-FR.yml'
+
+            git -C $origin update-ref refs/pull/42/head $env:REVIEW_BASE
+            $output = & $bash -c ($stage -replace "`r", '') 2>&1
+            $LASTEXITCODE | Should -Not -Be 0
+            $output -join "`n" | Should -Match 'no longer matches the admitted localization revision'
+            git switch -q --detach $env:HEAD_SHA
+            & $bash -c ($guard -replace "`r", '')
+            $LASTEXITCODE | Should -Not -Be 0
+        } finally {
+            Pop-Location
+            foreach ($name in $variables) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
+        }
+    }
+
     It 'admits only successful same-repository PR CI before dispatch and does not restore fork workers' {
         $controller = Get-Content -LiteralPath $script:controllerPath -Raw
         $controller | Should -Match "(?m)^  workflow_run:\s+workflows: \['PR CI'\]\s+types: \[completed\]"
@@ -239,7 +332,10 @@ run(github, context, { warning: () => {} }).then(() => {
             $workflow = Get-Content -LiteralPath $file -Raw
             $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}'
             $workflow | Should -Match 'git show.*WORKFLOW_SHA:\.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks\.ps1'
-            $workflow | Should -Match 'LOCALIZATION_HEAD=.*HEAD_SHA.*'
+            $workflow | Should -Match 'LOCALIZATION_HEAD: \$\{\{ github\.event\.inputs\.expected_head_sha \}\}'
+            $workflow | Should -Match 'LOCALIZATION_REVIEW_BASE: \$\{\{ github\.event\.inputs\.review_base_sha \}\}'
+            $workflow | Should -Match 'LOCALIZATION_COMPARISON_BASE: \$\{\{ github\.event\.inputs\.comparison_base_sha \}\}'
+            $workflow | Should -Not -Match 'LOCALIZATION_(HEAD|REVIEW_BASE|COMPARISON_BASE)='
         }
     }
 
@@ -345,7 +441,11 @@ const github = {
     assert.equal(inputs.ci_run_id, '30');
     assert.equal(inputs.ci_run_attempt, '4');
     assert.equal(inputs.dispatch_id, 'ensure-localization-1-' + head + '-10-2');
-    assert.equal(JSON.parse(inputs.aw_context).root_workflow_id, 'ghaw-pr-localization-controller');
+    assert.deepEqual(JSON.parse(inputs.aw_context), {
+      item_type: 'pull_request', item_number: 1, repo: 'test/repo', event_type: 'pull_request',
+      head_sha: head, base_sha: 'd'.repeat(40), comparison_base_sha: 'a'.repeat(40),
+      root_repo: 'test/repo', root_run_id: '10', root_workflow_id: 'ghaw-pr-localization-controller'
+    });
     assert.equal(inputs.review_mode, 'delta');
     assert.equal(inputs.review_base_sha, 'b'.repeat(40));
     assert.equal(inputs.comparison_base_sha, 'a'.repeat(40));

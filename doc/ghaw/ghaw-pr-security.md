@@ -10,7 +10,7 @@ There is no paired real-PR evidence that it detects more findings.
 ## Admission and evidence
 
 The [controller](../../.github/workflows/ghaw-pr-security-controller.yml)
-admits applicable same-repository PRs only after successful `PR CI` for the
+admits applicable, non-draft same-repository PRs in public repositories only after successful `PR CI` for the
 live head. It binds the CI run and attempt, PR base and head, comparison
 merge base, repository relation, and trusted workflow revision. The worker
 fetches immutable PR commit objects for bounded diff and source reads; it
@@ -71,10 +71,15 @@ threads, and review status. A failed or incomplete review does not
 advance the checkpoint. An unresolved HIGH finding in a completed review
 still reports **Changes required**.
 
-The detector consumes `agent_output.json`, not the fixed completion
-message. Successful original execution, an evaluated native conclusion,
-unchanged inputs, and a warning-free verdict are required. The controller
-checks the run, attempt, source job, and report digest. The reporting job has
+The worker rechecks public same-repository eligibility before inference and
+again before releasing the artifact for detection. A native pre-detection
+hook stages the exact validated report as untrusted evidence on the read-only
+detector input mount. The worker attests unchanged report bytes, successful
+original execution, a warning-free verdict, and explicit successful native
+conclusion. A separate normalized safe-output job must also succeed on the same
+attempt, accepting one completion marker and one canonical `noop`, without
+normalization errors or incomplete output. The controller checks the run,
+attempt, source jobs, and report digest. The reporting job has
 PR write access, not contents write access; the check status job separately
 has checks write access. Human comments are not replaced.
 
@@ -93,12 +98,15 @@ findings before any caller-authorized repair.
 The portable validator and CI evidence contract live under
 `.github/skills/pr-security/scripts/`. Hosted transport, driver, and
 publication helpers live under `.github/scripts/ghaw-pr-security/`.
-Detailed session, tool, and detector diagnostics stay out of public
-artifacts; use the sanitized review-stage markers to locate a failing stage.
-Private-log preparation checks pinned assets before inference and normalizes
-the completion signal before public persistence. The driver projects
-validated report metadata and numeric usage instead of raw transcripts.
-This does not make the worker a general confidentiality boundary.
+The pinned gh-aw v1.4.8 detector streams its native transcript to Actions
+logs for this **public-only** path. Live logging uses registered Actions
+masks only; unregistered values may appear even when later artifact
+redaction removes them. Do not review confidential material, send secret
+values to the tools, or include raw CLI output or logs in the report. The
+driver still emits validated report metadata and numeric usage rather than
+its raw CLI transcript, and the setup's Copilot session-state copy targets a
+directory outside the agent artifact. The controller uploads only the
+validated handoff.
 
 ```powershell
 node --test .github\skills\pr-security\scripts\security-review.test.mjs

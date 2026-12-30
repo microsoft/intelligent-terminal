@@ -1,19 +1,13 @@
 ---
 name: 'gh-aw PR review: Globalization'
 description: 'Opt-in source review of relevant or uncertain globalization changes on same-repository PRs.'
-run-name: Globalization review ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }} at ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
-
 on:
-  pull_request_target:
-    types: [labeled]
-    branches: [main]
-  workflow_run:
-    workflows: ['PR CI']
-    types: [completed]
+  workflow_call:
   # Authorize the effective label application in prepare, not the CI actor.
   roles: all
 
 if: >-
+  github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-globalization-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
   github.sha == github.workflow_sha &&
   ((github.event_name == 'pull_request_target' && github.event.label.name == 'globalization-review' &&
   github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id) ||
@@ -63,6 +57,7 @@ jobs:
   prepare:
     needs: []
     if: >-
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-globalization-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
       github.sha == github.workflow_sha &&
       ((github.event_name == 'pull_request_target' && github.event.label.name == 'globalization-review' &&
       github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id) ||
@@ -78,7 +73,6 @@ jobs:
       base: ${{ steps.scope.outputs.base }}
       paths: ${{ steps.scope.outputs.paths }}
       pull: ${{ steps.scope.outputs.pull }}
-      pr_number: ${{ steps.scope.outputs.pr_number }}
       head: ${{ steps.scope.outputs.head }}
       ci: ${{ steps.scope.outputs.ci }}
     steps:
@@ -91,6 +85,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
+            const { writeFileSync } = require('node:fs');
             const { pathToFileURL } = require('node:url');
             const { verifySnapshot } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
@@ -127,15 +122,25 @@ jobs:
             if (!/^[0-9a-f]{40}$/.test(base ?? '')) throw Error('Missing immutable comparison base.');
             if (await globalizationAlreadyStarted(github, context, expected, Number(process.env.GITHUB_RUN_ATTEMPT))) return;
             const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
-            core.setOutput('pull', JSON.stringify({ number: expected.number, state: expected.state, draft: expected.draft,
-              head: snapshot(expected.head), base: snapshot(expected.base) }));
-            core.setOutput('pr_number', String(expected.number));
+            const pull = { number: expected.number, state: expected.state, draft: expected.draft,
+              head: snapshot(expected.head), base: snapshot(expected.base) };
+            writeFileSync(`${process.env.RUNNER_TEMP}/globalization-admission.json`,
+              JSON.stringify({ pull, comparisonBase: base, runId: context.runId, runAttempt: process.env.GITHUB_RUN_ATTEMPT }),
+              { flag: 'wx' });
+            core.setOutput('pull', JSON.stringify(pull));
             core.setOutput('head', expected.head.sha);
             core.setOutput('ci', JSON.stringify({ id: run.id, run_attempt: run.run_attempt,
               head_sha: run.head_sha, head_branch: run.head_branch }));
             core.setOutput('base', base);
             core.setOutput('paths', JSON.stringify(paths));
             await core.summary.addRaw(`PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
+      - name: Transfer trusted Globalization publication admission
+        if: steps.scope.outputs.base != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: globalization-admission-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/globalization-admission.json
+          if-no-files-found: error
   activation:
     needs: [prepare]
     if: needs.prepare.outputs.base != ''
@@ -147,18 +152,23 @@ jobs:
       contents: read
       pull-requests: read
       copilot-requests: write
-  safe_outputs:
-    needs: [agent, prepare]
-    if: needs.agent.result == 'success' && needs.detection.result == 'success'
-    permissions:
-      contents: read
-      pull-requests: write
-  conclusion:
-    # Native no-op summaries otherwise say "Success" even when the agent or
-    # publication failed. Failed jobs retain their own diagnostics.
+
+  require_globalization_publication:
+    needs: [agent, publish_globalization_review]
+    detection-gate: status-only
+    # gh-aw skips the custom job when normalized output lacks its tool type.
+    # An admission or scope skip never reaches a successful agent.
     if: >-
-      !cancelled() && needs.agent.result == 'success' &&
-      needs.detection.result == 'success' && needs.safe_outputs.result == 'success'
+      ${{ !cancelled() && needs.agent.result == 'success' &&
+      needs.publish_globalization_review.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail an admitted review that did not publish
+        run: |
+          echo '::error::Globalization review incomplete: no report was published. See the agent output artifact.'
+          exit 1
 
 pre-agent-steps:
   # Activation's defaults read github.sha, verified above to match workflow_sha.
@@ -173,7 +183,7 @@ pre-agent-steps:
       set -euo pipefail
       profile=.github/agents/globalization.agent.md
       grep -Fxq "tools: ['read', 'search', 'execute']" "$profile"
-      sed -i "s|^tools: .*|tools: ['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']|" "$profile"
+      sed -i "s|^tools: .*|tools: ['read', 'search', 'safeoutputs/publish_globalization_review', 'safeoutputs/report_incomplete']|" "$profile"
   - name: Recheck exact CI and opt-in at the inference boundary
     uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
     env:
@@ -233,88 +243,45 @@ pre-agent-steps:
         git -c core.symlinks=false checkout-index --all --prefix="$evidence/$revision/"
       done
 
-post-steps:
-  - name: Reject missing or conflicting review outcomes
-    shell: bash
-    env:
-      GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-    run: |
-      node <<'NODE'
-      const { readFileSync } = require('node:fs');
-      try {
-        const [record, ...extra] = readFileSync(process.env.GH_AW_SAFE_OUTPUTS, 'utf8').trim().split(/\r?\n/);
-        const { items, errors } = JSON.parse(readFileSync('/tmp/gh-aw/agent_output.json', 'utf8'));
-        if (!extra.length && errors?.length === 0 && items?.length === 1 &&
-            JSON.parse(record).type === items[0].type) process.exit(0);
-      } catch {
-        // An absent or unreadable outcome is not complete.
-      }
-      console.error('::error::Globalization review incomplete: expected exactly one outcome.');
-      process.exit(1);
-      NODE
-
 safe-outputs:
-  runs-on: ubuntu-latest
-  github-token: ${{ secrets.GITHUB_TOKEN }}
-  steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        ref: ${{ github.workflow_sha }}
-        persist-credentials: false
-    - name: Require one outcome and recheck live opt-in and PR identity
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-      env:
-        EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
-        COMPARISON_BASE: ${{ needs.prepare.outputs.base }}
-      with:
-        script: |
-          const { readFileSync, writeFileSync } = require('node:fs');
-          const { pathToFileURL } = require('node:url');
-          const { verifySnapshot } = await import(pathToFileURL(
-            `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/review-snapshot.mjs`));
-          const { activeGlobalizationOptIn } = await import(pathToFileURL(
-            `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
-          const expected = JSON.parse(process.env.EXPECTED_PULL);
-          const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
-          verifySnapshot(pr, expected, context.payload.repository);
-          if (!await activeGlobalizationOptIn(github, context, pr)) throw Error('PR opt-in withdrawn or unauthorized.');
-          const output = '/tmp/gh-aw/agent_output.json';
-          const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
-          if (errors?.length || items?.length !== 1) throw Error('Missing Globalization outcome.');
-          if (items[0].type === 'report_incomplete')
-            throw Error('Globalization review incomplete: no report was published. See the agent output artifact.');
-          if (items[0].type !== 'submit_pull_request_review' ||
-              typeof items[0].body !== 'string' || !items[0].body.trim() ||
-              !/^[0-9a-f]{40}$/.test(process.env.COMPARISON_BASE))
-            throw Error('Missing complete Globalization report.');
-          const body = [
-            '<!-- ghaw-pr-globalization -->',
-            `<!-- reviewed-head: ${expected.head.sha} -->`,
-            `<!-- comparison-base: ${process.env.COMPARISON_BASE} -->`,
-            '<!-- review-state: complete -->',
-            `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`,
-            '', items[0].body,
-          ].join('\n');
-          const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
-          verifySnapshot(live, expected, context.payload.repository);
-          if (!live.labels.some(label => label.name === 'globalization-review'))
-            throw Error('PR opt-in withdrawn before publication.');
-          const { data: review } = await github.rest.pulls.createReview({
-            ...context.repo, pull_number: expected.number, commit_id: expected.head.sha,
-            event: 'COMMENT', body,
-          });
-          if (review.commit_id !== expected.head.sha || review.state !== 'COMMENTED')
-            throw Error('Globalization report readback did not match the reviewed head.');
-          writeFileSync(output, JSON.stringify({ items: [] }));
-  submit-pull-request-review:
-    target: ${{ needs.prepare.outputs.pr_number }}
-    max: 1
-    allowed-events: [COMMENT]
-    commit-id: ${{ needs.prepare.outputs.head }}
-  missing-tool: false
-  missing-data: false
+  jobs:
+    publish_globalization_review:
+      description: Submit the body of one complete Globalization review, including a no-action verdict.
+      runs-on: ubuntu-latest
+      permissions:
+        contents: read
+        pull-requests: write
+      inputs:
+        body:
+          type: string
+          required: true
+      steps:
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+          with:
+            ref: ${{ github.workflow_sha }}
+            persist-credentials: false
+        - name: Load trusted Globalization publication admission
+          uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+          with:
+            name: globalization-admission-${{ github.run_attempt }}
+            path: ${{ runner.temp }}/globalization-admission
+        - name: Require one outcome and recheck live opt-in and PR identity
+          uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+          env:
+            AGENT_RESULT: ${{ needs.agent.result }}
+            DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}
+            ADMISSION_FILE: ${{ runner.temp }}/globalization-admission/globalization-admission.json
+          with:
+            script: |
+              const { pathToFileURL } = require('node:url');
+              const { publishGlobalizationReview } = await import(pathToFileURL(
+                `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-globalization/publish-review.mjs`));
+              await publishGlobalizationReview(github, context, process.env);
+  report-missing-tool: false
+  report-missing-data: false
   report-failure-as-issue: false
   report-failed-jobs: false
+  report-issues: false
   report-incomplete:
     max: 1
     create-issue: false
@@ -325,10 +292,6 @@ safe-outputs:
 
 timeout-minutes: 12
 max-ai-credits: 120
-concurrency:
-  group: ghaw-pr-globalization-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
-  cancel-in-progress: false
-  queue: max
 ---
 
 # Functional globalization review
@@ -375,7 +338,7 @@ Use **Globalization** as the report domain and **Review** as its stage.
 Follow the imported shared report format for the heading, outcome, and
 findings layout. Include both snapshot SHAs. Deliver the reviewer's findings
 or focused runtime check as one non-blocking `COMMENT` through
-`submit_pull_request_review`. For
+`publish_globalization_review`. The trusted publisher selects the PR, commit and event. For
 runtime-only advice, state the unverified behavior and mark the proposed
 check **Not run**; do not count proposed checks as findings.
 

@@ -91,10 +91,16 @@ Add static rules only for precise invariants with failing and benign examples.
   Never execute untrusted PR code in a privileged `pull_request_target` or
   `workflow_run` job. Keep source review read-only; run authorized candidate
   verification in the existing isolated, least-privilege CI path.
-- Use [safe outputs](https://github.github.com/gh-aw/reference/safe-outputs/)
-  or the existing trusted publisher pattern. Use bounded permissions and
-  outputs. Recheck the relevant live PR state immediately before publishing
-  a result that claims to be current or authorizes a write. If stale, stop
+- Use native `detection` and supported [safe outputs](https://github.github.com/gh-aw/reference/safe-outputs/).
+  Custom output jobs consume normalized `GH_AW_AGENT_OUTPUT`. Never patch
+  upstream setup/runtime scripts or read raw safe-output files in post-steps.
+- Pass trusted SHAs and inputs through explicit step or tool `env`, not
+  `GITHUB_ENV`. Keep report-only workers on trusted checkout with implicit PR
+  checkout disabled. To admit arbitrary PR source branches, use a trusted caller
+  and `workflow_call`, not `workflow_run.branches: [main]`.
+- Use bounded permissions and outputs. Recheck the relevant live PR state
+  immediately before publishing a result that claims to be current or
+  authorizes a write. If stale, stop
   that publication; never advance a checkpoint for a failed or incomplete
   review. Label historical advice with the revision actually reviewed.
   Bind a complete report to its reviewed head, trusted workflow run and
@@ -125,9 +131,12 @@ Add static rules only for precise invariants with failing and benign examples.
   to that entry point. Validate hand-authored Actions YAML and runtime-only
   helpers with their own checks. Do not hand-edit generated output.
 - Compare a compile of unchanged `main` with its checked-in locks before
-  regenerating. Preserve unrelated dependency pins and use the setup action
-  emitted by the matching compiler. Recheck trusted revision reads, sparse
-  checkouts and staged helper paths whenever a helper moves.
+  regenerating. Preserve unrelated dependency pins. Recheck trusted revision
+  reads, sparse checkouts and staged helper paths whenever a helper moves.
+- Upgrade the compiler and `github/gh-aw-actions/setup` together; Dependabot
+  ignores standalone setup bumps. Expect generated `activation` and `conclusion`
+  to request `id-token: write`. Set `safe-outputs.report-issues: false` to omit
+  `issues: write` for conclusion Issue reporting.
 - Exercise the local agent and skill when added or changed. For hosted
   changes, verify the actual input, execution, and published outcome on the
   intended revision. Include a relevant negative control such as a stale
@@ -140,7 +149,7 @@ Add static rules only for precise invariants with failing and benign examples.
 
 - [Awesome Copilot's Agentic Workflows skill](https://github.com/github/awesome-copilot/blob/main/.github/skills/agentic-workflows/SKILL.md)
   routes authoring, updating, and debugging to upstream gh-aw guidance.
-- [Upstream workflow authoring at v0.87.10](https://github.com/github/gh-aw/blob/v0.87.10/.github/aw/create-agentic-workflow.md)
+- [Upstream workflow authoring at v1.4.8](https://github.com/github/gh-aw/blob/v1.4.8/.github/aw/create-agentic-workflow.md)
   and the [gh-aw reference](https://github.github.com/gh-aw/reference/)
   explain workflow syntax and tools. Confirm features against the repository's
   current compiler pin before adopting examples from newer docs.

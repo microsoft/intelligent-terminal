@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { installTrustedRestore, restoreHostedSecurityProfile, restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
+import { restoreHostedSecurityProfile, restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
 
 const SKILL = '.github/skills/pr-security/SKILL.md';
 const PROFILE = '.github/agents/security.agent.md';
@@ -58,6 +58,7 @@ test('hosted Security binding restores the exact combined profile from the workf
     '  - mcpscripts/read_ci_security_findings',
     '  - mcpscripts/propose_ci_warning_decisions',
     '  - mcpscripts/submit_security_report',
+    '  - safeoutputs/complete_security_report',
     '  - safeoutputs/noop',
     '---', body,
   ].join('\r\n'));
@@ -194,39 +195,6 @@ test('workspace symlink and directory occupying trusted file fail closed', t => 
   mkdirSync(join(f.workspace, SKILL));
   assert.throws(() => restoreTrustedInputs(f.options), MESSAGE);
   unchanged(f, before);
-});
-
-test('all native restore surfaces bind to protected helper and immutable workflow revision', t => {
-  const f = fixture(t);
-  const actionsDir = join(f.root, 'runtime-actions');
-  mkdirSync(actionsDir);
-  const scripts = ['restore_base_github_folders.sh', 'restore_inline_sub_agents.sh', 'restore_inline_skills.sh'];
-  for (const name of scripts) writeFileSync(join(actionsDir, name), 'original native cp');
-  installTrustedRestore({ ...f.options, actionsDir });
-  const contents = scripts.map(name => readFileSync(join(actionsDir, name), 'utf8'));
-  assert.equal(new Set(contents).size, 1);
-  assert.ok(contents[0].includes(f.options.trustedSha));
-  assert.ok(contents[0].includes('restore-security-review-trusted-inputs.mjs'));
-  assert.ok(!contents[0].includes('cp '));
-  assert.throws(() => installTrustedRestore({ ...f.options, actionsDir: f.workspace }), MESSAGE);
-  // Rejected destination preflight must not even rewrite the protected wrappers.
-  rmSync(join(f.workspace, SKILL));
-  symlinkSync(join(f.outside, 'sentinel'), join(f.workspace, SKILL), 'file');
-  assert.throws(() => installTrustedRestore({ ...f.options, actionsDir }), MESSAGE);
-  assert.deepEqual(scripts.map(name => readFileSync(join(actionsDir, name), 'utf8')), contents);
-});
-
-test('missing native wrapper rejects before replacing any existing targets', t => {
-  const f = fixture(t);
-  const actionsDir = join(f.root, 'runtime-actions');
-  mkdirSync(actionsDir);
-  const scripts = ['restore_base_github_folders.sh', 'restore_inline_sub_agents.sh', 'restore_inline_skills.sh'];
-  for (const name of scripts.slice(0, 2)) writeFileSync(join(actionsDir, name), 'original native wrapper');
-  assert.throws(() => installTrustedRestore({ ...f.options, actionsDir }), MESSAGE);
-  for (const name of scripts.slice(0, 2)) {
-    assert.equal(readFileSync(join(actionsDir, name), 'utf8'), 'original native wrapper');
-  }
-  assert.throws(() => lstatSync(join(actionsDir, scripts[2])), { code: 'ENOENT' });
 });
 
 test('CLI rejects symlink destinations with one static explicit message and exit 1', t => {

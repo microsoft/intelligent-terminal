@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import {
   createReportTemplate, inspectSecurityRepair, readSecurityDiff, readSecuritySource, securityDiffPage, validateCandidate,
-  SECURITY_REPORT_MAX_BYTES, serializeSecurityReport, normalizePath, validatePatch, validateProposal, validateReport,
+  SECURITY_NOOP_MESSAGE, SECURITY_REPORT_MAX_BYTES, serializeSecurityReport, normalizePath, validatePatch, validateProposal, validateReport,
   validateSummaryMarkdown,
   TRUSTED_GUIDANCE_ROOTS, isTrustedGuidancePath,
 } from './security-review.mjs';
@@ -27,6 +27,7 @@ const GUIDE_TOOLS = ['view', 'skill', 'mcpscripts-read_security_diff', 'mcpscrip
   'mcpscripts-read_ci_security_findings', 'mcpscripts-propose_ci_warning_decisions', 'safeoutputs-noop'];
 const PHASE_TOOLS = {
   guide: GUIDE_TOOLS,
+  'public-guide': [...GUIDE_TOOLS, 'safeoutputs-complete_security_report'],
   repair: [...GUIDE_TOOLS, 'mcpscripts-inspect_security_repair', 'mcpscripts-write_security_repair'],
   reviewer: ['view', ...READ_TOOLS],
 };
@@ -125,7 +126,7 @@ export function buildPhaseArguments(argv, phase, prompt = '', logDir) {
     result.push('--log-level', 'all', '--log-dir', logDir);
   }
   if (phase !== 'repair') result.push('--deny-tool', 'mcpscripts(write_security_repair)');
-  if (phase === 'guide') result.push('--deny-tool', 'mcpscripts(inspect_security_repair)');
+  if (phase === 'guide' || phase === 'public-guide') result.push('--deny-tool', 'mcpscripts(inspect_security_repair)');
   if (phase === 'reviewer') {
     result.push('--deny-tool', 'mcpscripts(submit_security_report)',
       '--deny-tool', 'mcpscripts(propose_ci_warning_decisions)', '--deny-tool', 'safeoutputs',
@@ -546,6 +547,7 @@ export function runSecurityReviewDriver({
   const scope = JSON.parse(scopeBytes);
   createReportTemplate(scope);
   if (hosted && scope.mode !== 'guide') fail('hosted Security requires report-only guide scope');
+  const primaryPhase = hosted && process.env.SECURITY_HOSTED_PUBLIC === 'true' ? 'public-guide' : scope.mode;
   if (scope.mode === 'repair' && scope.repositoryRelation !== 'same-repo') fail('repair requires same-repository scope');
   const ciWarnings = ciSecurityDirectory === undefined ? undefined : (() => {
     protectedPath(resolve(ciSecurityDirectory, 'identity.json'), root);
@@ -580,7 +582,7 @@ export function runSecurityReviewDriver({
     logger(phase === 'primary'
       ? '[security-review-driver] starting primary'
       : '[security-review-driver] starting fixed independent reviewer');
-    const result = runChild(executable, buildPhaseArguments(argv, phase === 'primary' ? scope.mode : 'reviewer', prompt, logDir), {
+    const result = runChild(executable, buildPhaseArguments(argv, phase === 'primary' ? primaryPhase : 'reviewer', prompt, logDir), {
       cwd: root, env: { ...process.env, COPILOT_AUTO_UPDATE: 'false', COPILOT_CLI_VERSION: '1.0.90',
         HOME: phaseHome, XDG_CONFIG_HOME: phaseHome, COPILOT_HOME: configDir,
         GH_AW_MCP_CONFIG: resolve(configDir, 'mcp-config.json') },
@@ -605,7 +607,7 @@ export function runSecurityReviewDriver({
   logger('[security-review-driver] stage=primary-transcript');
   let transcript;
   try {
-    transcript = parseTranscript(primary, PHASE_TOOLS[scope.mode]);
+    transcript = parseTranscript(primary, PHASE_TOOLS[primaryPhase]);
   } catch (error) {
     const reason = error instanceof TranscriptValidationError ? error.reason : 'transcript-validation-failed';
     logger(`[security-review-driver] stage=primary-transcript reason=${reason}`);
@@ -632,10 +634,19 @@ export function runSecurityReviewDriver({
       fail('every reported CI warning must be read before report completion');
     }
   }
-  if (!transcript.calls.some(call => call.toolName === 'mcpscripts-submit_security_report' &&
-      nativeResult(call)?.accepted === true)) fail('primary did not successfully submit a native report');
-  if (transcript.calls.filter(call => call.toolName === 'safeoutputs-noop').length !== 1) {
-    fail('primary must emit exactly one successful noop');
+  const submission = transcript.calls.findIndex(call => call.toolName === 'mcpscripts-submit_security_report' &&
+      nativeResult(call)?.accepted === true);
+  if (submission < 0) fail('primary did not successfully submit a native report');
+  const noops = transcript.calls.filter(call => call.toolName === 'safeoutputs-noop');
+  if (noops.length !== 1) fail('primary must emit exactly one successful noop');
+  if (primaryPhase === 'public-guide') {
+    const markers = transcript.calls.filter(call => call.toolName === 'safeoutputs-complete_security_report');
+    const marker = transcript.calls.indexOf(markers[0]);
+    if (markers.length !== 1 || marker <= submission || transcript.calls.indexOf(noops[0]) <= marker ||
+        !isDeepStrictEqual(markers[0].arguments ?? {}, {}) ||
+        !isDeepStrictEqual(noops[0].arguments, { message: SECURITY_NOOP_MESSAGE })) {
+      fail('public Security requires one completion marker and one canonical terminal noop after submission');
+    }
   }
   logger('[security-review-driver] stage=report-contract');
   const candidateInput = readReport(reportPath);

@@ -70,16 +70,24 @@ class WorkflowIssuePublicationTests(unittest.TestCase):
                     {step.get("id") for step in workflow["jobs"]["conclusion"]["steps"]})
 
     def test_detection_reporting_cannot_use_an_issue_capable_token(self):
-        # gh-aw always emits detection_runs; restrict its token rather than disabling detection.
         for name, text in self.workflows():
             workflow = yaml.safe_load(text)
-            steps = workflow["jobs"]["conclusion"]["steps"]
-            detection = next(step for step in steps if step.get("id") == "detection_runs")
+            jobs = workflow["jobs"]
+            steps = {step.get("id"): step for step in jobs["conclusion"]["steps"]}
             with self.subTest(workflow=name):
-                self.assertIn(detection["with"]["github-token"], (
-                    "${{ github.token }}", "${{ secrets.GITHUB_TOKEN }}"))
+                if "detection_runs" in steps:  # Older locks use the token-gated reporter.
+                    self.assertIn(steps["detection_runs"]["with"]["github-token"], (
+                        "${{ github.token }}", "${{ secrets.GITHUB_TOKEN }}"))
+                else:
+                    self.assertIn("detection", jobs["conclusion"]["needs"])
+                    self.assertIn("detection", steps["download-detection-artifact"]["with"]["name"])
+                    detector = jobs["detection"]
+                    self.assertEqual("${{ steps.detection_conclusion.outputs.success }}",
+                                     detector["outputs"]["detection_success"])
+                    self.assertIn("detection_agentic_execution", {s.get("id") for s in detector["steps"]})
+                    self.assertNotEqual("write", detector.get("permissions", {}).get("issues"))
                 for permissions in (workflow.get("permissions", {}),
-                                    workflow["jobs"]["conclusion"].get("permissions", {})):
+                                    jobs["conclusion"].get("permissions", {})):
                     self.assertNotEqual("write", permissions.get("issues"))
 
 

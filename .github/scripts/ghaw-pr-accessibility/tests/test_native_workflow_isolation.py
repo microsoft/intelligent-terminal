@@ -230,7 +230,7 @@ class NativeWorkflowIsolationTests(unittest.TestCase):
         self.assertIn("HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}", discovery)
         self.assertIn("actions/download-artifact@", discovery)
         self.assertIn("run-id:", discovery)
-        self.assertIn("artifact-ids: ${{ needs.admission.outputs.native_artifact_id }}", discovery)
+        self.assertIn("artifact-ids: ${{ needs.review-admission.outputs.native_artifact_id }}", discovery)
         self.assertNotIn("extract-native", discovery)
         self.assertNotIn("push_commit_sha", discovery)
 

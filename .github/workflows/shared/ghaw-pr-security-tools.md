@@ -1,14 +1,17 @@
 ---
 mcp-scripts:
+  # gh-aw accepts number inputs here; the trusted readers still enforce integer bounds.
   read-ci-security-findings:
     description: 'Read one bounded page of matching-CI high/medium warnings. Changed-line flags do not establish whether a warning is related to the PR.'
     inputs:
       offset:
-        type: integer
+        type: number
         default: 0
+        description: 'Nonnegative integer offset returned by the preceding page.'
       limit:
-        type: integer
+        type: number
         default: 20
+        description: 'Integer page size from 1 to 20.'
     env:
       SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
       SECURITY_REVIEW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -74,9 +77,9 @@ mcp-scripts:
         default: '[]'
         description: 'JSON array of up to 20 normalized repository paths; empty selects the complete immutable diff for paging.'
       offset:
-        type: integer
+        type: number
         default: 0
-        description: 'UTF-16 offset returned as nextOffset by the preceding page, or 0 for the first page.'
+        description: 'Nonnegative integer UTF-16 offset returned as nextOffset by the preceding page, or 0 for the first page.'
     env:
       SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
       SECURITY_WORKSPACE: ${{ github.workspace }}
@@ -93,17 +96,19 @@ mcp-scripts:
     inputs:
       revision:
         type: string
-        enum: [base, head]
         required: true
+        description: 'Immutable revision to read: base or head.'
       path:
         type: string
         required: true
       start_line:
-        type: integer
+        type: number
         default: 1
+        description: 'Positive integer first line, inclusive.'
       end_line:
-        type: integer
+        type: number
         default: 400
+        description: 'Positive integer last line, inclusive; the range may cover at most 800 lines.'
     env:
       SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
       SECURITY_WORKSPACE: ${{ github.workspace }}

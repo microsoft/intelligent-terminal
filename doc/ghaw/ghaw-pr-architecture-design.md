@@ -10,6 +10,13 @@ it does not indicate that native jobs ran.
 
 ## Admission before inference
 
+The [controller](../../.github/workflows/ghaw-pr-architecture-design-controller.yml)
+receives completed PR CI runs without filtering topic branch names. It
+serializes by source branch and calls the compiled worker at the same trusted
+revision. The worker checks the caller identity and validates the live PR and
+CI attempt before inference. Only the worker's activation and conclusion
+jobs receive OIDC authority; conclusion does not write Issues.
+
 Admission uses immutable Git paths (including both rename sides); a material
 change can be one line. Proven unrelated community/support text alone is
 skipped. A valid prior checkpoint is retained on an unrelated delta; uncertain
@@ -72,15 +79,22 @@ require end-to-end execution evidence; compilation and local tests are not that.
 
 ```powershell
 node --test .github\scripts\ghaw-pr-architecture-design\tests\*.test.mjs
-gh aw compile ghaw-pr-architecture-design --no-check-update
+gh aw compile ghaw-pr-architecture-design --strict --no-check-update --show-all
 markdownlint -c .github\linters\.markdown-lint.yml .github\agents\architecture-design.agent.md .github\skills\architecture-design-review\SKILL.md doc\ghaw\ghaw-pr-architecture-design.md
-actionlint -shellcheck= -pyflakes= -ignore 'unknown permission scope "copilot-requests"' -ignore 'unexpected key "queue" for "concurrency" section' .github\workflows\ghaw-pr-architecture-design.lock.yml
+actionlint -shellcheck= -pyflakes= `
+    -ignore 'unknown permission scope "copilot-requests"' `
+    -ignore 'unexpected key "queue" for "concurrency" section' `
+    -ignore 'unexpected key "cache-mode"' `
+    -ignore 'property "workflow_(ref|sha|repository|file_path)" is not defined' `
+    .github\workflows\ghaw-pr-architecture-design-controller.yml `
+    .github\workflows\ghaw-pr-architecture-design.lock.yml
 ```
 
-Compiler v0.87.10 emits the lock; never hand-edit it. The `workflow_run` branch
-filter refers to the source branch, not the PR target. The admission step
-checks the live default target instead. Native actionlint v1.7.12 needs only the two exact extension
-exceptions above; shellcheck and pyflakes are not run by that command.
+Compiler v1.4.8 emits the lock; never hand-edit it. The `workflow_run` branch
+filter refers to the source branch, not the PR target. Admission checks the
+live default target instead. Actionlint v1.7.12 predates some emitted Actions
+syntax, including the `job.workflow_*` fields and `cache-mode`.
+Shellcheck and pyflakes are not run by the command above.
 
 References: [GitHub tools](https://github.github.com/gh-aw/reference/github-tools/),
 [safe outputs](https://github.github.com/gh-aw/reference/safe-outputs/),

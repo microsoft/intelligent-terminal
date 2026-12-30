@@ -64,21 +64,6 @@ def read_output(path, limit):
     return text
 
 
-def producer(outcome, safe_outputs):
-    if outcome != "success":
-        raise ValueError(f"producer execution was {outcome or 'unknown'}")
-    # Native infrastructure failures are recorded in the real safe-output queue,
-    # not inferred from the framework's {"items": []} output placeholder.
-    for line in read_output(safe_outputs, 1048576).splitlines():
-        if not line.strip():
-            continue
-        item = json.loads(line)
-        if not isinstance(item, dict) or not isinstance(item.get("type"), str):
-            raise ValueError("invalid native safe-output entry")
-        if item["type"] != "noop":
-            raise ValueError(f"unexpected accessibility reviewer output: {item['type']}")
-
-
 def deep(path, no_axe=False):
     report = json.loads(read_output(path / "final.json", 1048576))
     required = {"version", "source_sha", "runtime_checks", "findings", "patch_files"}
@@ -100,7 +85,6 @@ def main():
     parser.add_argument("path", type=Path)
     parser.add_argument("--no-axe", action="store_true")
     parser.add_argument("--producer-outcome")
-    parser.add_argument("--safe-outputs", type=Path)
     parser.add_argument("--repository")
     parser.add_argument("--pr-number", type=int)
     args = parser.parse_args()
@@ -111,10 +95,8 @@ def main():
         args.path.write_text(json.dumps(prior_reviews(args.repository, args.pr_number),
                                         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return
-    if args.producer_outcome is not None:
-        if args.safe_outputs is None:
-            raise ValueError("producer validation requires the native safe-output queue")
-        producer(args.producer_outcome, args.safe_outputs)
+    if args.producer_outcome != "success":
+        raise ValueError(f"producer execution was {args.producer_outcome or 'unknown'}")
     print(deep(args.path, args.no_axe))
 
 

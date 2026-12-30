@@ -2,6 +2,9 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    ignore:
+      # Upgrade setup together with the compiler and regenerate the workflow locks.
+      - dependency-name: "github/gh-aw-actions/setup"
     groups:
       github-actions:
         patterns: ["*"]

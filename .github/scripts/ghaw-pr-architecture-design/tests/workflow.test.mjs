@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.md', import.meta.url), 'utf8');
 const compiled = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design.lock.yml', import.meta.url), 'utf8');
+const caller = fs.readFileSync(new URL('../../../workflows/ghaw-pr-architecture-design-controller.yml', import.meta.url), 'utf8');
 const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -27,7 +28,7 @@ function stepScript(step) {
 }
 
 function bindPrepareOutputs(step, outputs) {
-    return Object.fromEntries([...step.matchAll(/^ {10}([A-Z_]+): \$\{\{ needs\.prepare\.outputs\.(\w+) \}\}\r?$/gm)]
+    return Object.fromEntries([...step.matchAll(/^ {10}([A-Z_0-9]+): \$\{\{ needs\.prepare\.outputs\.(\w+) \}\}\r?$/gm)]
         .map(([, env, output]) => {
             assert.ok(Object.hasOwn(outputs, output), `Missing fixture prepare output ${output}`);
             return [env, outputs[output]];
@@ -66,22 +67,20 @@ test('compiled dependency graph gates inference and detection before publication
     }
 });
 
-test('activation binds the admitted PR identity and review range into the imported prompt', async () => {
+test('the compiled deferred prompt binds the admitted PR identity and review range before inference', () => {
     const outputs = { comparison_base: 'c'.repeat(40), review_base_sha: 'b'.repeat(40),
         mode: 'delta', pr_number: '42', head: 'a'.repeat(40) };
-    const steps = job(compiled, 'activation').split(/^      - /m);
-    const binding = steps.findIndex(step => step.startsWith('name: Bind admitted comparison base'));
-    const rendering = steps.findIndex(step => step.startsWith('name: Interpolate variables'));
-    assert.ok(binding > 0 && binding < rendering);
-    assert.ok(steps.slice(binding, rendering).some(step =>
-        step.includes('{{#runtime-import .github/workflows/ghaw-pr-architecture-design.md}}')));
-    const environment = {};
-    await new AsyncFunction('core', 'process', stepScript(steps[binding]))(
-        { exportVariable: (name, value) => { environment[name] = value; } },
-        { env: bindPrepareOutputs(steps[binding], outputs) });
+    const activation = job(compiled, 'activation');
+    const steps = job(compiled, 'agent').split(/^      - /m);
+    const binding = steps.findIndex(step => step.startsWith('name: Resolve deferred prompt expressions'));
+    assert.ok(binding > 0 && binding < steps.findIndex(step => step.startsWith('name: Execute GitHub Copilot CLI')));
+    const environment = bindPrepareOutputs(steps[binding], outputs);
+    const tokens = JSON.parse(activation.match(/deferredBindings: (\{[^\r\n]+?\}), authorExpressions:/)[1]);
     const prompt = source.slice(source.lastIndexOf('\n---') + 4).replaceAll('\r\n', '\n')
-        .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) =>
-            environment[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`] ?? original);
+        .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) => {
+            const token = tokens[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`];
+            return token && environment[token.replace(/^__|__$/g, '')] || original;
+        });
     assert.ok(prompt.includes(`Review PR ${outputs.pr_number} in `));
     assert.ok(prompt.includes(`comparison base \`${outputs.comparison_base}\``));
     assert.ok(prompt.includes(`reviewed head \`${outputs.head}\``));
@@ -103,7 +102,7 @@ test('trusted checkout never activates candidate configuration or adds a repair 
     assert.doesNotMatch(compiled, /ref:.*pull_request\.head/);
     assert.doesNotMatch(compiled, /ref:.*workflow_run\.(?:head_sha|head_branch)/);
     for (const id of ['prepare', 'agent', 'safe_outputs'])
-        assert.match(job(compiled, id), /ref: \$\{\{ github\.workflow_sha \}\}/);
+        assert.match(job(compiled, id), /ref: "?\$\{\{ github\.workflow_sha \}\}"?/);
     assert.match(source, /edit: false/);
     assert.doesNotMatch(source, /push-to-pull-request-branch:|create-pull-request:|contents: write/);
     assert.match(source, /submit-pull-request-review:\r?\n {4}target: \$\{\{ needs\.prepare\.outputs\.pr_number \}\}\r?\n {4}max: 1\r?\n {4}allowed-events: \[COMMENT\]/);
@@ -133,7 +132,7 @@ test('source reviewers need no hosted tools locally and bind the same report too
         ['architecture-design', 'ghaw-pr-architecture-design', 'Architecture',
             "['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']"],
         ['globalization', 'ghaw-pr-globalization', 'Globalization',
-            "['read', 'search', 'safeoutputs/submit_pull_request_review', 'safeoutputs/report_incomplete']"],
+            "['read', 'search', 'safeoutputs/publish_globalization_review', 'safeoutputs/report_incomplete']"],
     ];
     for (const [profile, workflow, label, hostedTools] of cases) {
         const load = path => fs.readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -163,15 +162,26 @@ test('source reviewers need no hosted tools locally and bind the same report too
 test('the compiled gate rejects failed, non-PR and fork CI events before preparation', () => {
     const condition = job(compiled, 'prepare').match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
     assert.ok(condition);
-    const eligible = new Function('github', `return ${condition};`);
+    const format = (pattern, ...values) => pattern.replace(/\{(\d+)\}/g, (_, i) => values[i]);
+    const eligible = new Function('github', 'format', `return ${condition};`);
+    const common = { repository_id: 1, repository: 'owner/repo', event_name: 'workflow_run',
+        sha: 'trusted', workflow_sha: 'trusted',
+        workflow_ref: 'owner/repo/.github/workflows/ghaw-pr-architecture-design-controller.yml@refs/heads/main' };
     for (const [conclusion, event, id, result] of [
         ['success', 'pull_request', 1, true], ['success', 'pull_request', 2, false],
         ['success', 'push', 1, false], ['failure', 'pull_request', 1, false],
         ['cancelled', 'pull_request', 1, false], [null, 'pull_request', 1, false],
     ]) {
-        assert.equal(eligible({ repository_id: 1,
-            event: { workflow_run: { conclusion, event, head_repository: { id } } } }), result);
+        assert.equal(eligible({ ...common,
+            event: { repository: { default_branch: 'main' }, workflow_run: {
+                conclusion, event, head_repository: { id }, head_branch: 'feature/arbitrary-topic',
+            } } }, format), result);
     }
+    const event = { repository: { default_branch: 'main' }, workflow_run: {
+        conclusion: 'success', event: 'pull_request', head_repository: { id: 1 },
+    } };
+    assert.equal(eligible({ ...common, workflow_ref: common.workflow_ref.replace('@refs/heads/main', '@refs/heads/topic'), event }, format), false);
+    assert.equal(eligible({ ...common, workflow_sha: 'other', event }, format), false);
 });
 
 test('compiled preparation and worker bind the same live PR and CI attempt', async t => {
@@ -378,10 +388,11 @@ test('selected reviewer can report insufficient evidence and the run fails visib
 
 test('only completed PR CI delivers review and branch serialization cannot cancel active inference', () => {
     const trigger = compiled.match(/^on:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
-    assert.ok(trigger);
-    assert.match(trigger, /^ {2}workflow_run:\r?\n(?: {4}#[^\r\n]*\r?\n)* {4}types:\r?\n {6}- completed\r?\n {4}workflows:\r?\n {6}- PR CI\r?$/m);
-    assert.doesNotMatch(trigger, /^ {2}(?:pull_request(?:_target)?|workflow_dispatch):/m);
-    const concurrency = compiled.match(/^concurrency:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
+    assert.match(trigger, /^ {2}workflow_call:/m);
+    assert.doesNotMatch(trigger, /^ {2}(?:pull_request(?:_target)?|workflow_dispatch|workflow_run):/m);
+    assert.match(caller, /^  workflow_run:\r?\n    workflows: \['PR CI'\]\r?\n    types: \[completed\]/m);
+    assert.doesNotMatch(caller, /branches:|secrets: inherit/);
+    const concurrency = caller.match(/^concurrency:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
     assert.ok(concurrency);
     assert.match(concurrency, /cancel-in-progress: false/);
     const group = concurrency.match(/^ {2}group: (.+)$/m)?.[1];
@@ -395,6 +406,39 @@ test('compiled inference steps isolate telemetry while native runner configurati
         assert.ok(inference, `${id} has an inference environment`);
         for (const variable of ['OTEL_EXPORTER_OTLP_HEADERS', 'GH_AW_OTLP_ENDPOINTS', 'GH_AW_OTLP_ALL_HEADERS'])
             assert.match(inference, new RegExp(`${variable}: \\$\\{\\{ '' \\}\\}`));
+    }
+});
+
+test('both reusable review callers forward only the declared default OTLP secrets', () => {
+    const names = ['GH_AW_DEFAULT_OTLP_ENDPOINT', 'GH_AW_DEFAULT_OTLP_HEADERS'];
+    for (const domain of ['architecture-design', 'globalization']) {
+        const read = suffix => fs.readFileSync(new URL(`../../../workflows/ghaw-pr-${domain}${suffix}`, import.meta.url), 'utf8');
+        const call = job(read('-controller.yml'), 'review');
+        const declarations = /^on:\r?\n([\s\S]*?)(?=^\S)/m.exec(read('.lock.yml'))?.[1];
+        assert.ok(declarations);
+        const forwarding = /^    secrets:\r?\n((?:^      .+\r?\n)*)/m.exec(call)?.[1];
+        assert.deepEqual(forwarding?.trim().split(/\r?\n/).map(line => line.trim()),
+            names.map(name => `${name}: \${{ secrets.${name} }}`));
+        for (const name of names) {
+            assert.match(declarations, new RegExp(`^ {6}${name}:\\r?\\n {8}required: false`, 'm'));
+        }
+    }
+});
+
+test('pinned OTLP guard accepts forwarded credentials and rejects an endpoint without headers', {
+    skip: !process.env.SECURITY_GHAW_INSTALLED_ACTIONS,
+}, () => {
+    const check = path.join(process.env.SECURITY_GHAW_INSTALLED_ACTIONS, 'check_otlp_default_credentials.sh');
+    const endpoint = 'https://telemetry.example.invalid';
+    const headers = 'authorization=SYNTHETIC_FIXTURE';
+    for (const [url, credentials, expected] of [['', '', 0], [endpoint, '', 1], [endpoint, headers, 0]]) {
+        const result = spawnSync(process.env.SECURITY_TEST_BASH || 'bash', [check], {
+            encoding: 'utf8',
+            env: { ...process.env, OTEL_EXPORTER_OTLP_ENDPOINT: url, OTEL_EXPORTER_OTLP_HEADERS: credentials },
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status, expected);
+        assert(!`${result.stdout}${result.stderr}`.includes(headers));
     }
 });
 
@@ -483,56 +527,6 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
             assert.ok(published[0].body.includes(`\n\n## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})\n\n${report.body}\n\nWorkflow: https://github.com/example/project/actions/runs/321`));
             assert.match(published[0].body, new RegExp(`^<!-- ghaw-pr-architecture-design -->\\n<!-- reviewed-head: ${expected.head.sha} -->\\n<!-- comparison-base: ${expected.base.sha} -->\\n<!-- review-state: complete -->`));
             assert.equal(consumed, true);
-        }
-    }
-});
-
-test('Globalization publishes an exact-head no-action review only for a complete admitted result', async () => {
-    const lock = fs.readFileSync(new URL('../../../workflows/ghaw-pr-globalization.lock.yml', import.meta.url), 'utf8');
-    const step = job(lock, 'safe_outputs').split(/^      - /m)
-        .find(item => item.startsWith('name: Require one outcome and recheck live opt-in and PR identity'));
-    const execute = new AsyncFunction('github', 'context', 'process', 'require', stepScript(step));
-    const repo = { id: 4, full_name: 'example/project' };
-    const expected = { number: 2, state: 'open', draft: false,
-        base: { sha: 'b'.repeat(40), ref: 'main', repo },
-        head: { sha: 'a'.repeat(40), ref: 'feature', repo } };
-    const context = { payload: { repository: repo }, repo: { owner: 'example', repo: 'project' }, runId: 321 };
-    const require = createRequire(import.meta.url);
-    for (const state of ['clean', 'stale', 'late-stale', 'withdrawn', 'missing', 'incomplete']) {
-        const pr = { ...structuredClone(expected), labels: state === 'withdrawn' ? [] : [{ name: 'globalization-review' }] };
-        if (state === 'stale') pr.head.sha = 'c'.repeat(40);
-        const writes = [];
-        let snapshotRead = 0;
-        const github = {
-            paginate: async () => [{ event: 'labeled', label: { name: 'globalization-review' }, actor: { type: 'User', login: 'owner' } }],
-            rest: {
-                issues: { listEventsForTimeline() {} },
-                repos: { getCollaboratorPermissionLevel: async () => ({ data: { permission: 'write' } }) },
-                pulls: {
-                    get: async () => ({ data: ++snapshotRead > 1 && state === 'late-stale'
-                        ? { ...pr, head: { ...pr.head, sha: 'c'.repeat(40) } } : pr }),
-                    createReview: async review => {
-                        writes.push(review);
-                        return { data: { commit_id: review.commit_id, state: 'COMMENTED' } };
-                    },
-                },
-            },
-        };
-        const environment = { env: { GITHUB_WORKSPACE: workspace, EXPECTED_PULL: JSON.stringify(expected),
-            COMPARISON_BASE: expected.base.sha, GITHUB_RUN_ATTEMPT: '2' } };
-        const items = state === 'missing' ? [] : state === 'incomplete' ? [{ type: 'report_incomplete' }] :
-            [{ type: 'submit_pull_request_review', body: 'No action needed.' }];
-        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }), writeFileSync() {} } : require(module);
-        const pending = execute(github, context, environment, read);
-        if (state === 'clean' || state === 'incomplete') await pending;
-        else await assert.rejects(pending, /stale|opt-in|Missing Globalization/);
-        if (state === 'clean') {
-            assert.equal(writes.length, 1);
-            assert.equal(writes[0].event, 'COMMENT');
-            assert.equal(writes[0].commit_id, expected.head.sha);
-            assert.match(writes[0].body, /<!-- review-state: complete -->\n<!-- gh-aw-review-run: 321:2 -->\n\nNo action needed\.$/);
-        } else {
-            assert.deepEqual(writes, []);
         }
     }
 });

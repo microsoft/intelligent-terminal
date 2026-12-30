@@ -254,8 +254,11 @@ const classify = new (Object.getPrototypeOf(async () => {}).constructor)('contex
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
         jobs = worker["jobs"]
         gate = jobs["publication-admission"]
-        self.assertEqual(["admission", "agent"], gate["needs"])
-        self.assertEqual("needs.agent.result == 'success' && !cancelled()", gate.get("if", "").strip())
+        self.assertEqual({"review-admission", "agent", "detection"}, set(gate["needs"]))
+        for condition in ("needs.agent.result == 'success'", "!cancelled()",
+                          "needs.detection.result == 'success'",
+                          "needs.detection.outputs.detection_success == 'true'"):
+            self.assertIn(condition, gate["if"])
         safe_outputs = jobs["safe_outputs"]["if"]
         self.assertIn("!cancelled()", safe_outputs)
         self.assertIn("needs.detection.result == 'success'", safe_outputs)

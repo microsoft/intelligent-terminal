@@ -27,8 +27,9 @@ function Get-Snapshot([string]$Path, [string]$At = 'head') {
     }
     $spec = '{0}:{1}' -f $revisions[$At], $Path
     if (!$files.ContainsKey($spec)) {
-        $entry = git -C $env:GITHUB_WORKSPACE --literal-pathspecs ls-tree -r $revisions[$At] -- $Path
-        if ($entry -cnotmatch '^100(?:644|755) blob ([a-f0-9]{40})\t') {
+        $entries = @(git -C $env:GITHUB_WORKSPACE --literal-pathspecs ls-tree --full-tree -z $revisions[$At] -- $Path)
+        $entryPattern = '^100(?:644|755) blob ([a-f0-9]{40})\t' + [regex]::Escape($Path) + '\x00$'
+        if ($entries.Count -ne 1 -or $entries[0] -cnotmatch $entryPattern) {
             throw "Expected a regular resource at ${At}: $Path"
         }
         $blob = $Matches[1]
@@ -45,6 +46,20 @@ try {
     $results = foreach ($request in $requests) {
         $at = $request.at ?? 'head'
         $check = $request.check
+        if ($check -ceq 'Read-ResourceValues') {
+            if ($request.keys -isnot [array] -or $request.keys.Count -notin (1..128) -or
+                @($request.keys | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) {
+                throw 'Expected an array of 1 to 128 non-blank resource keys.'
+            }
+            $entries = (Read-LocalizationFile (Get-Snapshot ([string]$request.file) $at)).Entries
+            [ordered]@{
+                input = $request
+                values = @(foreach ($key in $request.keys) {
+                    @{ key = $key; entry = $entries[$key] }
+                })
+            }
+            continue
+        }
         $arguments = if ($check -cin @('Test-ResourceSyntax', 'Test-ResourceEncoding')) {
             @{ File = Get-Snapshot ([string]$request.file) $at }
         } elseif ($check -cin @('Test-RequiredKeys', 'Test-PlaceholderParity', 'Test-LockedContent', 'Test-PseudoLocale')) {

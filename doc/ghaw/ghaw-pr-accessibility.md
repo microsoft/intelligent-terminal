@@ -101,6 +101,10 @@ distinguish missing delivery from a proven unrelated scope. Complete handoffs
 remain evidence if later validation or publication fails. Original-head PR CI
 and the safe-output job remain authoritative for native checks and publication,
 respectively. Native framework session logs need no custom receipts.
+The detector-gated `complete_accessibility_report` job requires exactly one
+normalized completion marker and no collector errors. The marker cannot replace
+the separately validated native report. Missing, duplicate, or mixed normalized
+outcomes cannot advance the checkpoint.
 
 The PR comment starts with **Accessibility · Review**,
 then a bold outcome, Full or Delta coverage and the workflow run link. Expand
@@ -121,7 +125,7 @@ original PR CI head and attempt, not the effect of a suggested change.
 
 ## Maintenance
 
-Use gh-aw v0.87.10; compile and validate `ghaw-pr-accessibility`, and
+Use gh-aw v1.4.8 to compile and validate `ghaw-pr-accessibility`; also validate
 `ghaw-pr-security` after shared-boundary changes. Run:
 
 ```powershell
