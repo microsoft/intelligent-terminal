@@ -432,10 +432,12 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         if ([string]::IsNullOrWhiteSpace($CommandString) -or $Depth -gt 4) { return $false }
         if ($CommandString -match '[;|&<>()$`\\\r\n#]') { return $false }
         $tokens = New-Object 'System.Collections.Generic.List[string]'
-        $quotedFlags = New-Object 'System.Collections.Generic.List[bool]'
+        $assignmentFlags = New-Object 'System.Collections.Generic.List[bool]'
         $current = New-Object System.Text.StringBuilder
         $hasToken = $false
-        $tokenQuoted = $false
+        $prefixHadQuote = $false
+        $sawUnquotedEquals = $false
+        $isAssignment = $false
         $inSingle = $false
         $inDouble = $false
         for ($idx = 0; $idx -lt $CommandString.Length; $idx++) {
@@ -453,24 +455,32 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
             if ($ch -eq [char]"'") {
                 $inSingle = $true
                 $hasToken = $true
-                $tokenQuoted = $true
+                if (-not $sawUnquotedEquals) { $prefixHadQuote = $true }
                 continue
             }
             if ($ch -eq [char]'"') {
                 $inDouble = $true
                 $hasToken = $true
-                $tokenQuoted = $true
+                if (-not $sawUnquotedEquals) { $prefixHadQuote = $true }
                 continue
             }
             if ($ch -eq [char]' ' -or $ch -eq [char]"`t") {
                 if ($hasToken) {
                     $tokens.Add($current.ToString())
-                    $quotedFlags.Add($tokenQuoted)
+                    $assignmentFlags.Add($isAssignment)
                     [void]$current.Clear()
                     $hasToken = $false
-                    $tokenQuoted = $false
+                    $prefixHadQuote = $false
+                    $sawUnquotedEquals = $false
+                    $isAssignment = $false
                 }
                 continue
+            }
+            if ($ch -eq [char]'=' -and -not $sawUnquotedEquals) {
+                $sawUnquotedEquals = $true
+                if (-not $prefixHadQuote -and $current.ToString() -cmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
+                    $isAssignment = $true
+                }
             }
             $hasToken = $true
             [void]$current.Append($ch)
@@ -478,17 +488,16 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
         if ($inSingle -or $inDouble) { return $false }
         if ($hasToken) {
             $tokens.Add($current.ToString())
-            $quotedFlags.Add($tokenQuoted)
+            $assignmentFlags.Add($isAssignment)
         }
         $pos = 0
-        while ($pos -lt $tokens.Count -and
-            (-not $quotedFlags[$pos]) -and
-            $tokens[$pos] -cmatch '^[A-Za-z_][A-Za-z0-9_]*=') {
+        while ($pos -lt $tokens.Count -and $assignmentFlags[$pos]) {
             $pos++
         }
-        if ($pos -lt $tokens.Count -and (-not $quotedFlags[$pos]) -and $tokens[$pos] -ceq 'exec') {
+        # Bash resolves `exec` and its options after quote removal (unlike reserved words).
+        if ($pos -lt $tokens.Count -and $tokens[$pos] -ceq 'exec') {
             $pos++
-            while ($pos -lt $tokens.Count -and (-not $quotedFlags[$pos])) {
+            while ($pos -lt $tokens.Count) {
                 if ($tokens[$pos] -ceq '--') { $pos++; break }
                 if ($tokens[$pos] -ceq '-a') { $pos += 2; continue }
                 if ($tokens[$pos] -cmatch '^-[cl]+$') { $pos++; continue }
