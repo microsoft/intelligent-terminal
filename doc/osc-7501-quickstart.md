@@ -166,7 +166,7 @@ you only want it active in incoming SSH sessions):
 ```
 
 - **Status and duration:** Reports **Active** with a sanitized command label
-  while running, **Error** with the exit code on failure, and **Completed** with
+  while running, **Error** with the exit status on failure, and **Completed** with
   elapsed time when a command runs for at least 2 seconds (override with
   `$Global:Osc7501MinDoneSeconds`).
 - **Noise filtering:** Clears fast commands under the threshold, empty
@@ -174,7 +174,7 @@ you only want it active in incoming SSH sessions):
   does not leave unread or stale badges.
 - **Interactive CLIs and comments:** Skips comment-only lines and interactive
   TUIs or agent CLIs (`copilot`, `claude`, `codex`, `gemini`, `opencode`,
-  `agy`, `pi`, `crush`, `vim`, `ssh`, `tmux`, and custom names in
+  `agy`, `pi`, `crush`, `vim`, `nvim`, `ssh`, `tmux`, and custom names in
   `$Global:Osc7501InteractiveCommands`) so they can report their own status
   without conflict.
 - **SSH isolation:** Emits only `OSC 7501` and `OSC 133;A`/`133;B` prompt

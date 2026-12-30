@@ -167,8 +167,8 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
 
         $interactiveNames = @(
             'copilot', 'claude', 'gemini', 'codex', 'opencode', 'agy',
-            'pi', 'crush', 'vim', 'nano', 'less', 'more', 'ssh',
-            'tmux', 'screen', 'top'
+            'pi', 'crush', 'vim', 'nvim', 'nano', 'less', 'more', 'ssh',
+            'tmux', 'screen', 'top', 'htop', 'btop'
         )
         if ($lowerName -in $interactiveNames) {
             return $true
@@ -200,7 +200,10 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                         $sawNonInteractive = $true
                         continue
                     }
-                    if ($argument -match '^(?i)-(?:c|command|f|file|ec)$' -or
+                    if ($argument -match '^(?i)-(?:c|cwa|ec)$' -or
+                        (__ShellInteg_IsOptionPrefix $argument '-Command' 3) -or
+                        (__ShellInteg_IsOptionPrefix $argument '-CommandWithArgs' 9) -or
+                        (__ShellInteg_IsOptionPrefix $argument '-File' 2) -or
                         (__ShellInteg_IsOptionPrefix $argument '-EncodedCommand' 2)) {
                         $sawBatchTarget = $true
                         break
@@ -208,6 +211,9 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                     if ($argument -match '^(?i)-(?:ep|ex)$' -or
                         (__ShellInteg_IsOptionPrefix $argument '-ExecutionPolicy' 3) -or
                         (__ShellInteg_IsOptionPrefix $argument '-ConfigurationName' 7) -or
+                        (__ShellInteg_IsOptionPrefix $argument '-ConfigurationFile' 15) -or
+                        (__ShellInteg_IsOptionPrefix $argument '-CustomPipeName' 3) -or
+                        (__ShellInteg_IsOptionPrefix $argument '-SettingsFile' 3) -or
                         (__ShellInteg_IsOptionPrefix $argument '-InputFormat' 3) -or
                         (__ShellInteg_IsOptionPrefix $argument '-OutputFormat' 3) -or
                         (__ShellInteg_IsOptionPrefix $argument '-WindowStyle' 2) -or
@@ -245,18 +251,25 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                         }
                         break
                     }
-                    if ($argument -match '^-[A-Za-z]*c$' -or $argument -eq '--command') {
+                    if ($argument -cmatch '^-[A-Za-z]*c$' -or $argument -ceq '--command') {
                         return $false
                     }
-                    if ($argument -match '^-[A-Za-z]*i$') {
+                    if ($lowerName -eq 'fish' -and ($argument -ceq '-C' -or $argument -ceq '--init-command')) {
+                        $i++
+                        continue
+                    }
+                    if ($lowerName -eq 'fish' -and $argument.StartsWith('--init-command=', [StringComparison]::Ordinal)) {
+                        continue
+                    }
+                    if ($argument -cmatch '^-[A-Za-z]*i$') {
                         $sawExplicitInteractive = $true
                         continue
                     }
-                    if ($argument -match '^-[A-Za-z]*s$') {
+                    if ($argument -cmatch '^-[A-Za-z]*s$') {
                         $sawReadStdin = $true
                         continue
                     }
-                    if ($argument -match '^-(?:o|O)$' -or $argument -match '^--[A-Za-z-]+file$') {
+                    if ($argument -cmatch '^-(?:o|O)$' -or $argument -cmatch '^--[A-Za-z-]+file$') {
                         $i++
                         continue
                     }
@@ -294,7 +307,7 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                         }
                         return (__ShellInteg_IsInteractiveInvocation -CommandName $targetName -Arguments $targetArguments -Depth ($Depth + 1))
                     }
-                    if ($argument.StartsWith('-', [StringComparison]::Ordinal)) {
+                    if ($argument -ceq '~' -or $argument.StartsWith('-', [StringComparison]::Ordinal)) {
                         continue
                     }
                     $targetArguments = if (($i + 1) -lt $Arguments.Count) {
@@ -518,6 +531,14 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
                 }
             }
 
+            if ($null -ne $ast.EndBlock) {
+                foreach ($stmt in $ast.EndBlock.Statements) {
+                    if ($stmt -is [System.Management.Automation.Language.ExitStatementAst]) {
+                        return @{ IsCommentOnly = $false; Skip = $true; Label = 'exit' }
+                    }
+                }
+            }
+
             foreach ($commandAst in $foregroundCommands) {
                 if (__ShellInteg_IsInteractiveCommand $commandAst) {
                     $rawName = $commandAst.GetCommandName()
@@ -653,12 +674,17 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
     function Global:__ShellInteg_NewReadLineWrapper {
         param([scriptblock]$__ShellInteg_InnerReadLine)
         return {
+            $__lastSuccess = $?
             if ($Global:__ShellInteg_ReadingLine) {
+                if ($__lastSuccess) { $null = $true }
+                else { Get-Variable '__ShellInteg_NoSuchVariable__' -ErrorAction Ignore }
                 return (& $__ShellInteg_InnerReadLine @args)
             }
             __ShellInteg_Rearm
             $Global:__ShellInteg_ReadingLine = $true
             try {
+                if ($__lastSuccess) { $null = $true }
+                else { Get-Variable '__ShellInteg_NoSuchVariable__' -ErrorAction Ignore }
                 $line = & $__ShellInteg_InnerReadLine @args
             }
             finally {
@@ -714,12 +740,6 @@ if (-not [bool](Get-Variable -Name '__ShellInteg_Osc7501Installed' -Scope Global
 
     function Global:__ShellInteg_EnsureReadLineWrapped {
         if (-not $Global:__ShellInteg_CanInspectErrors) { return }
-        if (-not (Test-Path Function:\PSConsoleHostReadLine) -and
-            $Host.Name -eq 'ConsoleHost' -and
-            -not [Console]::IsInputRedirected -and
-            -not [Console]::IsOutputRedirected) {
-            Import-Module PSReadLine -ErrorAction Ignore
-        }
         if (-not (Test-Path Function:\PSConsoleHostReadLine)) { return }
         $currentReadLine = $function:PSConsoleHostReadLine
         if ($null -eq $currentReadLine) { return }
