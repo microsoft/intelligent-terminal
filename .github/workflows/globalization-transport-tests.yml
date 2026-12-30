@@ -1,0 +1,30 @@
+name: Globalization review transport contracts
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ghaw-pr-globalization.md'
+      - '.github/workflows/ghaw-pr-globalization.lock.yml'
+      - '.github/workflows/globalization-transport-tests.yml'
+      - '.github/scripts/ghaw-pr-globalization/**'
+      - '.github/scripts/shared/pr-review-admission.mjs'
+      - '.github/scripts/shared/review-snapshot.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  globalization-publication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exercise the exact-head generated publisher with a local API sink
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          node --test .github/scripts/ghaw-pr-globalization/tests/publication.test.mjs
