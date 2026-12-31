@@ -125,6 +125,8 @@ Describe 'Feature: History recovery' -Tag 'Feature', 'HistoryRecovery' -Skip:($e
         $mainPath = $main.Path
         @{ mode = 'fail'; spawnChild = $true } | ConvertTo-Json |
             Set-Content -LiteralPath $script:recoveryControl -Encoding utf8
+        $master = Get-WtaMasterPipe -App $app
+        Invoke-Wta -App $app -Arguments @('sessions','refresh','--master',$master,'--json') | Out-Null
         Wait-Until -TimeoutSec 90 -Because 'three failed complete history cycles to pause recovery' -Condition {
             (Get-ItLogText -App $app -Name 'wta-main_master.log' -SinceStart) -match
                 '(?m)^(?=.*automatic history recovery paused)(?=.*custom:pwsh).*$'

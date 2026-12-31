@@ -364,8 +364,14 @@ struct StartupState {
 }
 
 #[derive(Default)]
+struct StartupEntry {
+    state: Arc<AsyncMutex<StartupState>>,
+    retry_epoch: std::sync::atomic::AtomicU64,
+}
+
+#[derive(Default)]
 pub(crate) struct StartupRegistry {
-    states: Mutex<HashMap<String, Arc<AsyncMutex<StartupState>>>>,
+    states: Mutex<HashMap<String, Arc<StartupEntry>>>,
 }
 
 impl StartupRegistry {
@@ -375,7 +381,7 @@ impl StartupRegistry {
     }
 
     pub(crate) async fn lock(&self, key: &str) -> Result<StartupLease> {
-        let state = {
+        let entry = {
             let mut states = self
                 .states
                 .lock()
@@ -383,10 +389,11 @@ impl StartupRegistry {
             Arc::clone(states.entry(key.to_string()).or_default())
         };
         let deadline = tokio::time::Instant::now() + ADMISSION_TIMEOUT;
-        let state = tokio::time::timeout_at(deadline, state.lock_owned())
+        let state = tokio::time::timeout_at(deadline, Arc::clone(&entry.state).lock_owned())
             .await
             .context("another ACP startup operation is still in progress")?;
         Ok(StartupLease {
+            entry,
             state,
             attempt_number: 0,
             dependency_present: false,
@@ -398,22 +405,41 @@ impl StartupRegistry {
     pub(crate) async fn retry(&self, key: &str) -> Result<()> {
         let mut lease = self.lock(key).await?;
         lease.ensure_cleanup()?;
-        lease.state.retry_epoch = lease
+        let next_epoch = lease
             .state
             .retry_epoch
             .checked_add(1)
             .context("ACP startup retry epoch exhausted")?;
+        lease.state.retry_epoch = next_epoch;
+        lease
+            .entry
+            .retry_epoch
+            .store(next_epoch, std::sync::atomic::Ordering::Release);
         lease.state.attempts = 0;
         lease.state.last_failure = None;
         Ok(())
     }
 
+    pub(crate) fn current_retry_epoch(&self, key: &str) -> u64 {
+        let entry = {
+            let states = self
+                .states
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            states.get(key).cloned()
+        };
+        entry.map_or(0, |entry| {
+            entry.retry_epoch.load(std::sync::atomic::Ordering::Acquire)
+        })
+    }
+
     pub(crate) async fn retry_epoch(&self, key: &str) -> Result<u64> {
-        Ok(self.lock(key).await?.retry_epoch())
+        Ok(self.current_retry_epoch(key))
     }
 }
 
 pub(crate) struct StartupLease {
+    entry: Arc<StartupEntry>,
     state: OwnedMutexGuard<StartupState>,
     attempt_number: usize,
     dependency_present: bool,

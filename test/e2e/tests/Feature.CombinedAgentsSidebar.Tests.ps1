@@ -3510,6 +3510,8 @@ Describe 'Feature: combined Agents sidebar' -Tag @('Feature', 'CombinedAgentsSid
         $script:history[1].title = "$script:marker-open-00"
         @{ sessions = $script:history } | ConvertTo-Json -Depth 6 |
             Set-Content -LiteralPath $script:historyPath -Encoding utf8
+        $master = Get-WtaMasterPipe -App $app
+        $null = Invoke-Wta -App $app -Arguments @('sessions', 'refresh', '--master', $master, '--json')
         Wait-Until -TimeoutSec 20 -Because 'master imports an unrelated history identity with the same title as the open tab' -Condition {
             @((Get-CombinedSnapshot).sessions | Where-Object {
                 $_.session_id -eq $script:history[1].sessionId -and $_.title -eq "$script:marker-open-00"

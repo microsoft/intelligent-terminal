@@ -60,8 +60,11 @@ WTA is normally launched **by Windows Terminal**, not by hand. WT spawns one
 `wta-master` singleton (owns the shared agent CLI pool) and one
 `wta-helper` per agent pane (renders this TUI and speaks ACP to master over a
 named pipe). Helpers selecting the same agent identity, source, and command
-share one agent process. Master warms installed, policy-allowed native host agents
-other than Gemini and Antigravity in the background at startup; explicit selections
+share one interactive chat agent process spawned on demand (evicted after 60s
+when unbound and free of live or orphaned routes). Sidebar history discovery
+for installed, policy-allowed native host agents other than Gemini and
+Antigravity runs serially through disposable `wta-history` ACP processes without
+retaining permanent resident processes at startup; explicit chat selections
 remain on-demand. Bare `wta` with
 no subcommand and neither `--master`
 nor `--connect-master` exits with an error — there is no standalone agent / TUI
@@ -217,11 +220,16 @@ nonzero exit with stderr means discovery is unknown/failed, not unavailable.
 
 ### Sidebar Agent sessions
 
-Master discovers installed, policy-allowed Windows-host agents in the background
-as soon as its named pipe is ready, without waiting for the sidebar to open. It checks
-the native agent CLI and required `npx` prerequisite before starting ACP, reuses
-matching connections in the agent pool, and merges each supported `session/list`
-response into the registry. No chat session or prompt is created by discovery.
+Master discovers installed, policy-allowed Windows-host agents serially in the
+background as soon as its named pipe is ready, without waiting for the sidebar
+to open or pre-spawning permanent chat processes. It checks the native agent CLI
+and required `npx` prerequisite before probing ACP via disposable
+`wta-history` processes, merges each supported `session/list` response into the
+registry, and stops idle history processes immediately after cold-start
+discovery (or after 30s of inactivity). Background 5s polling remains active only
+while non-pane CLI sessions, prompted untitled or working agent panes, or
+pending native-pane inference require it; explicit refreshes (`wta sessions
+refresh` or `F5`) query on demand. No chat session or prompt is created by discovery.
 Gemini and Antigravity are excluded before availability checks and ACP startup,
 even when installed and policy-allowed. Explicit chat selections remain supported,
 and sessions already registered by other paths are not filtered out of the sidebar.
@@ -427,10 +435,11 @@ See
 [session tracking](../../doc/specs/hybrid-agent-session-tracking.md) for receipt
 retention and refresh cancellation/backoff behavior.
 
-The warm native-provider chat processes remain in the master pool after History
-closes; the dedicated history processes are also reused while their owning pool
-entry remains live. There is no History-view-specific idle eviction.
-Further refreshes reuse healthy processes,
+Unbound non-`model:` chat processes in the master pool are evicted after 60
+seconds of inactivity (`model:`-scoped entries retire immediately on unbind),
+while dedicated `wta-history` processes stop immediately after cold-start
+discovery when idle or after 30 seconds without active polling demand.
+Further refreshes reuse warm processes while active or respawn them on demand,
 and concurrent windows share one discovery pass. Registry and discovery-status changes notify the sidebar,
 with a 60-second snapshot poll while the view is open in vertical layout as a fallback. Opening the
 view still fetches immediately. Unavailable or failed

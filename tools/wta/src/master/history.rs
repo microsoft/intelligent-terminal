@@ -13,6 +13,12 @@ const MAX_FAILED_CYCLES: usize = 3;
 const MAX_INVENTORY_PAGES: usize = 1024;
 const MAX_INVENTORY_ROWS: usize = 100_000;
 
+#[derive(Debug)]
+pub(super) enum HistoryPollOutcome {
+    Listed(acp::schema::v1::ListSessionsResponse),
+    Unsupported,
+}
+
 #[derive(Clone)]
 pub(super) struct HistoryTarget {
     pub command: String,
@@ -98,7 +104,7 @@ mod tests {
         query: &mut HistoryQuery,
         requests: &mut mpsc::UnboundedReceiver<(Option<String>, PageReply)>,
         response: acp::Result<acp::schema::v1::ListSessionsResponse>,
-    ) -> std::result::Result<acp::schema::v1::ListSessionsResponse, HistoryRefreshFailure> {
+    ) -> std::result::Result<HistoryPollOutcome, HistoryRefreshFailure> {
         let cancelled = tokio_util::sync::CancellationToken::new();
         let mut poll = Box::pin(query.poll(None, &cancelled, false));
         let (_, reply) = tokio::select! {
@@ -142,13 +148,16 @@ mod tests {
                 assert!(query.retry_paused());
                 let (mut replacement, mut requests) = controlled_query();
                 query.process = replacement.process.take();
-                let response = complete_query(
+                let outcome = complete_query(
                     &mut query,
                     &mut requests,
                     Ok(acp::schema::v1::ListSessionsResponse::new(vec![])),
                 )
                 .await
                 .unwrap();
+                let HistoryPollOutcome::Listed(response) = outcome else {
+                    panic!("expected session listing");
+                };
                 assert!(response.sessions.is_empty());
                 assert!(!query.recovery_paused());
                 assert!(!query.retry_paused());
@@ -338,7 +347,10 @@ mod tests {
                     assert_eq!(cursor.as_deref(), Some("third"));
                     third.send(Ok(page("recent-native", None))).unwrap();
                 };
-                let listing = tokio::join!(poll, reply).0.unwrap();
+                let HistoryPollOutcome::Listed(listing) = tokio::join!(poll, reply).0.unwrap()
+                else {
+                    panic!("expected session listing");
+                };
                 assert_eq!(
                     listing
                         .sessions
@@ -448,7 +460,10 @@ mod tests {
                     assert_eq!(cursor, None);
                     first.send(Ok(page("front", Some("second")))).unwrap();
                 };
-                let listing = tokio::join!(poll, reply).0.unwrap();
+                let HistoryPollOutcome::Listed(listing) = tokio::join!(poll, reply).0.unwrap()
+                else {
+                    panic!("expected session listing");
+                };
                 assert_eq!(listing.sessions.len(), 1);
                 assert_eq!(listing.next_cursor.as_deref(), Some("second"));
                 assert!(!query.last_response_complete());
@@ -724,6 +739,143 @@ mod tests {
         assert!(query.poll(Some(&target), &active, false).await.is_err());
         assert!(!query.recovery_paused());
     }
+
+    #[tokio::test]
+    async fn unsupported_session_list_stops_process_without_failing_cycles() {
+        LocalSet::new()
+            .run_until(async {
+                let (client_pipe, agent_pipe) = tokio::io::duplex(8192);
+                let (client_read, client_write) = tokio::io::split(client_pipe);
+                let (agent_read, agent_write) = tokio::io::split(agent_pipe);
+                let builder = acp::Agent
+                    .builder()
+                    .name("unsupported-list-fixture")
+                    .on_receive_request(
+                        |_: acp::schema::v1::InitializeRequest,
+                         responder: acp::Responder<acp::schema::v1::InitializeResponse>,
+                         _cx| async move {
+                            responder.respond(
+                                acp::schema::v1::InitializeResponse::new(
+                                    acp::schema::ProtocolVersion::V1,
+                                )
+                                .agent_info(
+                                    acp::schema::v1::Implementation::new("mock-agent", "1.0.0"),
+                                ),
+                            )
+                        },
+                        acp::on_receive_request!(),
+                    );
+                let (_, agent_io) = conn::spawn_agent(
+                    builder,
+                    conn::byte_streams(agent_write.compat_write(), agent_read.compat()),
+                );
+                let (client, client_io) = conn::spawn_client(
+                    acp::Client.builder().name("wta-history"),
+                    conn::byte_streams(client_write.compat_write(), client_read.compat()),
+                );
+                tokio::task::spawn_local(async move {
+                    let _ = agent_io.await;
+                });
+                tokio::task::spawn_local(async move {
+                    let _ = client_io.await;
+                });
+                let init_resp = client
+                    .initialize(
+                        acp::schema::v1::InitializeRequest::new(acp::schema::ProtocolVersion::V1)
+                            .client_info(acp::schema::v1::Implementation::new(
+                                "wta-history",
+                                env!("CARGO_PKG_VERSION"),
+                            )),
+                    )
+                    .await
+                    .unwrap();
+                let mut process = HistoryProcess::mock(client);
+                process.supports_list = init_resp
+                    .agent_capabilities
+                    .session_capabilities
+                    .list
+                    .is_some();
+                process.agent_info = init_resp.agent_info;
+                let mut query = HistoryQuery {
+                    process: Some(process),
+                    ..Default::default()
+                };
+                let cancelled = tokio_util::sync::CancellationToken::new();
+                let outcome = query.poll(None, &cancelled, false).await.unwrap();
+                assert!(matches!(outcome, HistoryPollOutcome::Unsupported));
+                assert_eq!(
+                    query.last_agent_info().map(|info| info.name.as_str()),
+                    Some("mock-agent")
+                );
+                assert!(query.process.is_none());
+                assert!(!query.recovery_paused());
+                assert_eq!(query.failed_cycles, 0);
+            })
+            .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn evict_if_idle_stops_process_after_ttl_and_skips_in_flight_queries() {
+        LocalSet::new()
+            .run_until(async {
+                let (mut query, mut requests) = controlled_query();
+                let _ = complete_query(&mut query, &mut requests, Ok(page("s1", None)))
+                    .await
+                    .unwrap();
+                assert!(query.process.is_some());
+                assert!(query.last_response_complete());
+
+                tokio::time::advance(Duration::from_secs(29)).await;
+                assert!(!query.evict_if_idle(Duration::from_secs(30)).await.unwrap());
+                assert!(query.process.is_some());
+
+                tokio::time::advance(Duration::from_secs(1)).await;
+                assert!(query.evict_if_idle(Duration::from_secs(30)).await.unwrap());
+                assert!(query.process.is_none());
+                assert!(query.last_response_complete());
+
+                // Verify that a failed idle stop keeps `recycling = true` and retries on the next tick.
+                let (mut failing_idle, mut fail_requests) = controlled_query();
+                let _ = complete_query(&mut failing_idle, &mut fail_requests, Ok(page("s2", None)))
+                    .await
+                    .unwrap();
+                failing_idle.process.as_mut().unwrap().reject_stop = true;
+                tokio::time::advance(Duration::from_secs(30)).await;
+                assert!(failing_idle
+                    .evict_if_idle(Duration::from_secs(30))
+                    .await
+                    .is_err());
+                assert!(failing_idle.recycling);
+                assert!(failing_idle.process.is_some());
+
+                failing_idle.process.as_mut().unwrap().reject_stop = false;
+                assert!(failing_idle
+                    .evict_if_idle(Duration::from_secs(30))
+                    .await
+                    .unwrap());
+                assert!(!failing_idle.recycling);
+                assert!(failing_idle.process.is_none());
+
+                // An in-flight soft-timed-out query must not be evicted even past the TTL.
+                let (mut replacement, mut requests) = controlled_query();
+                query.process = replacement.process.take();
+                let cancelled = tokio_util::sync::CancellationToken::new();
+                let mut poll = Box::pin(query.poll(None, &cancelled, false));
+                let (_, held) = tokio::select! {
+                    request = requests.recv() => request.unwrap(),
+                    result = &mut poll => panic!("missing request: {result:?}"),
+                };
+                tokio::time::advance(Duration::from_secs(5)).await;
+                assert_eq!(poll.await.unwrap_err(), HistoryRefreshFailure::Timeout);
+                tokio::time::advance(Duration::from_secs(35)).await;
+                assert!(!query.evict_if_idle(Duration::from_secs(30)).await.unwrap());
+                assert!(query.process.is_some());
+                assert!(query.in_flight());
+                drop(held);
+                query.stop().await.unwrap();
+            })
+            .await;
+    }
 }
 
 #[derive(Default)]
@@ -765,9 +917,11 @@ pub(super) struct HistoryProcess {
     stderr: AgentStderrLog,
     init_timeout: Duration,
     initialized: bool,
+    pub(super) supports_list: bool,
+    agent_info: Option<acp::schema::v1::Implementation>,
     io: Option<tokio::task::JoinHandle<acp::Result<()>>>,
     #[cfg(test)]
-    reject_stop: bool,
+    pub(super) reject_stop: bool,
 }
 
 impl HistoryProcess {
@@ -781,7 +935,10 @@ impl HistoryProcess {
         .await
         .context(crate::agent_lifecycle::StartupPhase::Preparation)?;
         let mut spawned = crate::protocol::acp::spawn::spawn_history_agent_process(
-            prepared.launch_command.as_deref().unwrap_or(&target.command),
+            prepared
+                .launch_command
+                .as_deref()
+                .unwrap_or(&target.command),
             &target.agent_id,
             &target.source,
             target.provider.spawn_selection(),
@@ -799,6 +956,8 @@ impl HistoryProcess {
             stderr,
             init_timeout: crate::agent_lifecycle::INITIALIZE_TIMEOUT,
             initialized: false,
+            supports_list: false,
+            agent_info: None,
             io: None,
             #[cfg(test)]
             reject_stop: false,
@@ -835,12 +994,12 @@ impl HistoryProcess {
                 acp::schema::v1::InitializeRequest::new(acp::schema::ProtocolVersion::V1)
                     .client_info(acp::schema::v1::Implementation::new("wta-history", env!("CARGO_PKG_VERSION"))),
             )).await.context("history ACP initialize timed out")??;
-            if response.agent_capabilities.session_capabilities.list.is_none() {
-                return Err(anyhow!("history ACP server does not support session/list"));
-            }
+            self.supports_list = response.agent_capabilities.session_capabilities.list.is_some();
+            self.agent_info = response.agent_info;
             self.stderr.mark_initialized();
             self.initialized = true;
             tracing::info!(target: "master_history", agent_id = %target.agent_id, source = %target.source,
+                supports_list = self.supports_list,
                 pid = ?self.child.as_ref().and_then(|child| child.id()), "dedicated history ACP initialized");
             Ok(())
         }.await;
@@ -907,6 +1066,8 @@ impl HistoryProcess {
             stderr: AgentStderrLog::new("history-fixture"),
             init_timeout: Duration::from_secs(15),
             initialized: true,
+            supports_list: true,
+            agent_info: None,
             io: None,
             reject_stop: false,
         }
@@ -980,6 +1141,8 @@ pub(super) struct HistoryQuery {
     recycling: bool,
     wait: AdaptiveWait,
     last_response_complete: bool,
+    last_completed_at: Option<Instant>,
+    last_agent_info: Option<acp::schema::v1::Implementation>,
     failed_cycles: usize,
     cycle_in_progress: bool,
 }
@@ -1011,6 +1174,16 @@ impl HistoryQuery {
         self.last_response_complete
     }
 
+    pub(super) fn has_real_child(&self) -> bool {
+        self.process
+            .as_ref()
+            .is_some_and(|process| process.child.is_some())
+    }
+
+    pub(super) fn last_agent_info(&self) -> Option<&acp::schema::v1::Implementation> {
+        self.last_agent_info.as_ref()
+    }
+
     pub(super) fn recovery_paused(&self) -> bool {
         self.failed_cycles >= MAX_FAILED_CYCLES
     }
@@ -1021,6 +1194,34 @@ impl HistoryQuery {
         }
         self.failed_cycles = 0;
         true
+    }
+
+    pub(super) async fn stop_idle_process(&mut self) -> Result<bool> {
+        if self.in_flight() || self.process.is_none() {
+            return Ok(false);
+        }
+        self.recycling = true;
+        if let Some(process) = &mut self.process {
+            process.stop().await?;
+        }
+        self.process = None;
+        self.recycling = false;
+        Ok(true)
+    }
+
+    pub(super) async fn evict_if_idle(&mut self, idle_ttl: Duration) -> Result<bool> {
+        if self.process.is_none() || self.in_flight() {
+            return Ok(false);
+        }
+        if !self.recycling {
+            let Some(last_completed_at) = self.last_completed_at else {
+                return Ok(false);
+            };
+            if Instant::now().saturating_duration_since(last_completed_at) < idle_ttl {
+                return Ok(false);
+            }
+        }
+        self.stop_idle_process().await
     }
 
     pub async fn stop(&mut self) -> Result<()> {
@@ -1048,7 +1249,7 @@ impl HistoryQuery {
         target: Option<&HistoryTarget>,
         cancelled: &tokio_util::sync::CancellationToken,
         complete_inventory: bool,
-    ) -> std::result::Result<acp::schema::v1::ListSessionsResponse, HistoryRefreshFailure> {
+    ) -> std::result::Result<HistoryPollOutcome, HistoryRefreshFailure> {
         let result = self.poll_inner(target, cancelled, complete_inventory).await;
         if cancelled.is_cancelled() {
             self.cycle_in_progress = false;
@@ -1088,8 +1289,7 @@ impl HistoryQuery {
         target: Option<&HistoryTarget>,
         cancelled: &tokio_util::sync::CancellationToken,
         complete_inventory: bool,
-    ) -> Result<std::result::Result<acp::schema::v1::ListSessionsResponse, HistoryRefreshFailure>>
-    {
+    ) -> Result<std::result::Result<HistoryPollOutcome, HistoryRefreshFailure>> {
         if self.recycling {
             self.stop().await?;
         }
@@ -1130,6 +1330,17 @@ impl HistoryQuery {
                 result = process.initialize(target.ok_or_else(|| anyhow!("history launch target missing"))?) => result?,
             }
             self.recycling = false;
+        }
+        if let Some(process) = &self.process {
+            if process.agent_info.is_some() {
+                self.last_agent_info = process.agent_info.clone();
+            }
+            if process.initialized && !process.supports_list {
+                self.last_response_complete = false;
+                self.stop().await?;
+                self.cycle_in_progress = false;
+                return Ok(Ok(HistoryPollOutcome::Unsupported));
+            }
         }
         if self.pending.is_none() {
             self.last_response_complete = false;
@@ -1231,7 +1442,8 @@ impl HistoryQuery {
             };
             self.wait.success(pending.started.elapsed());
             self.last_response_complete = response.next_cursor.is_none();
-            return Ok(Ok(response));
+            self.last_completed_at = Some(Instant::now());
+            return Ok(Ok(HistoryPollOutcome::Listed(response)));
         }
     }
 }

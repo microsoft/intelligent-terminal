@@ -225,6 +225,18 @@ without a pending native pane retains its existing first-page behavior.
 An incomplete inventory cannot establish uniqueness. First-list evidence is
 retained even if pane admission or source delivery is delayed; known IDs and
 evidence first observed before pane creation still cannot become new launches.
+When polling has been idle for more than 15 seconds, admitting an unbound native
+pane immediately wakes its history worker for a complete inventory. Because SDK
+`updated_at` timestamps reflect recent activity rather than session creation, an
+external session started during the idle gap and still active can report
+`updated_at` at or after pane creation; every session visible until that first
+complete post-gap listing finishes is therefore recorded in `known_raw_ids` as
+baseline only. If all unseen non-`AgentPane` rows in that post-gap baseline precede
+a pane's creation (`updated_at` before pane birth), later prompt submissions in
+that pane still correlate normally; if an unseen non-`AgentPane` row already
+reports `updated_at` at or after pane birth (or lacks a valid timestamp), that
+pane is marked `inference_blocked` so it neither hijacks an external session nor
+stalls or steals from subsequent panes.
 The five-minute launch window bounds query start and provider activity, not
 delivery of a retained slow inventory. A response that finishes later remains
 eligible when its underlying query and activity evidence qualify.
@@ -827,28 +839,33 @@ receipt before it is observed, status is `unknown`; Terminal conservatively keep
 the ID and does not automatically redispatch a potentially completed mutation.
 
 At startup, once its named pipe is ready, master checks policy and local
-native agent CLI and required `npx` prerequisites, then initializes installed
-Windows-host providers through the existing native-provider agent pool. Discovery
+native agent CLI and required `npx` prerequisites, then discovers installed
+Windows-host providers serially through disposable `wta-history` ACP
+processes without populating the interactive chat agent pool. Discovery
 never automatically installs a native agent CLI or starts an interactive login.
 The pinned Claude and Codex ACP adapters are separate from those native CLIs;
 adapter cache presence is not checked. Existing `npx -y` behavior is allowed to
 download and bootstrap an uncached adapter during initial startup or a later
 refresh that starts a provider, so discovery may require network access.
 Each provider lists its own history; no helper or chat session is created.
-Connections stay warm for the lifetime of master,
-including while History is closed. Discovery is asynchronous and single-flight across
-windows, so slow or failed providers do not block existing rows. History synchronization
-preserves live status and pane bindings. WSL/custom sessions already known to the registry
-are still displayed, but this pass does not start WSL distros or unknown custom commands.
-Master refreshes initialized, listing-capable pooled connections every five seconds,
-including already-connected WSL and custom agents. Snapshot reads never perform ACP
-queries; push notifications remain immediate. The 60-second open-view fallback runs
+Idle `wta-history` processes stop immediately after cold-start discovery (or
+after `30s` of inactivity), and unbound non-`model:` chat processes in the
+agent pool are evicted after `60s` idle. Discovery is asynchronous and
+single-flight across windows, so slow or failed providers do not block existing
+rows. History synchronization preserves live status and pane bindings. WSL/custom
+sessions already known to the registry are still displayed, but this pass does
+not start WSL distros or unknown custom commands. Master polls `wta-history`
+sources every five seconds only while active shell or unbound native-pane
+sessions, prompted untitled or working agent panes, custom catalog
+full-inventory walks, or pending native-pane inference require it; untouched
+pre-warmed agent panes do not sustain `5s` polling. Snapshot reads never perform ACP queries; push
+notifications remain immediate. The 60-second open-view fallback runs
 in Sidebar for vertical layout and in the helper for nonvertical layout. The host
 propagates the actual window layout through helper-ready and hot runtime config,
 so layout switches do not require an ACP reconnect.
 Host discovery runs at startup, after confirmed installation, or through the explicit
-`wta sessions refresh` command, not on a timer or ordinary snapshot reads. Opening
-History is not required to establish these connections or load the initial histories.
+`wta sessions refresh` command, not on an unconditional timer or ordinary snapshot
+reads. Opening History is not required to establish initial histories.
 
 - **Claude** (`classify_claude.rs`) — **turn-based, keyed on `stop_reason`**.
   Claude re-writes the same assistant message id several times as it streams

@@ -20,13 +20,18 @@ Agent or human CLI --> wta/wtcli --> COM IProtocolServer --> Windows Terminal
 ```
 
 - **WTA** (`tools/wta/`) is the Rust orchestrator.
-- **ACP** means Agent Client Protocol. `wta-master` owns a pool of agent
-  CLI processes keyed by agent identity, execution source, and command; helpers
-  using the same key share one process and multiplex sessions through it.
-  Installed, policy-allowed native host agents other than Gemini and Antigravity
-  initialize in the background at master startup and remain resident. Gemini and
-  Antigravity are excluded from automatic sidebar discovery; explicit selections
-  initialize on demand.
+- **ACP** means Agent Client Protocol. `wta-master` owns a pool of interactive
+  chat agent CLI processes keyed by agent identity, execution source, and
+  command; helpers using the same key share one process and multiplex sessions
+  through it. Chat processes spawn on demand when a helper binds and idle
+  unbound non-`model:` entries are evicted after 60s. Sidebar history discovery
+  for installed, policy-allowed native host agents other than Gemini and
+  Antigravity runs serially through disposable `wta-history` ACP processes
+  without populating the chat pool; idle history processes stop after cold-start
+  discovery or 30s of inactivity, and background 5s polling runs only while active
+  shell sessions, prompted untitled or working agent panes, or pending
+  native-pane inference require it. Gemini and Antigravity are excluded from
+  automatic sidebar discovery; explicit selections initialize on demand.
 - **WT Protocol** is the terminal-control boundary. `wtcli.exe` activates
   `IProtocolServer` through the package COM registration.
 - **Session MCP** exposes `run_command_in_current_shell`, `create_workspace`,

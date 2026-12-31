@@ -1332,34 +1332,72 @@ fn discovery_retry_epoch_changes_only_for_explicit_new_cycles() {
     assert_eq!(retry.retry_epoch, 1);
 }
 
-#[tokio::test(flavor = "current_thread")]
+#[tokio::test(start_paused = true)]
 async fn discovery_rejects_failure_from_before_external_retry() {
-    let state = make_state();
-    let key = agent_cmd_key(
-        &crate::agent_registry::build_acp_command("copilot", None),
-        Some("copilot"),
-        &crate::agent_source::AgentSource::Host,
-    );
-    let result = refresh_host_history_agents_with(&state, &["copilot"], |_, _| {
-        let registry = Arc::clone(&state.startup_registry);
-        let key = key.clone();
-        async move {
-            let failure = crate::agent_lifecycle::StartupFailure::from_error(
-                &anyhow!("old attempt"),
-                3,
-                None,
-                false,
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
             );
-            registry.retry(&key).await?;
-            Err::<Arc<AgentCli>, _>(failure.into())
-        }
-    })
-    .await;
-    assert!(!result);
-    let retries = state.history_discovery_retries.lock().await;
-    assert_eq!(retries[&key].retry_epoch, 1);
-    assert_eq!(retries[&key].failures, 0);
-    assert!(retries[&key].retry_due());
+            let registry = Arc::clone(&state.startup_registry);
+            let key_clone = key.clone();
+            let attempts = Arc::new(AtomicUsize::new(0));
+            let attempts_clone = Arc::clone(&attempts);
+            let gate = history_query_with_handler(move || {
+                let registry = Arc::clone(&registry);
+                let key = key_clone.clone();
+                let attempts = Arc::clone(&attempts_clone);
+                async move {
+                    let n = attempts.fetch_add(1, Ordering::SeqCst);
+                    if n == 2 {
+                        registry
+                            .retry(&key)
+                            .await
+                            .map_err(|_| acp::Error::internal_error())?;
+                    }
+                    Err(acp::Error::internal_error())
+                }
+            });
+            state.history_queries.lock().await.insert(key.clone(), gate);
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Reach the 3rd failure cycle, bumping startup_registry retry epoch mid-flight on attempt #3.
+            assert!(!refresh_history_subject(&state, &source.history_subject())
+                .await
+                .is_some());
+            tokio::time::advance(std::time::Duration::from_secs(5)).await;
+            assert!(!refresh_history_subject(&state, &source.history_subject())
+                .await
+                .is_some());
+            tokio::time::advance(std::time::Duration::from_secs(10)).await;
+            let result = refresh_host_history_agents(&state, &["copilot"]).await;
+            assert!(!result);
+            assert_eq!(attempts.load(Ordering::SeqCst), 3);
+            let retries = state.history_discovery_retries.lock().await;
+            assert_eq!(retries[&key].retry_epoch, 1);
+            assert_eq!(retries[&key].failures, 0);
+            assert!(retries[&key].retry_due());
+            assert!(!source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+        })
+        .await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -4744,6 +4782,7 @@ fn make_state_with_options(
     Arc::new(MasterStateInner {
         startup_registry: Arc::new(crate::agent_lifecycle::StartupRegistry::default()),
         native_observation_receiver_generation,
+        wt: None,
         native_observation_listener_ready: std::sync::atomic::AtomicBool::new(false),
         session_lifecycle_gates: Mutex::new(SessionLifecycleGateTable::default()),
         pending_sidebar_resumes: std::sync::Mutex::new(HashMap::new()),
@@ -4757,13 +4796,18 @@ fn make_state_with_options(
         session_activation_receipts: Mutex::new(HashMap::new()),
         helper_ext_subscribers: Mutex::new(HashMap::new()),
         agent_authentication: Mutex::new(HashMap::new()),
-        wt: None,
         agents: Mutex::new(HashMap::new()),
+        agent_unbound_since: Mutex::new(HashMap::new()),
+        history_sources: Mutex::new(HashMap::new()),
+        prompted_agent_pane_sessions: Mutex::new(HashMap::new()),
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
+        history_discovery_full_requested: std::sync::atomic::AtomicBool::new(false),
+        history_discovery_pending_steps: std::sync::atomic::AtomicUsize::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
         history_discovery_retries: Mutex::new(HashMap::new()),
         history_queries: Mutex::new(HashMap::new()),
+        wsl_distro_probe: Mutex::new(None),
         history_status: watch::channel(crate::session_registry::HistoryLoadStatus::Loading.into())
             .0,
         history_status_gate: Mutex::new(()),
@@ -15624,7 +15668,9 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
                 window_id: 44,
                 activation_id: "focus-bound-pane".into(),
             };
-            let focus_response = handle_session_activate(&state, &after_binding).await.unwrap();
+            let focus_response = handle_session_activate(&state, &after_binding)
+                .await
+                .unwrap();
             let focus_receipt = parse_session_activate_response(&focus_response.0).unwrap();
             assert!(focus_receipt.accepted);
             assert_eq!(focus_receipt.action, "focus");
@@ -15642,12 +15688,14 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn sidebar_resume_com_start_releases_ambiguous_reservation_for_retry() {
-    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin};
+    use crate::agent_sessions::{
+        AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin,
+    };
     use crate::session_registry::{
         parse_session_activate_response, SessionActivateParams, SessionIdentity, SessionInfo,
     };
-    use std::sync::Mutex as StdMutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex as StdMutex;
     use std::time::Duration;
 
     let _resolver = mock_native_delegate_executables();
@@ -16066,17 +16114,31 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
                 if location.is_wsl() {
                     assert!(response.launched);
                     assert_eq!(calls.len(), 1);
-                    assert_eq!(calls[0].1["wsl_cli_resume"]["session_id"], "antigravity-history");
-                    let row = state.registry.lookup_identity(&params.identity).await.unwrap();
+                    assert_eq!(
+                        calls[0].1["wsl_cli_resume"]["session_id"],
+                        "antigravity-history"
+                    );
+                    let row = state
+                        .registry
+                        .lookup_identity(&params.identity)
+                        .await
+                        .unwrap();
                     assert_eq!(row.status, Some(AgentStatus::Historical));
-                    assert!(row.pane_session_id.is_none(), "the receipt cannot bind this row");
-                    handle_master_wt_event(&state, serde_json::json!({
-                        "method": "pane_disposed",
-                        "params": {
-                            "window_id": "42",
-                            "resume_content_id": 77,
-                        },
-                    })).await;
+                    assert!(
+                        row.pane_session_id.is_none(),
+                        "the receipt cannot bind this row"
+                    );
+                    handle_master_wt_event(
+                        &state,
+                        serde_json::json!({
+                            "method": "pane_disposed",
+                            "params": {
+                                "window_id": "42",
+                                "resume_content_id": 77,
+                            },
+                        }),
+                    )
+                    .await;
                     assert!(state.pending_sidebar_resumes.lock().unwrap().is_empty());
                     assert!(
                         command.contains("exec '/home/u/.local/bin/antigravity' '--conversation' 'antigravity-history'"),
@@ -16117,7 +16179,9 @@ async fn sidebar_antigravity_wsl_resume_reserves_before_lookup_and_rechecks_afte
     row.cli_source = Some(CliSource::Antigravity);
     row.provider_id = Some("antigravity".into());
     row.origin = Some(SessionOrigin::Unknown);
-    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.location = SessionLocation::Wsl {
+        distro: "Ubuntu".into(),
+    };
     row.status = Some(AgentStatus::Historical);
     let identity = SessionIdentity::from_info(&row);
     let params = SessionActivateParams {
@@ -16130,7 +16194,8 @@ async fn sidebar_antigravity_wsl_resume_reserves_before_lookup_and_rechecks_afte
     let started = Arc::new(tokio::sync::Notify::new());
     let ready = Arc::new(tokio::sync::Notify::new());
     let _pause = crate::coordinator::pause_wsl_delegate_lookup(started.clone(), ready.clone());
-    let _executable = crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
+    let _executable =
+        crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
     let early = tokio::select! {
         biased;
         _ = started.notified() => panic!("invalid cwd started WSL lookup"),
@@ -16142,20 +16207,31 @@ async fn sidebar_antigravity_wsl_resume_reserves_before_lookup_and_rechecks_afte
     state.registry.upsert(row).await;
     let interrupt = async {
         started.notified().await;
-        let duplicate = execute_session_activation(&state, &SessionActivateParams {
-            activation_id: "lookup-duplicate".into(),
-            window_id: 43,
-            ..params.clone()
-        }).await;
+        let duplicate = execute_session_activation(
+            &state,
+            &SessionActivateParams {
+                activation_id: "lookup-duplicate".into(),
+                window_id: 43,
+                ..params.clone()
+            },
+        )
+        .await;
         assert!(duplicate.detail.unwrap().contains("already being resumed"));
         let gate = session_lifecycle_gate(&state, &identity.session_id).await;
         let _guard = gate.lock().await;
-        assert!(state.registry.assign_resume_pane_identity(&identity, "hook-won".into()).await);
+        assert!(
+            state
+                .registry
+                .assign_resume_pane_identity(&identity, "hook-won".into())
+                .await
+        );
         ready.notify_one();
     };
     let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         tokio::join!(execute_session_activation(&state, &params), interrupt)
-    }).await.expect("duplicate must not start a second WSL lookup");
+    })
+    .await
+    .expect("duplicate must not start a second WSL lookup");
 
     assert!(result.accepted);
     assert_eq!(result.action, "focus");
@@ -16168,13 +16244,21 @@ async fn sidebar_antigravity_wsl_resume_reserves_before_lookup_and_rechecks_afte
 
 #[tokio::test(flavor = "current_thread")]
 async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledged_launches() {
-    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin};
-    use crate::session_registry::{SessionActivateParams, SessionActivationState, SessionIdentity, SessionInfo};
+    use crate::agent_sessions::{
+        AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin,
+    };
+    use crate::session_registry::{
+        SessionActivateParams, SessionActivationState, SessionIdentity, SessionInfo,
+    };
 
     struct WslResumeTransport(std::sync::Mutex<Vec<String>>);
     #[async_trait::async_trait]
     impl crate::shell::wt_channel::WtChannel for WslResumeTransport {
-        async fn request(&self, method: &str, params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+        async fn request(
+            &self,
+            method: &str,
+            params: serde_json::Value,
+        ) -> anyhow::Result<serde_json::Value> {
             let mut calls = self.0.lock().unwrap();
             calls.push(method.into());
             if method == "focus_pane" {
@@ -16186,8 +16270,16 @@ async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledg
                 }
                 return Ok(serde_json::Value::Null);
             }
-            assert_eq!(params["wsl_cli_resume"]["session_id"], "missing-resume-pane");
-            Err(crate::shell::wt_channel::WtcliOneShotError::Wait(std::io::Error::other("receipt lost")).into())
+            assert_eq!(
+                params["wsl_cli_resume"]["session_id"],
+                "missing-resume-pane"
+            );
+            Err(
+                crate::shell::wt_channel::WtcliOneShotError::Wait(std::io::Error::other(
+                    "receipt lost",
+                ))
+                .into(),
+            )
         }
         fn is_available(&self) -> bool {
             true
@@ -16195,11 +16287,16 @@ async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledg
     }
     let wt = Arc::new(WslResumeTransport(Default::default()));
     let state = make_state_with_wt(wt.clone());
-    let mut row = SessionInfo::new(SessionId::new("missing-resume-pane"), "/home/u/project".into());
+    let mut row = SessionInfo::new(
+        SessionId::new("missing-resume-pane"),
+        "/home/u/project".into(),
+    );
     row.cli_source = Some(CliSource::Antigravity);
     row.provider_id = Some("antigravity".into());
     row.origin = Some(SessionOrigin::Unknown);
-    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.location = SessionLocation::Wsl {
+        distro: "Ubuntu".into(),
+    };
     row.status = Some(AgentStatus::Historical);
     let identity = SessionIdentity::from_info(&row);
     let mut params = SessionActivateParams {
@@ -16211,7 +16308,8 @@ async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledg
     {
         let started = Arc::new(tokio::sync::Notify::new());
         let _pause = crate::coordinator::pause_wsl_delegate_lookup(
-            started.clone(), Arc::new(tokio::sync::Notify::new()),
+            started.clone(),
+            Arc::new(tokio::sync::Notify::new()),
         );
         let result = tokio::select! {
             biased;
@@ -16231,7 +16329,8 @@ async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledg
         assert_eq!(wt.0.lock().unwrap().len(), 2);
     }
 
-    let _executable = crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
+    let _executable =
+        crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
     params.activation_id = "missing-pane-receipt".into();
     let result = execute_session_activation(&state, &params).await;
     assert_eq!(result.state, SessionActivationState::Unknown);
@@ -16244,19 +16343,28 @@ async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledg
     assert!(duplicate.detail.unwrap().contains("already being resumed"));
     assert_eq!(wt.0.lock().unwrap().len(), 4);
 
-    let (applied, _) = apply_master_session_event(&state, SessionEvent::SessionStarted {
-        key: identity.session_id.to_string(),
-        cli_source: CliSource::Antigravity,
-        pane_session_id: "hook-confirmed".into(),
-        cwd: row.cwd.clone(),
-        title: "resumed".into(),
-    }, false, row.location).await;
+    let (applied, _) = apply_master_session_event(
+        &state,
+        SessionEvent::SessionStarted {
+            key: identity.session_id.to_string(),
+            cli_source: CliSource::Antigravity,
+            pane_session_id: "hook-confirmed".into(),
+            cwd: row.cwd.clone(),
+            title: "resumed".into(),
+        },
+        false,
+        row.location,
+    )
+    .await;
     assert!(applied);
     assert!(state.pending_sidebar_resumes.lock().unwrap().is_empty());
     params.activation_id = "focus-after-hook".into();
     let focused = execute_session_activation(&state, &params).await;
     assert_eq!(focused.action, "focus");
-    assert_eq!(wt.0.lock().unwrap().last().map(String::as_str), Some("focus_pane"));
+    assert_eq!(
+        wt.0.lock().unwrap().last().map(String::as_str),
+        Some("focus_pane")
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -16267,11 +16375,15 @@ async fn sidebar_wsl_resume_tracks_disposal_across_transfer_and_connection_resta
     let mut state = make_state();
     let inner = Arc::get_mut(&mut state).unwrap();
     inner.native_observation_receiver_generation = Some(7);
-    inner.native_observation_listener_ready.store(true, std::sync::atomic::Ordering::Release);
+    inner
+        .native_observation_listener_ready
+        .store(true, std::sync::atomic::Ordering::Release);
     let mut row = SessionInfo::new(SessionId::new("read-and-close"), "/home/u/project".into());
     row.cli_source = Some(CliSource::Antigravity);
     row.provider_id = Some("antigravity".into());
-    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.location = SessionLocation::Wsl {
+        distro: "Ubuntu".into(),
+    };
     row.status = Some(AgentStatus::Historical);
     let params = SessionActivateParams {
         identity: SessionIdentity::from_info(&row),
@@ -16283,12 +16395,14 @@ async fn sidebar_wsl_resume_tracks_disposal_across_transfer_and_connection_resta
     let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     let other_pane = "11111111-2222-3333-4444-555555555555";
     let replacement = "99999999-8888-7777-6666-555555555555";
-    let event = |method, state, window: Option<&str>, pane, content| serde_json::json!({
-        "method": method, "params": {
-            "state": state, "window_id": window, "pane_id": pane, "receiver_generation": 7,
-            "resume_content_id": content,
-        },
-    });
+    let event = |method, state, window: Option<&str>, pane, content| {
+        serde_json::json!({
+            "method": method, "params": {
+                "state": state, "window_id": window, "pane_id": pane, "receiver_generation": 7,
+                "resume_content_id": content,
+            },
+        })
+    };
     let reservation = reserve_sidebar_resume(&state, &params).unwrap();
     reservation.track_close();
     reservation.acknowledge_resume_content(Some(77));
@@ -16298,10 +16412,22 @@ async fn sidebar_wsl_resume_tracks_disposal_across_transfer_and_connection_resta
         wrong_receiver,
         event("connection_state", "failed", Some("42"), pane, Some(77)),
         event("connection_state", "closed", Some("43"), pane, Some(77)),
-        event("connection_state", "connected", Some("43"), replacement, Some(77)),
+        event(
+            "connection_state",
+            "connected",
+            Some("43"),
+            replacement,
+            Some(77),
+        ),
         event("pane_disposed", "", Some("43"), other_pane, Some(78)),
         event("pane_disposed", "", Some("43"), pane, None),
-        event("agent_event", "pane_disposed", Some("43"), replacement, Some(77)),
+        event(
+            "agent_event",
+            "pane_disposed",
+            Some("43"),
+            replacement,
+            Some(77),
+        ),
     ] {
         handle_master_wt_event(&state, event).await;
         assert!(reservation.is_current());
@@ -16310,23 +16436,39 @@ async fn sidebar_wsl_resume_tracks_disposal_across_transfer_and_connection_resta
     handle_master_wt_event(
         &state,
         event("pane_disposed", "", Some("43"), replacement, Some(77)),
-    ).await;
+    )
+    .await;
     assert!(!reservation.is_current());
 
     // The close can be delivered before the acknowledgement.
     let reservation = reserve_sidebar_resume(&state, &params).unwrap();
     reservation.track_close();
-    handle_master_wt_event(&state, event("pane_disposed", "", Some("42"), pane, Some(77))).await;
+    handle_master_wt_event(
+        &state,
+        event("pane_disposed", "", Some("42"), pane, Some(77)),
+    )
+    .await;
     assert!(reservation.is_current());
     reservation.acknowledge_resume_content(Some(77));
     assert!(!reservation.is_current());
 
     let reservation = reserve_sidebar_resume(&state, &params).unwrap();
     reservation.track_close();
-    handle_master_wt_event(&state, event("pane_disposed", "", Some("42"), pane, Some(77))).await;
+    handle_master_wt_event(
+        &state,
+        event("pane_disposed", "", Some("42"), pane, Some(77)),
+    )
+    .await;
     reservation.acknowledge_resume_content(None);
-    assert!(reservation.is_current(), "disposal without an acknowledgement cannot allow retry");
-    let row = state.registry.lookup_identity(&params.identity).await.unwrap();
+    assert!(
+        reservation.is_current(),
+        "disposal without an acknowledgement cannot allow retry"
+    );
+    let row = state
+        .registry
+        .lookup_identity(&params.identity)
+        .await
+        .unwrap();
     assert_eq!(row.status, Some(AgentStatus::Historical));
     assert!(row.pane_session_id.is_none());
 }
@@ -16842,6 +16984,7 @@ fn make_state_with_wt(wt: Arc<dyn crate::shell::wt_channel::WtChannel>) -> Arc<M
     Arc::new(MasterStateInner {
         startup_registry: Arc::new(crate::agent_lifecycle::StartupRegistry::default()),
         native_observation_receiver_generation: None,
+        wt: Some(wt),
         native_observation_listener_ready: std::sync::atomic::AtomicBool::new(false),
         session_lifecycle_gates: Mutex::new(SessionLifecycleGateTable::default()),
         pending_sidebar_resumes: std::sync::Mutex::new(HashMap::new()),
@@ -16855,13 +16998,18 @@ fn make_state_with_wt(wt: Arc<dyn crate::shell::wt_channel::WtChannel>) -> Arc<M
         session_activation_receipts: Mutex::new(HashMap::new()),
         helper_ext_subscribers: Mutex::new(HashMap::new()),
         agent_authentication: Mutex::new(HashMap::new()),
-        wt: Some(wt),
         agents: Mutex::new(HashMap::new()),
+        agent_unbound_since: Mutex::new(HashMap::new()),
+        history_sources: Mutex::new(HashMap::new()),
+        prompted_agent_pane_sessions: Mutex::new(HashMap::new()),
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
+        history_discovery_full_requested: std::sync::atomic::AtomicBool::new(false),
+        history_discovery_pending_steps: std::sync::atomic::AtomicUsize::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
         history_discovery_retries: Mutex::new(HashMap::new()),
         history_queries: Mutex::new(HashMap::new()),
+        wsl_distro_probe: Mutex::new(None),
         history_status: watch::channel(crate::session_registry::HistoryLoadStatus::Loading.into())
             .0,
         history_status_gate: Mutex::new(()),
@@ -17919,62 +18067,53 @@ async fn sidebar_history_discovery_isolates_failed_and_unsupported_agents() {
 
 #[tokio::test(start_paused = true)]
 async fn sidebar_history_startup_retry_recovers_without_respawning_healthy_agents() {
-    use crate::agent_sessions::CliSource;
     use crate::session_registry::HistoryLoadStatus;
     use std::sync::atomic::{AtomicUsize, Ordering};
     tokio::task::LocalSet::new()
         .run_until(async {
             for history_ids in [Vec::new(), vec!["recovered-history"]] {
                 let state = make_state();
-                let healthy =
-                    add_sidebar_listing_agent(&state, CliSource::Claude, &["healthy-history"])
-                        .await;
-                let mut recovering = listing_agent(CliSource::Copilot, &history_ids);
-                Arc::get_mut(&mut recovering).unwrap().cmd_key = agent_cmd_key(
-                    &crate::agent_registry::build_acp_command("copilot", None),
+                let claude_cmd = crate::agent_registry::build_acp_command("claude", None);
+                let claude_key = agent_cmd_key(
+                    &claude_cmd,
+                    Some("claude"),
+                    &crate::agent_source::AgentSource::Host,
+                );
+                state.history_queries.lock().await.insert(
+                    claude_key,
+                    history_query_with_handler(|| async {
+                        Ok(vec![history_row("healthy-history", "Healthy")])
+                    }),
+                );
+
+                let copilot_cmd = crate::agent_registry::build_acp_command("copilot", None);
+                let copilot_key = agent_cmd_key(
+                    &copilot_cmd,
                     Some("copilot"),
                     &crate::agent_source::AgentSource::Host,
                 );
                 let failed_attempts = Arc::new(AtomicUsize::new(0));
-                let healthy_spawns = Arc::new(AtomicUsize::new(0));
-                let initialize = |command: String, id: String| {
-                    let state = Arc::clone(&state);
-                    let agent = if id == "copilot" {
-                        Arc::clone(&recovering)
-                    } else {
-                        Arc::clone(&healthy)
-                    };
-                    let failed_attempts = Arc::clone(&failed_attempts);
-                    let healthy_spawns = Arc::clone(&healthy_spawns);
-                    async move {
-                        let key = agent_cmd_key(
-                            &command,
-                            Some(&id),
-                            &crate::agent_source::AgentSource::Host,
-                        );
-                        acquire_agent_from_pool(&state, &key, |_| {
-                            let agent = Arc::clone(&agent);
-                            let failed_attempts = Arc::clone(&failed_attempts);
-                            let healthy_spawns = Arc::clone(&healthy_spawns);
-                            let is_copilot = id == "copilot";
-                            async move {
-                                if is_copilot {
-                                    if failed_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
-                                        return Err(anyhow!("mock initialize timeout"));
-                                    }
-                                } else {
-                                    healthy_spawns.fetch_add(1, Ordering::SeqCst);
-                                }
-                                Ok(agent)
+                let failed_clone = Arc::clone(&failed_attempts);
+                let rows_to_return: Vec<acp::schema::v1::SessionInfo> = history_ids
+                    .iter()
+                    .map(|id| history_row(id, "Recovered"))
+                    .collect();
+                state.history_queries.lock().await.insert(
+                    copilot_key,
+                    history_query_with_handler(move || {
+                        let failed_clone = Arc::clone(&failed_clone);
+                        let rows_to_return = rows_to_return.clone();
+                        async move {
+                            if failed_clone.fetch_add(1, Ordering::SeqCst) == 0 {
+                                Err(acp::Error::internal_error())
+                            } else {
+                                Ok(rows_to_return)
                             }
-                        })
-                        .await
-                    }
-                };
-                assert!(
-                    !refresh_host_history_agents_with(&state, &["copilot", "claude"], &initialize)
-                        .await
+                        }
+                    }),
                 );
+
+                assert!(!refresh_host_history_agents(&state, &["copilot", "claude"]).await);
                 publish_history_sync_status(&state).await;
                 assert_eq!(
                     state.history_status.borrow().status,
@@ -17982,7 +18121,10 @@ async fn sidebar_history_startup_retry_recovers_without_respawning_healthy_agent
                     "one healthy agent keeps initialization failures out of the sidebar UX"
                 );
                 assert!(!state.history_discovery_errors.lock().await.is_empty());
-                assert_eq!(state.agents.lock().await.len(), 1);
+                assert!(
+                    state.agents.lock().await.is_empty(),
+                    "discovery must not populate the interactive chat pool"
+                );
                 let snapshot = handle_sessions_list(&state, None, &Default::default())
                     .await
                     .unwrap();
@@ -17995,16 +18137,10 @@ async fn sidebar_history_startup_retry_recovers_without_respawning_healthy_agent
                 );
                 retry_failed_host_history_discovery(&state).await;
                 assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
-                assert!(
-                    !refresh_host_history_agents_with(&state, &["copilot", "claude"], &initialize)
-                        .await
-                );
+                assert!(!refresh_host_history_agents(&state, &["copilot", "claude"]).await);
                 assert_eq!(failed_attempts.load(Ordering::SeqCst), 1);
                 tokio::time::advance(std::time::Duration::from_secs(5)).await;
-                assert!(
-                    refresh_host_history_agents_with(&state, &["copilot", "claude"], &initialize)
-                        .await
-                );
+                assert!(refresh_host_history_agents(&state, &["copilot", "claude"]).await);
                 publish_history_sync_status(&state).await;
                 assert_eq!(
                     state.history_status.borrow().status,
@@ -18014,11 +18150,7 @@ async fn sidebar_history_startup_retry_recovers_without_respawning_healthy_agent
                 assert!(state.history_discovery_errors.lock().await.is_empty());
                 assert_eq!(state.registry.snapshot().await.len(), 1 + history_ids.len());
                 assert_eq!(failed_attempts.load(Ordering::SeqCst), 2);
-                assert_eq!(healthy_spawns.load(Ordering::SeqCst), 0);
-                assert!(
-                    refresh_host_history_agents_with(&state, &["copilot", "claude"], &initialize)
-                        .await
-                );
+                assert!(refresh_host_history_agents(&state, &["copilot", "claude"]).await);
                 assert_eq!(failed_attempts.load(Ordering::SeqCst), 2);
             }
         })
@@ -18072,27 +18204,23 @@ async fn sidebar_history_stops_scheduling_an_exhausted_startup_target() {
     tokio::task::LocalSet::new()
         .run_until(async {
             let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
             let key = agent_cmd_key(
-                &crate::agent_registry::build_acp_command("copilot", None),
+                &command,
                 Some("copilot"),
                 &crate::agent_source::AgentSource::Host,
             );
-            let calls = AtomicUsize::new(0);
-            let initialize = |_: String, _: String| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                let state = Arc::clone(&state);
-                let key = key.clone();
-                async move {
-                    acquire_agent_from_pool(&state, &key, |_| async {
-                        Err(anyhow!("controlled startup failure"))
-                    })
-                    .await
-                }
-            };
+            let calls = Arc::new(AtomicUsize::new(0));
+            let calls_clone = Arc::clone(&calls);
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(move || {
+                    calls_clone.fetch_add(1, Ordering::SeqCst);
+                    async { Err(acp::Error::internal_error()) }
+                }),
+            );
             for _ in 0..3 {
-                assert!(
-                    !refresh_host_history_agents_with(&state, &["copilot"], &initialize,).await
-                );
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
                 tokio::time::advance(std::time::Duration::from_secs(120)).await;
             }
             assert!(
@@ -18100,11 +18228,25 @@ async fn sidebar_history_stops_scheduling_an_exhausted_startup_target() {
                 "a saturated startup budget must not remain on the background retry timer"
             );
             for _ in 0..2 {
-                assert!(
-                    !refresh_host_history_agents_with(&state, &["copilot"], &initialize,).await
-                );
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
             }
             assert_eq!(calls.load(Ordering::SeqCst), 3);
+            state.startup_registry.retry(&key).await.unwrap();
+            retry_failed_host_history_discovery(&state).await;
+            assert!(state.history_discovery_retries.lock().await[&key].retry_due());
+            let source = state.history_sources.lock().await[&key].clone();
+            {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                assert!(!refresh.query.recovery_paused());
+                let calls_clone = Arc::clone(&calls);
+                let fresh = history_query_with_handler(move || {
+                    calls_clone.fetch_add(1, Ordering::SeqCst);
+                    async { Err(acp::Error::internal_error()) }
+                });
+                refresh.query.process = fresh.lock().await.query.process.take();
+            }
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
+            assert_eq!(calls.load(Ordering::SeqCst), 4);
         })
         .await;
 }
@@ -18115,27 +18257,32 @@ async fn sidebar_history_startup_retry_stops_after_three_failures_without_implic
     tokio::task::LocalSet::new()
         .run_until(async {
             let state = make_state();
-            let attempts = AtomicUsize::new(0);
-            let initialize = |_: String, _: String| {
-                attempts.fetch_add(1, Ordering::SeqCst);
-                async { Err(anyhow!("mock initialization failure")) }
-            };
+            let attempts = Arc::new(AtomicUsize::new(0));
+            let attempts_clone = Arc::clone(&attempts);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
             let key = agent_cmd_key(
-                &crate::agent_registry::build_acp_command("copilot", None),
+                &command,
                 Some("copilot"),
                 &crate::agent_source::AgentSource::Host,
             );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(move || {
+                    attempts_clone.fetch_add(1, Ordering::SeqCst);
+                    async { Err(acp::Error::internal_error()) }
+                }),
+            );
             for (index, delay) in [5, 10].into_iter().enumerate() {
-                assert!(!refresh_host_history_agents_with(&state, &["copilot"], &initialize).await);
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
                 assert_eq!(attempts.load(Ordering::SeqCst), index + 1);
                 let expected = tokio::time::Instant::now() + std::time::Duration::from_secs(delay);
                 assert_eq!(
                     state.history_discovery_retries.lock().await[&key].next_refresh_at,
                     Some(expected)
                 );
-                assert!(!refresh_host_history_agents_with(&state, &["copilot"], &initialize).await);
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
                 tokio::time::advance(std::time::Duration::from_secs(delay - 1)).await;
-                assert!(!refresh_host_history_agents_with(&state, &["copilot"], &initialize).await);
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
                 assert_eq!(attempts.load(Ordering::SeqCst), index + 1);
                 assert_eq!(
                     state.history_discovery_errors.lock().await.get(&key),
@@ -18143,9 +18290,9 @@ async fn sidebar_history_startup_retry_stops_after_three_failures_without_implic
                 );
                 tokio::time::advance(std::time::Duration::from_secs(1)).await;
             }
-            assert!(!refresh_host_history_agents_with(&state, &["copilot"], &initialize).await);
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
             tokio::time::advance(std::time::Duration::from_secs(3600)).await;
-            assert!(!refresh_host_history_agents_with(&state, &["copilot"], &initialize).await);
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
             assert_eq!(attempts.load(Ordering::SeqCst), 3);
         })
         .await;
@@ -18160,11 +18307,21 @@ async fn sidebar_history_startup_retry_rechecks_policy_and_drops_ineligible_fail
             for allowed in [HashSet::new(), allow_set(&["gemini"])] {
                 let mut state = make_state();
                 Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(allowed);
+                let command = crate::agent_registry::build_acp_command("copilot", None);
                 let key = agent_cmd_key(
-                    &crate::agent_registry::build_acp_command("copilot", None),
+                    &command,
                     Some("copilot"),
                     &crate::agent_source::AgentSource::Host,
                 );
+                let source = ensure_history_source(
+                    &state,
+                    &key,
+                    "copilot",
+                    &command,
+                    &crate::agent_source::AgentSource::Host,
+                )
+                .await;
+                *source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Other);
                 state
                     .history_discovery_retries
                     .lock()
@@ -18174,7 +18331,7 @@ async fn sidebar_history_startup_retry_rechecks_policy_and_drops_ineligible_fail
                     .history_discovery_errors
                     .lock()
                     .await
-                    .insert(key, HistoryRefreshFailure::Other);
+                    .insert(key.clone(), HistoryRefreshFailure::Other);
                 publish_history_sync_status(&state).await;
                 assert_eq!(
                     state.history_status.borrow().status,
@@ -18185,6 +18342,7 @@ async fn sidebar_history_startup_retry_rechecks_policy_and_drops_ineligible_fail
                 let _finished = state.history_refresh.lock().await;
                 assert!(state.agents.lock().await.is_empty());
                 assert!(state.history_discovery_retries.lock().await.is_empty());
+                assert!(!state.history_sources.lock().await.contains_key(&key));
                 assert_eq!(
                     state.history_status.borrow().status,
                     HistoryLoadStatus::Ready
@@ -18701,6 +18859,55 @@ fn client_connection_to_listing_agent_with_cursor(
 
 fn listing_agent(cli: crate::agent_sessions::CliSource, ids: &[&str]) -> Arc<AgentCli> {
     listing_agent_with_cli(Some(cli), ids)
+}
+
+fn history_query_with_handler<F, Fut>(on_list: F) -> Arc<tokio::sync::Mutex<HistoryRefreshState>>
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: std::future::Future<Output = acp::Result<Vec<acp::schema::v1::SessionInfo>>>
+        + Send
+        + 'static,
+{
+    let on_list = Arc::new(on_list);
+    let (client_pipe, agent_pipe) = tokio::io::duplex(8192);
+    let (client_read, client_write) = tokio::io::split(client_pipe);
+    let (agent_read, agent_write) = tokio::io::split(agent_pipe);
+    let builder = acp::Agent
+        .builder()
+        .name("mock-history")
+        .on_receive_request(
+            move |_req: acp::schema::v1::ListSessionsRequest,
+                  responder: acp::Responder<acp::schema::v1::ListSessionsResponse>,
+                  _cx| {
+                let on_list = Arc::clone(&on_list);
+                async move {
+                    match on_list().await {
+                        Ok(rows) => {
+                            responder.respond(acp::schema::v1::ListSessionsResponse::new(rows))
+                        }
+                        Err(error) => responder.respond_with_error(error),
+                    }
+                }
+            },
+            acp::on_receive_request!(),
+        );
+    let (_, agent_io) = conn::spawn_agent(
+        builder,
+        conn::byte_streams(agent_write.compat_write(), agent_read.compat()),
+    );
+    let (client, client_io) = conn::spawn_client(
+        acp::Client.builder().name("history-test-client"),
+        conn::byte_streams(client_write.compat_write(), client_read.compat()),
+    );
+    tokio::task::spawn_local(async move {
+        let _ = agent_io.await;
+    });
+    tokio::task::spawn_local(async move {
+        let _ = client_io.await;
+    });
+    let mut refresh = HistoryRefreshState::default();
+    refresh.query.process = Some(history::HistoryProcess::mock(client));
+    Arc::new(tokio::sync::Mutex::new(refresh))
 }
 
 type HistoryReply = tokio::sync::oneshot::Sender<acp::Result<Vec<acp::schema::v1::SessionInfo>>>;
@@ -19464,6 +19671,39 @@ async fn history_refresh_runs_without_views_and_does_not_block_on_a_slow_connect
             );
             add_test_agent_to_pool(&state, &slow).await;
             add_test_agent_to_pool(&state, &fast).await;
+
+            // Active non-AgentPane sessions keep background 5s polling enabled.
+            for (id, provider_id, cli_source, location, title) in [
+                (
+                    "active-host-shell",
+                    "copilot",
+                    crate::agent_sessions::CliSource::Copilot,
+                    crate::agent_sessions::SessionLocation::Host,
+                    "Active host shell",
+                ),
+                (
+                    "active-wsl-shell",
+                    "custom:local",
+                    crate::agent_sessions::CliSource::Unknown("custom:local".into()),
+                    crate::agent_sessions::SessionLocation::Wsl {
+                        distro: "Ubuntu".into(),
+                    },
+                    "Active WSL shell",
+                ),
+            ] {
+                let mut active = crate::session_registry::SessionInfo::new(
+                    SessionId::new(id),
+                    PathBuf::from("C:\\repo"),
+                );
+                active.provider_id = Some(provider_id.to_string());
+                active.cli_source = Some(cli_source);
+                active.location = location;
+                active.origin = Some(crate::agent_sessions::SessionOrigin::Unknown);
+                active.status = Some(crate::agent_sessions::AgentStatus::Idle);
+                active.title = Some(title.to_string());
+                state.registry.upsert(active).await;
+            }
+
             start_history_refresh_loop(&state);
             tokio::task::yield_now().await;
             tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
@@ -19485,12 +19725,16 @@ async fn history_refresh_runs_without_views_and_does_not_block_on_a_slow_connect
             let rows = state.registry.snapshot().await;
             assert_eq!(
                 rows.len(),
-                1,
+                3,
                 "fast connection completes while slow one is blocked"
             );
-            assert_eq!(rows[0].provider_id.as_deref(), Some("custom:local"));
+            let added = rows
+                .iter()
+                .find(|row| row.session_id.0.as_ref() == "same-id")
+                .expect("fast connection session row added");
+            assert_eq!(added.provider_id.as_deref(), Some("custom:local"));
             assert_eq!(
-                rows[0].location,
+                added.location,
                 crate::agent_sessions::SessionLocation::Wsl {
                     distro: "Ubuntu".into()
                 }
@@ -19525,10 +19769,12 @@ async fn history_refresh_runs_without_views_and_does_not_block_on_a_slow_connect
             {
                 tokio::task::yield_now().await;
             }
-            assert_eq!(
-                state.registry.snapshot().await[0].title.as_deref(),
-                Some("Updated summary")
-            );
+            let rows = state.registry.snapshot().await;
+            let updated = rows
+                .iter()
+                .find(|row| row.session_id.0.as_ref() == "same-id")
+                .expect("fast connection session row present");
+            assert_eq!(updated.title.as_deref(), Some("Updated summary"));
             assert_eq!(
                 state.agents.lock().await.len(),
                 2,
@@ -20279,6 +20525,17 @@ async fn history_refresh_periodic_dispatch_jitter_does_not_skip_the_next_tick() 
             let (agent, mut requests) =
                 controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
             add_test_agent_to_pool(&state, &agent).await;
+            let mut active = crate::session_registry::SessionInfo::new(
+                SessionId::new("active-shell"),
+                PathBuf::from("C:\\repo"),
+            );
+            active.provider_id = Some("copilot".to_string());
+            active.cli_source = Some(crate::agent_sessions::CliSource::Copilot);
+            active.location = crate::agent_sessions::SessionLocation::Host;
+            active.origin = Some(crate::agent_sessions::SessionOrigin::Unknown);
+            active.status = Some(crate::agent_sessions::AgentStatus::Idle);
+            active.title = Some("Active shell".to_string());
+            state.registry.upsert(active).await;
             start_history_refresh_loop(&state);
             tokio::task::yield_now().await;
 
@@ -21930,17 +22187,18 @@ async fn assert_obsolete_custom_discovery_listing_cannot_publish_failure(
             assert!(refresh_custom_agent_catalog(&state).await);
             let (mut agent, mut requests) =
                 controlled_history_agent("custom:qwen", crate::agent_source::AgentSource::Host);
-            Arc::get_mut(&mut agent).unwrap().cmd_key = agent_cmd_key(
+            let cmd_key = agent_cmd_key(
                 "qwen --a",
                 Some("custom:qwen"),
                 &crate::agent_source::AgentSource::Host,
             );
-            let discovery =
-                refresh_host_history_agents_with(&state, &["custom:qwen"], |command, id| {
-                    assert_eq!(command, "qwen --a");
-                    assert_eq!(id, "custom:qwen");
-                    std::future::ready(Ok(Arc::clone(&agent)))
-                });
+            Arc::get_mut(&mut agent).unwrap().cmd_key = cmd_key.clone();
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(cmd_key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let discovery = refresh_host_history_agents(&state, &["custom:qwen"]);
             tokio::pin!(discovery);
             let reply = tokio::select! {
                 reply = requests.recv() => reply.unwrap(),
@@ -21958,9 +22216,9 @@ async fn assert_obsolete_custom_discovery_listing_cannot_publish_failure(
                     .history_discovery_errors
                     .lock()
                     .await
-                    .insert(agent.cmd_key.clone(), HistoryRefreshFailure::Timeout);
+                    .insert(cmd_key.clone(), HistoryRefreshFailure::Timeout);
                 state.history_discovery_retries.lock().await.insert(
-                    agent.cmd_key.clone(),
+                    cmd_key.clone(),
                     HistoryRefreshState {
                         failures: 2,
                         ..Default::default()
@@ -21971,19 +22229,14 @@ async fn assert_obsolete_custom_discovery_listing_cannot_publish_failure(
             let _ = discovery.await;
             if current_failure {
                 assert_eq!(
-                    state
-                        .history_discovery_errors
-                        .lock()
-                        .await
-                        .get(&agent.cmd_key),
+                    state.history_discovery_errors.lock().await.get(&cmd_key),
                     Some(&HistoryRefreshFailure::Timeout),
                     "old completion must not overwrite current-generation failure"
                 );
                 assert_eq!(
-                    state.history_discovery_retries.lock().await[&agent.cmd_key].failures,
+                    state.history_discovery_retries.lock().await[&cmd_key].failures,
                     2
                 );
-                assert!(agent.history_refresh.failure.lock().await.is_none());
             } else {
                 assert!(state.history_discovery_retries.lock().await.is_empty());
                 assert!(
@@ -22001,10 +22254,13 @@ async fn assert_obsolete_custom_discovery_listing_cannot_publish_failure(
                 }
             );
             assert!(state.registry.snapshot().await.is_empty());
-            assert!(!agent
-                .history_refresh
-                .retired
-                .load(std::sync::atomic::Ordering::Acquire));
+            let source = state.history_sources.lock().await.get(&cmd_key).cloned();
+            assert!(source.is_some_and(|source| {
+                !source
+                    .history_refresh
+                    .retired
+                    .load(std::sync::atomic::Ordering::Acquire)
+            }));
         })
         .await;
 }
@@ -22036,27 +22292,24 @@ async fn custom_catalog_removed_startup_failure_cannot_recreate_retry_or_error()
                 Some("custom:qwen"),
                 &crate::agent_source::AgentSource::Host,
             );
-            let (lease_tx, mut lease_rx) = mpsc::unbounded_channel();
-            let discovery = refresh_host_history_agents_with(&state, &["custom:qwen"], |_, _| {
-                let registry = Arc::clone(&state.startup_registry);
-                let key = key.clone();
-                let lease_tx = lease_tx.clone();
-                async move {
-                    let lease = registry.lock(&key).await?;
-                    assert!(lease_tx.send(lease).is_ok());
-                    Err::<Arc<AgentCli>, _>(anyhow!("obsolete startup failure"))
-                }
-            });
+            let (agent, mut requests) =
+                controlled_history_agent("custom:qwen", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let discovery = refresh_host_history_agents(&state, &["custom:qwen"]);
             tokio::pin!(discovery);
-            let lease = tokio::select! {
-                lease = lease_rx.recv() => lease.unwrap(),
-                _ = &mut discovery => panic!("discovery did not await startup failure lease"),
+            let reply = tokio::select! {
+                reply = requests.recv() => reply.unwrap(),
+                _ = &mut discovery => panic!("discovery did not reach in-flight session/list"),
             };
             *channel.response.lock().unwrap() = serde_json::json!({});
             assert!(refresh_custom_agent_catalog(&state).await);
             assert!(state.history_discovery_errors.lock().await.is_empty());
             assert!(state.history_discovery_retries.lock().await.is_empty());
-            drop(lease);
+            let _ = reply.send(Err(acp::Error::internal_error()));
             let _ = discovery.await;
             assert!(
                 state.history_discovery_retries.lock().await.is_empty(),
@@ -22395,28 +22648,21 @@ async fn custom_native_history_uses_trusted_command_without_an_agent_pane() {
                     .unwrap()
                     .format(&time::format_description::well_known::Rfc3339)
                     .unwrap();
-            let mut agent = listing_agent_with_cli(None, &[]);
-            let inner = Arc::get_mut(&mut agent).unwrap();
-            inner.resolved_agent_id = provider.into();
-            inner.cmd_key = agent_cmd_key(
+            let cmd_key = agent_cmd_key(
                 command,
                 Some(provider),
                 &crate::agent_source::AgentSource::Host,
             );
-            inner.history_refresh.gate.lock().await.query =
-                history::HistoryQuery::mock(client_connection_to_listing_agent_with_cursor(
+            let gate = Arc::new(tokio::sync::Mutex::new(HistoryRefreshState {
+                query: history::HistoryQuery::mock(client_connection_to_listing_agent_with_cursor(
                     vec!["fresh-custom".into()],
                     Some(activity),
                     None,
-                ));
-            assert!(
-                refresh_host_history_agents_with(&state, &[provider], |resolved, id| {
-                    assert_eq!(resolved, command);
-                    assert_eq!(id, provider);
-                    std::future::ready(Ok(Arc::clone(&agent)))
-                })
-                .await
-            );
+                )),
+                ..Default::default()
+            }));
+            state.history_queries.lock().await.insert(cmd_key, gate);
+            assert!(refresh_host_history_agents(&state, &[provider]).await);
             let native = state.registry.native_pane_observations().await.remove(0);
             assert_eq!(
                 native.inferred_agent_session_id.as_deref(),
@@ -26419,4 +26665,3465 @@ async fn master_com_agent_error_for_unknown_session_records_the_failure() {
         .expect("failure row created");
     assert_eq!(row.status, Some(crate::agent_sessions::AgentStatus::Error));
     assert_eq!(row.last_error.as_deref(), Some("agent CLI exited 1"));
+}
+
+#[tokio::test]
+async fn startup_host_discovery_uses_history_sources_without_populating_chat_pool() {
+    use crate::session_registry::HistoryLoadStatus;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let _ = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let refresh = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![history_row(
+                        "history-only-session",
+                        "Startup discovered session",
+                    )]))
+                    .unwrap();
+            };
+            assert!(tokio::join!(refresh, reply).0);
+            assert!(
+                state.agents.lock().await.is_empty(),
+                "startup discovery must not populate the interactive chat agent pool"
+            );
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+            assert!(publish_history_sync_status(&state).await);
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unprompted_agent_pane_does_not_keep_background_history_polling_alive_and_evicts_after_ttl()
+{
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionOrigin};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let mut pane = crate::session_registry::SessionInfo::new(
+                SessionId::new("prewarmed-pane"),
+                PathBuf::from("C:\\repo"),
+            );
+            pane.provider_id = Some("copilot".to_string());
+            pane.cli_source = Some(CliSource::Copilot);
+            pane.location = crate::agent_sessions::SessionLocation::Host;
+            pane.origin = Some(SessionOrigin::AgentPane);
+            pane.status = Some(AgentStatus::Idle);
+            state.registry.upsert(pane).await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, reply).0);
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_some());
+
+            start_history_refresh_loop(&state);
+            for _ in 0..4 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(
+                    requests.try_recv().is_err(),
+                    "untouched pre-warmed AgentPane must not keep 5s polling alive"
+                );
+            }
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_some());
+
+            for _ in 0..3 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+            }
+            assert!(
+                source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .query
+                    .process
+                    .is_none(),
+                "idle HistoryProcess must be evicted after 30s TTL"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn prompted_synthetic_agent_pane_polls_until_real_title_adopted_then_evicts() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionOrigin};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let sid = SessionId::new("prompted-pane");
+            let mut pane =
+                crate::session_registry::SessionInfo::new(sid.clone(), PathBuf::from("C:\\repo"));
+            pane.provider_id = Some("copilot".to_string());
+            pane.cli_source = Some(CliSource::Copilot);
+            pane.location = crate::agent_sessions::SessionLocation::Host;
+            pane.origin = Some(SessionOrigin::AgentPane);
+            pane.status = Some(AgentStatus::Idle);
+            state.registry.upsert(pane).await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, reply).0);
+
+            state
+                .prompted_agent_pane_sessions
+                .lock()
+                .await
+                .insert(sid.clone(), PromptedTitleWatch::default());
+            start_history_refresh_loop(&state);
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            let reply = requests
+                .recv()
+                .await
+                .expect("prompted synthetic AgentPane must trigger title polling");
+            reply
+                .send(Ok(vec![history_row(
+                    "prompted-pane",
+                    "First prompt message echo",
+                )]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 2
+            {
+                tokio::task::yield_now().await;
+            }
+            let echoed = state.registry.lookup(&sid).await.unwrap();
+            assert_eq!(echoed.title.as_deref(), Some("First prompt message echo"));
+
+            // Echo title stays in settle window so the generated summary isn't missed while Idle.
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            let reply = requests
+                .recv()
+                .await
+                .expect("idle AgentPane must keep polling briefly across echo->summary transition");
+            reply
+                .send(Ok(vec![history_row(
+                    "prompted-pane",
+                    "Summarized chat title",
+                )]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 3
+            {
+                tokio::task::yield_now().await;
+            }
+            let updated = state.registry.lookup(&sid).await.unwrap();
+            assert_eq!(updated.title.as_deref(), Some("Summarized chat title"));
+
+            for _ in 0..2 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(
+                    requests.try_recv().is_err(),
+                    "polling must stop once real title is adopted"
+                );
+            }
+
+            for _ in 0..6 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+            }
+            assert!(
+                source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .query
+                    .process
+                    .is_none(),
+                "idle HistoryProcess must evict after 30s TTL once title is adopted"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn chat_agent_pool_evicts_idle_unbound_agents_after_ttl_while_retaining_bound_helpers() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let unbound = unbound_test_agent("unbound-copilot");
+            let bound = unbound_test_agent("bound-claude");
+            bound.bound_helpers.lock().await.insert(HelperId(42));
+            add_test_agent_to_pool(&state, &unbound).await;
+            add_test_agent_to_pool(&state, &bound).await;
+
+            evict_idle_chat_agents(&state).await;
+            assert_eq!(state.agents.lock().await.len(), 2);
+
+            tokio::time::advance(CHAT_AGENT_IDLE_TTL - std::time::Duration::from_secs(5)).await;
+            evict_idle_chat_agents(&state).await;
+            assert_eq!(state.agents.lock().await.len(), 2);
+
+            tokio::time::advance(std::time::Duration::from_secs(5)).await;
+            evict_idle_chat_agents(&state).await;
+            let agents = state.agents.lock().await;
+            assert!(!agents.contains_key("unbound-copilot"));
+            assert!(agents.contains_key("bound-claude"));
+            assert!(unbound.history_refresh.cancelled.is_cancelled());
+            assert!(!bound.history_refresh.cancelled.is_cancelled());
+            drop(agents);
+
+            // A non-empty orphan set protects an unbound agent from eviction, whereas an empty
+            // HashSet remnant must not block idle eviction once `CHAT_AGENT_IDLE_TTL` elapses.
+            let orphan_holder = unbound_test_agent("orphan-holder");
+            add_test_agent_to_pool(&state, &orphan_holder).await;
+            state
+                .orphaned_sessions
+                .lock()
+                .await
+                .entry("orphan-holder".to_string())
+                .or_default()
+                .insert(acp::schema::v1::SessionId::new("orphan-sess-1"));
+            tokio::time::advance(CHAT_AGENT_IDLE_TTL + std::time::Duration::from_secs(5)).await;
+            evict_idle_chat_agents(&state).await;
+            assert!(state.agents.lock().await.contains_key("orphan-holder"));
+
+            state
+                .orphaned_sessions
+                .lock()
+                .await
+                .get_mut("orphan-holder")
+                .unwrap()
+                .remove(&acp::schema::v1::SessionId::new("orphan-sess-1"));
+            evict_idle_chat_agents(&state).await;
+            assert!(state.agents.lock().await.contains_key("orphan-holder"));
+            tokio::time::advance(CHAT_AGENT_IDLE_TTL).await;
+            evict_idle_chat_agents(&state).await;
+            assert!(!state.agents.lock().await.contains_key("orphan-holder"));
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_start_history_source_failure_retries_with_backoff_and_recovers_readiness() {
+    use crate::session_registry::HistoryLoadStatus;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let fail_reply = async {
+                requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Err(acp::Error::internal_error()))
+                    .unwrap();
+            };
+            assert!(!tokio::join!(initial, fail_reply).0);
+            assert!(publish_history_sync_status(&state).await);
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Error
+            );
+            assert!(source
+                .history_refresh
+                .worker_started
+                .load(std::sync::atomic::Ordering::Acquire));
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            let retry_reply = requests
+                .recv()
+                .await
+                .expect("failed cold-start source must automatically retry after backoff");
+            retry_reply
+                .send(Ok(vec![history_row("recovered-id", "Recovered session")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 2
+            {
+                tokio::task::yield_now().await;
+            }
+            assert!(state.history_discovery_errors.lock().await.is_empty());
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn history_source_and_pooled_chat_agent_share_single_owner_without_interrupting_slow_queries()
+{
+    use crate::session_registry::{HistoryLoadStatus, SessionsListParams};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mut agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            Arc::get_mut(&mut agent).unwrap().cmd_key = key.clone();
+            let _ = agent.history_refresh.target.set(history::HistoryTarget {
+                command: command.clone(),
+                agent_id: "copilot".to_string(),
+                source: crate::agent_source::AgentSource::Host,
+                provider: ProviderBinding::Native,
+                command_intent: CommandIntent::Literal,
+            });
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let _ = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Initial poll seeds two sessions in `source.listed_ever`.
+            let init = refresh_host_history_agents(&state, &["copilot"]);
+            let init_reply = async {
+                requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![
+                        history_row("stale-from-source", "Old task"),
+                        history_row("kept", "Kept"),
+                    ]))
+                    .unwrap();
+            };
+            assert!(tokio::join!(init, init_reply).0);
+            add_test_agent_to_pool(&state, &agent).await;
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            let mut slow_refresh = Box::pin(refresh_agent_history(&state, &agent));
+            let held = tokio::select! {
+                reply = requests.recv() => reply.unwrap(),
+                res = &mut slow_refresh => panic!("missing slow query: {res:?}"),
+            };
+
+            // Hits soft timeout; loop tick + F5 via bound agent must NOT spawn or interrupt `held`.
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            assert_eq!((&mut slow_refresh).await, None);
+            start_history_refresh_loop(&state);
+            handle_sessions_list(
+                &state,
+                Some(&agent),
+                &SessionsListParams {
+                    rescan: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                requests.try_recv().is_err(),
+                "loop and F5 must preserve the single held request"
+            );
+
+            // Completing the held request prunes rows originally seen only by `source`
+            // and marks history Ready.
+            held.send(Ok(vec![history_row("kept", "Kept")])).unwrap();
+            assert_eq!(refresh_agent_history(&state, &agent).await, Some(1));
+            assert!(
+                publish_history_sync_status(&state).await
+                    || state.history_status.borrow().status == HistoryLoadStatus::Ready
+            );
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+            let rows = state.registry.snapshot().await;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].session_id.0.as_ref(), "kept");
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn throttled_explicit_refresh_within_five_seconds_runs_follow_up_poll_at_deadline() {
+    use crate::session_registry::SessionsListParams;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mut agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            Arc::get_mut(&mut agent).unwrap().cmd_key = key.clone();
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, reply).0);
+
+            tokio::time::advance(std::time::Duration::from_secs(2)).await;
+            handle_sessions_list(
+                &state,
+                Some(&agent),
+                &SessionsListParams {
+                    rescan: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                requests.try_recv().is_err(),
+                "explicit refresh respects 5s throttle"
+            );
+
+            tokio::time::advance(std::time::Duration::from_secs(3)).await;
+            let follow_up = requests
+                .recv()
+                .await
+                .expect("throttled explicit refresh must run follow-up poll at deadline");
+            follow_up
+                .send(Ok(vec![history_row("f5-session", "Fresh via F5")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 2
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                requests.try_recv().is_err(),
+                "worker stops after fulfilling follow-up refresh when idle"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn evicting_idle_wsl_chat_agent_preserves_history_source_polling_for_active_shell_sessions() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionOrigin};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let wsl_source = crate::agent_source::AgentSource::Wsl {
+                distro: "Ubuntu".into(),
+            };
+            let (agent, mut requests) = controlled_history_agent("copilot", wsl_source.clone());
+            let _ = agent.history_refresh.target.set(history::HistoryTarget {
+                command: "copilot --acp --stdio".to_string(),
+                agent_id: "copilot".to_string(),
+                source: wsl_source.clone(),
+                provider: ProviderBinding::Native,
+                command_intent: CommandIntent::Literal,
+            });
+            let cmd_key = agent.cmd_key.clone();
+            add_test_agent_to_pool(&state, &agent).await;
+
+            let sid = SessionId::new("wsl-shell-1");
+            let mut active =
+                crate::session_registry::SessionInfo::new(sid.clone(), PathBuf::from("C:\\repo"));
+            active.provider_id = Some("copilot".to_string());
+            active.cli_source = Some(CliSource::Copilot);
+            active.location = crate::agent_sessions::SessionLocation::Wsl {
+                distro: "Ubuntu".into(),
+            };
+            active.origin = Some(SessionOrigin::Unknown);
+            active.status = Some(AgentStatus::Idle);
+            state.registry.upsert(active).await;
+
+            evict_idle_chat_agents(&state).await;
+            tokio::time::advance(CHAT_AGENT_IDLE_TTL).await;
+            evict_idle_chat_agents(&state).await;
+
+            assert!(state.agents.lock().await.is_empty());
+            let source = state
+                .history_sources
+                .lock()
+                .await
+                .get(&cmd_key)
+                .cloned()
+                .expect("evicting idle WSL chat agent must retain its HistorySource");
+
+            try_refresh_title_via_acp(&state, &sid).await;
+            let reply = requests
+                .recv()
+                .await
+                .expect("preserved WSL HistorySource must still poll active shell title");
+            reply
+                .send(Ok(vec![history_row("wsl-shell-1", "WSL real title")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                state
+                    .registry
+                    .lookup(&sid)
+                    .await
+                    .and_then(|row| row.title)
+                    .as_deref(),
+                Some("WSL real title")
+            );
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn on_demand_pooled_agent_triggers_initial_history_load_even_with_existing_source() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let wsl_source = crate::agent_source::AgentSource::Wsl {
+                distro: "Ubuntu".into(),
+            };
+            let (agent, mut requests) = controlled_history_agent("copilot", wsl_source.clone());
+            let command = "copilot --acp --stdio".to_string();
+            let key = agent_cmd_key(&command, Some("copilot"), &wsl_source);
+            let mut agent_owned = Arc::try_unwrap(agent).unwrap_or_else(|_| panic!("unique agent"));
+            agent_owned.cmd_key = key.clone();
+            let agent = Arc::new(agent_owned);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let source =
+                ensure_history_source(&state, &key, "copilot", &command, &wsl_source).await;
+            assert_eq!(
+                source
+                    .history_refresh
+                    .generation
+                    .load(std::sync::atomic::Ordering::Acquire),
+                0
+            );
+
+            let acquired = acquire_agent_from_pool_with_admission(&state, &key, &key, |_| {
+                std::future::ready(Ok(Arc::clone(&agent)))
+            })
+            .await
+            .unwrap();
+            assert!(Arc::ptr_eq(&acquired, &agent));
+
+            let reply = requests.recv().await.expect(
+                "unloaded existing HistorySource must trigger initial load when chat agent pools",
+            );
+            reply
+                .send(Ok(vec![history_row("wsl-init-row", "Loaded on demand")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn successful_chat_agent_reopens_paused_history_source_and_resets_unsupported_capability() {
+    use crate::session_registry::HistoryLoadStatus;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            source
+                .history_refresh
+                .supports_list
+                .store(false, std::sync::atomic::Ordering::Release);
+            *source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Other);
+            state
+                .history_discovery_errors
+                .lock()
+                .await
+                .insert(key.clone(), HistoryRefreshFailure::Other);
+
+            let (mut agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            Arc::get_mut(&mut agent).unwrap().cmd_key = key.clone();
+            {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                let mut replacement = agent.history_refresh.gate.lock().await;
+                refresh.query = std::mem::take(&mut replacement.query);
+            }
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&source.history_refresh.gate));
+
+            let acquired = acquire_agent_from_pool_with_admission(&state, &key, &key, |_| {
+                std::future::ready(Ok(Arc::clone(&agent)))
+            })
+            .await
+            .unwrap();
+            assert!(Arc::ptr_eq(&acquired, &agent));
+            sync_history_source_on_chat_agent_spawn(&state, &key, &acquired).await;
+
+            let reply = requests
+                .recv()
+                .await
+                .expect("fresh chat agent supporting session/list must refresh its source");
+            reply
+                .send(Ok(vec![history_row("reopened-row", "Recovered via chat")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                publish_history_sync_status(&state).await
+                    || state.history_status.borrow().status == HistoryLoadStatus::Ready
+            );
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+
+            // Opening a tab / spawning a chat agent must NOT reopen a recovery-paused source.
+            let paused_state = make_state();
+            let paused_source = ensure_history_source(
+                &paused_state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+            let (mut paused_agent, mut paused_requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            Arc::get_mut(&mut paused_agent).unwrap().cmd_key = key.clone();
+            {
+                let mut refresh = paused_source.history_refresh.gate.lock().await;
+                let mut replacement = paused_agent.history_refresh.gate.lock().await;
+                refresh.query = std::mem::take(&mut replacement.query);
+            }
+            paused_state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&paused_source.history_refresh.gate));
+            for delay in [0u64, 5, 10] {
+                if delay > 0 {
+                    tokio::time::advance(std::time::Duration::from_secs(delay)).await;
+                }
+                let refresh_fut = refresh_host_history_agents(&paused_state, &["copilot"]);
+                let fail_reply = async {
+                    paused_requests
+                        .recv()
+                        .await
+                        .unwrap()
+                        .send(Err(acp::Error::internal_error()))
+                        .unwrap();
+                };
+                assert!(!tokio::join!(refresh_fut, fail_reply).0);
+            }
+            assert!(paused_source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+            let acquired_again =
+                acquire_agent_from_pool_with_admission(&paused_state, &key, &key, |_| {
+                    std::future::ready(Ok(Arc::clone(&paused_agent)))
+                })
+                .await
+                .unwrap();
+            sync_history_source_on_chat_agent_spawn(&paused_state, &key, &acquired_again).await;
+            tokio::task::yield_now().await;
+            assert!(
+                paused_requests.try_recv().is_err(),
+                "paused recovery must remain paused until explicit retry or master restart"
+            );
+            assert!(paused_source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn chat_agent_spawn_completes_while_history_gate_is_held() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            source
+                .history_refresh
+                .supports_list
+                .store(false, std::sync::atomic::Ordering::Release);
+            *source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Other);
+
+            let (mut agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            Arc::get_mut(&mut agent).unwrap().cmd_key = key.clone();
+            {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                let mut replacement = agent.history_refresh.gate.lock().await;
+                refresh.query = std::mem::take(&mut replacement.query);
+            }
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&source.history_refresh.gate));
+
+            let held_gate = Arc::clone(&source.history_refresh.gate).lock_owned().await;
+            let acquired = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+                let acquired = acquire_agent_from_pool_with_admission(&state, &key, &key, |_| {
+                    std::future::ready(Ok(Arc::clone(&agent)))
+                })
+                .await
+                .unwrap();
+                sync_history_source_on_chat_agent_spawn(&state, &key, &acquired).await;
+                acquired
+            })
+            .await
+            .expect("chat agent spawn must not block while history gate is held");
+            assert!(Arc::ptr_eq(&acquired, &agent));
+            assert!(source
+                .history_refresh
+                .supports_list
+                .load(std::sync::atomic::Ordering::Acquire));
+
+            drop(held_gate);
+
+            let reply = requests
+                .recv()
+                .await
+                .expect("spawned refresh task must recover once the held gate releases");
+            reply
+                .send(Ok(vec![history_row(
+                    "held-gate-row",
+                    "Recovered after slow query",
+                )]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unbound_native_pane_keeps_polling_until_untitled_inferred_session_acquires_title() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state)
+                .unwrap()
+                .native_observation_receiver_generation = Some(7);
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"wt_listener_ready","params":{}}),
+            )
+            .await;
+
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let init_reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, init_reply).0);
+            assert!(!source.history_refresh.worker_started.load(Ordering::Acquire));
+
+            // Advance wall-clock ms past the initial listing timestamp so `enrich_native_from_listing`
+            // treats the post-admission listing as strictly newer (`started_at_ms > *last`).
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            let pane = "00112233-4455-6677-8899-aabbccddeeff";
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"native_agent_observation","params":{
+                    "pane_id":pane,"provider_id":"copilot","window_id":7,"tab_id":"native",
+                    "mode_epoch":1,"kind":"reset","tracking_enabled":false,"location":"Host",
+                    "pane_created_at_ms":now-1000,"pane_creation_sequence":42,"receiver_generation":7
+                }}),
+            )
+            .await;
+
+            let activity =
+                time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(now - 500) * 1_000_000)
+                    .unwrap()
+                    .format(&time::format_description::well_known::Rfc3339)
+                    .unwrap();
+            let mut untitled = history_row("untitled-native", "");
+            untitled.title = None;
+            untitled.updated_at = Some(activity.clone());
+            requests
+                .recv()
+                .await
+                .expect("native pane admission must request immediate baseline poll")
+                .send(Ok(vec![untitled]))
+                .unwrap();
+            while source.history_refresh.generation.load(Ordering::Acquire) < 2 {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                state.registry.native_pane_observations().await[0]
+                    .inferred_agent_session_id
+                    .as_deref(),
+                Some("untitled-native")
+            );
+            assert!(
+                state.registry.snapshot().await.is_empty(),
+                "untitled inferred session is dropped from visible snapshot until titled"
+            );
+            assert!(
+                source.history_refresh.worker_started.load(Ordering::Acquire),
+                "polling must continue while unbound native pane stays active"
+            );
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            let mut titled = history_row("untitled-native", "Real native title");
+            titled.updated_at = Some(activity);
+            requests.recv().await.unwrap().send(Ok(vec![titled])).unwrap();
+            while source.history_refresh.generation.load(Ordering::Acquire) < 3 {
+                tokio::task::yield_now().await;
+            }
+            let rows = state.registry.snapshot().await;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].title.as_deref(), Some("Real native title"));
+
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"native_agent_observation","params":{
+                    "pane_id":pane,"provider_id":"copilot","window_id":7,"tab_id":"native",
+                    "mode_epoch":1,"kind":"removed","location":"Host","receiver_generation":7
+                }}),
+            )
+            .await;
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            while source.history_refresh.worker_started.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unbound_native_pane_first_prompt_after_five_minutes_is_still_discovered() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state)
+                .unwrap()
+                .native_observation_receiver_generation = Some(7);
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"wt_listener_ready","params":{}}),
+            )
+            .await;
+
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            let pane = "00112233-4455-6677-8899-aabbccddeeff";
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"native_agent_observation","params":{
+                    "pane_id":pane,"provider_id":"copilot","window_id":7,"tab_id":"native",
+                    "mode_epoch":1,"kind":"reset","tracking_enabled":false,"location":"Host",
+                    "pane_created_at_ms":now-1000,"pane_creation_sequence":42,"receiver_generation":7
+                }}),
+            )
+            .await;
+
+            requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            // Advance past the 5-minute inference window (72 * 5s = 360s) with empty polls.
+            for step in 0..72 {
+                let target_gen = step + 1;
+                while source.history_refresh.generation.load(Ordering::Acquire) < target_gen {
+                    tokio::task::yield_now().await;
+                }
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            }
+            while source.history_refresh.generation.load(Ordering::Acquire) < 73 {
+                tokio::task::yield_now().await;
+            }
+            assert!(source.history_refresh.worker_started.load(Ordering::Acquire));
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            let late_row = history_row("late-native", "First prompt after 6 minutes");
+            requests
+                .recv()
+                .await
+                .expect("worker must remain active beyond 5 minutes for open unbound native pane")
+                .send(Ok(vec![late_row]))
+                .unwrap();
+            while state.registry.lookup(&"late-native".into()).await.is_none() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn native_pane_admission_after_idle_gap_wakes_immediate_baseline_poll() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state)
+                .unwrap()
+                .native_observation_receiver_generation = Some(7);
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"wt_listener_ready","params":{}}),
+            )
+            .await;
+
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let init_reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, init_reply).0);
+            assert!(!source.history_refresh.worker_started.load(Ordering::Acquire));
+
+            tokio::time::advance(std::time::Duration::from_secs(20)).await;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            let pane = "00112233-4455-6677-8899-aabbccddeeff";
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"native_agent_observation","params":{
+                    "pane_id":pane,"provider_id":"copilot","window_id":7,"tab_id":"native",
+                    "mode_epoch":1,"kind":"reset","tracking_enabled":false,"location":"Host",
+                    "pane_created_at_ms":now-1000,"pane_creation_sequence":42,"receiver_generation":7
+                }}),
+            )
+            .await;
+
+            assert!(
+                source.history_refresh.worker_started.load(Ordering::Acquire),
+                "native pane admission must immediately restart stopped history worker for baseline"
+            );
+            requests
+                .recv()
+                .await
+                .expect("woken worker must immediately issue a baseline listing")
+                .send(Ok(vec![]))
+                .unwrap();
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_host_source_becoming_unsupported_clears_discovery_retry_and_does_not_loop() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
+            assert!(state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&key));
+
+            // Replace the query process with one whose capabilities do not support `session/list`.
+            let (client_pipe, agent_pipe) = tokio::io::duplex(8192);
+            let (client_read, client_write) = tokio::io::split(client_pipe);
+            let (agent_read, agent_write) = tokio::io::split(agent_pipe);
+            let (_, agent_io) = conn::spawn_agent(
+                acp::Agent.builder().name("no-list-agent"),
+                conn::byte_streams(agent_write.compat_write(), agent_read.compat()),
+            );
+            let (client, client_io) = conn::spawn_client(
+                acp::Client.builder().name("history-test-client"),
+                conn::byte_streams(client_write.compat_write(), client_read.compat()),
+            );
+            tokio::task::spawn_local(async move {
+                let _ = agent_io.await;
+            });
+            tokio::task::spawn_local(async move {
+                let _ = client_io.await;
+            });
+            let mut process = history::HistoryProcess::mock(client);
+            process.supports_list = false;
+            source.history_refresh.gate.lock().await.query.process = Some(process);
+
+            tokio::time::advance(std::time::Duration::from_secs(5)).await;
+            assert!(refresh_host_history_agents(&state, &["copilot"]).await);
+            assert!(!source.history_refresh.supports_list.load(Ordering::Acquire));
+            assert!(!state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&key));
+            assert!(!state
+                .history_discovery_errors
+                .lock()
+                .await
+                .contains_key(&key));
+
+            retry_failed_host_history_discovery(&state).await;
+            assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_discovery_pass_only_queries_failed_keys_without_respawning_healthy_sources() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(
+                serde_json::json!({"custom:healthy": "healthy --a", "custom:failing": "failing --a"}),
+            );
+            let mut state = make_state_with_wt(channel);
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(HashSet::new());
+            assert!(refresh_custom_agent_catalog(&state).await);
+
+            let healthy_key = agent_cmd_key(
+                "healthy --a",
+                Some("custom:healthy"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let healthy_calls = Arc::new(AtomicUsize::new(0));
+            let healthy_clone = Arc::clone(&healthy_calls);
+            state.history_queries.lock().await.insert(
+                healthy_key.clone(),
+                history_query_with_handler(move || {
+                    healthy_clone.fetch_add(1, Ordering::SeqCst);
+                    async { Ok(vec![history_row("h-row", "Healthy")]) }
+                }),
+            );
+
+            let failing_key = agent_cmd_key(
+                "failing --a",
+                Some("custom:failing"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let failing_calls = Arc::new(AtomicUsize::new(0));
+            let failing_clone = Arc::clone(&failing_calls);
+            state.history_queries.lock().await.insert(
+                failing_key.clone(),
+                history_query_with_handler(move || {
+                    let failing_clone = Arc::clone(&failing_clone);
+                    async move {
+                        if failing_clone.fetch_add(1, Ordering::SeqCst) == 0 {
+                            Err(acp::Error::internal_error())
+                        } else {
+                            Ok(vec![history_row("f-row", "Recovered")])
+                        }
+                    }
+                }),
+            );
+
+            request_host_history_discovery(&state);
+            let _done = state.history_refresh.lock().await;
+            drop(_done);
+            assert_eq!(healthy_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(failing_calls.load(Ordering::SeqCst), 1);
+            assert!(state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&failing_key));
+            assert!(!state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&healthy_key));
+
+            tokio::time::advance(std::time::Duration::from_secs(5)).await;
+            retry_failed_host_history_discovery(&state).await;
+            let _done = state.history_refresh.lock().await;
+            let failing_source = state.history_sources.lock().await[&failing_key].clone();
+            while failing_source.history_refresh.generation.load(Ordering::Acquire) < 2 {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                healthy_calls.load(Ordering::SeqCst),
+                1,
+                "retry pass must not re-query healthy custom/host sources"
+            );
+            assert_eq!(failing_calls.load(Ordering::SeqCst), 2);
+            assert!(state.history_discovery_retries.lock().await.is_empty());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_sessions_refresh_without_bound_agent_refreshes_known_wsl_and_opt_in_sources() {
+    use crate::session_registry::SessionsListParams;
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            *state.wsl_distro_probe.lock().await = Some(crate::agent_source::WslDistroSnapshot {
+                registered: Some(vec!["Ubuntu".into(), "Debian".into()]),
+                running: vec!["Ubuntu".into()],
+            });
+            let wsl_source_kind = crate::agent_source::AgentSource::Wsl {
+                distro: "Ubuntu".into(),
+            };
+            let wsl_cmd = crate::agent_registry::build_acp_command("copilot", None);
+            let wsl_key = agent_cmd_key(&wsl_cmd, Some("copilot"), &wsl_source_kind);
+            let (wsl_agent, mut wsl_requests) =
+                controlled_history_agent("copilot", wsl_source_kind.clone());
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(wsl_key.clone(), Arc::clone(&wsl_agent.history_refresh.gate));
+            let wsl_source =
+                ensure_history_source(&state, &wsl_key, "copilot", &wsl_cmd, &wsl_source_kind)
+                    .await;
+
+            // Stopped registered distro must be skipped without booting WSL.
+            let stopped_kind = crate::agent_source::AgentSource::Wsl {
+                distro: "Debian".into(),
+            };
+            let stopped_key = agent_cmd_key(&wsl_cmd, Some("copilot"), &stopped_kind);
+            let (stopped_agent, mut stopped_requests) =
+                controlled_history_agent("copilot", stopped_kind.clone());
+            state.history_queries.lock().await.insert(
+                stopped_key.clone(),
+                Arc::clone(&stopped_agent.history_refresh.gate),
+            );
+            let stopped_source =
+                ensure_history_source(&state, &stopped_key, "copilot", &wsl_cmd, &stopped_kind)
+                    .await;
+
+            // Unregistered distro must be retired cleanly on refresh/retry.
+            let old_kind = crate::agent_source::AgentSource::Wsl {
+                distro: "OldDistro".into(),
+            };
+            let old_key = agent_cmd_key(&wsl_cmd, Some("copilot"), &old_kind);
+            let (old_agent, mut old_requests) =
+                controlled_history_agent("copilot", old_kind.clone());
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(old_key.clone(), Arc::clone(&old_agent.history_refresh.gate));
+            let old_source =
+                ensure_history_source(&state, &old_key, "copilot", &wsl_cmd, &old_kind).await;
+
+            let gemini_cmd = crate::agent_registry::build_acp_command("gemini", None);
+            let gemini_key = agent_cmd_key(
+                &gemini_cmd,
+                Some("gemini"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (gemini_agent, mut gemini_requests) =
+                controlled_history_agent("gemini", crate::agent_source::AgentSource::Host);
+            state.history_queries.lock().await.insert(
+                gemini_key.clone(),
+                Arc::clone(&gemini_agent.history_refresh.gate),
+            );
+            let gemini_source = ensure_history_source(
+                &state,
+                &gemini_key,
+                "gemini",
+                &gemini_cmd,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let wsl_subject = wsl_source.history_subject();
+            let init_wsl = refresh_history_subject(&state, &wsl_subject);
+            let reply_wsl = async {
+                wsl_requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![history_row("wsl-old", "WSL old")]))
+                    .unwrap();
+            };
+            let stopped_subject = stopped_source.history_subject();
+            let init_stopped = refresh_history_subject(&state, &stopped_subject);
+            let reply_stopped = async {
+                stopped_requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![]))
+                    .unwrap();
+            };
+            let old_subject = old_source.history_subject();
+            let init_old = refresh_history_subject(&state, &old_subject);
+            let reply_old = async {
+                old_requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            let gemini_subject = gemini_source.history_subject();
+            let init_gem = refresh_history_subject(&state, &gemini_subject);
+            let reply_gem = async {
+                gemini_requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![history_row("gem-old", "Gemini old")]))
+                    .unwrap();
+            };
+            tokio::join!(
+                init_wsl,
+                reply_wsl,
+                init_stopped,
+                reply_stopped,
+                init_old,
+                reply_old,
+                init_gem,
+                reply_gem
+            );
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            handle_sessions_list(
+                &state,
+                None,
+                &SessionsListParams {
+                    rescan: true,
+                    retry_history: false,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+            wsl_requests
+                .recv()
+                .await
+                .expect("explicit global refresh must refresh running WSL source")
+                .send(Ok(vec![history_row("wsl-new", "WSL new")]))
+                .unwrap();
+            gemini_requests
+                .recv()
+                .await
+                .expect("explicit global refresh must refresh explicit Gemini source")
+                .send(Ok(vec![history_row("gem-new", "Gemini new")]))
+                .unwrap();
+            while wsl_source
+                .history_refresh
+                .generation
+                .load(Ordering::Acquire)
+                < 2
+                || gemini_source
+                    .history_refresh
+                    .generation
+                    .load(Ordering::Acquire)
+                    < 2
+                || !old_source.history_refresh.retired.load(Ordering::Acquire)
+            {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                stopped_requests.try_recv().is_err(),
+                "global refresh must not boot a stopped WSL distro"
+            );
+            assert!(state
+                .history_sources
+                .lock()
+                .await
+                .contains_key(&stopped_key));
+            assert!(
+                old_requests.try_recv().is_err(),
+                "global refresh must not query an unregistered WSL distro"
+            );
+            assert!(!state.history_sources.lock().await.contains_key(&old_key));
+
+            // Global unbound retry must likewise skip stopped WSL distros.
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            handle_sessions_list(
+                &state,
+                None,
+                &SessionsListParams {
+                    rescan: true,
+                    retry_history: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            wsl_requests
+                .recv()
+                .await
+                .expect("unbound retry still refreshes running WSL distro")
+                .send(Ok(vec![history_row("wsl-retried", "WSL retried")]))
+                .unwrap();
+            gemini_requests
+                .recv()
+                .await
+                .expect("unbound retry still refreshes explicit Gemini source")
+                .send(Ok(vec![history_row("gem-retried", "Gemini retried")]))
+                .unwrap();
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                stopped_requests.try_recv().is_err(),
+                "unbound global retry must not boot a stopped WSL distro"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_custom_history_refresh_with_held_startup_lease_does_not_block_catalog_lock() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel =
+                mutable_custom_acp_channel(serde_json::json!({"custom:qwen": "qwen --a"}));
+            let state = make_state_with_wt(channel);
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let cmd_key = agent_cmd_key(
+                "qwen --a",
+                Some("custom:qwen"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                cmd_key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+
+            // Simulate an in-progress chat cold-start holding the same agent's startup lease.
+            let _held_lease = state.startup_registry.lock(&cmd_key).await.unwrap();
+            let succeeded = tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                refresh_host_history_agents(&state, &["custom:qwen"]),
+            )
+            .await
+            .expect("failed custom history refresh must not wait on a held startup lease");
+            assert!(!succeeded);
+            assert!(
+                state.custom_agent_commands.try_lock().is_ok(),
+                "custom catalog lock must not remain held across startup admission waits"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn serial_host_discovery_lists_healthy_providers_while_earlier_provider_startup_is_held_or_slow(
+) {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let copilot_cmd = crate::agent_registry::build_acp_command("copilot", None);
+            let copilot_key = agent_cmd_key(
+                &copilot_cmd,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (copilot_agent, mut copilot_requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state.history_queries.lock().await.insert(
+                copilot_key.clone(),
+                Arc::clone(&copilot_agent.history_refresh.gate),
+            );
+            let copilot_source = ensure_history_source(
+                &state,
+                &copilot_key,
+                "copilot",
+                &copilot_cmd,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let claude_cmd = crate::agent_registry::build_acp_command("claude", None);
+            let claude_key = agent_cmd_key(
+                &claude_cmd,
+                Some("claude"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                claude_key.clone(),
+                history_query_with_handler(|| async {
+                    Ok(vec![history_row("claude-fast", "Healthy Claude")])
+                }),
+            );
+
+            // Hold both Copilot's startup lease and its history gate to model a stalled cold start.
+            let _held_lease = state.startup_registry.lock(&copilot_key).await.unwrap();
+            let held_gate = Arc::clone(&copilot_source.history_refresh.gate)
+                .lock_owned()
+                .await;
+
+            let discovery = refresh_host_history_agents(&state, &["copilot", "claude"]);
+            tokio::pin!(discovery);
+            tokio::task::yield_now().await;
+            tokio::time::advance(SERIAL_DISCOVERY_STEP_BUDGET).await;
+            assert!(
+                !discovery.await,
+                "slow first provider should time out its serial step budget without blocking Claude"
+            );
+            assert!(
+                state.registry.lookup(&"claude-fast".into()).await.is_some(),
+                "healthy second provider must be listed despite stalled first provider"
+            );
+            assert_eq!(
+                state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .get(&copilot_key),
+                Some(&HistoryRefreshFailure::Timeout)
+            );
+
+            // Once Copilot's gate and startup lease release, the background task finishes it cleanly.
+            drop(_held_lease);
+            drop(held_gate);
+            copilot_requests
+                .recv()
+                .await
+                .expect("timed-out serial step must keep Copilot's refresh running in background")
+                .send(Ok(vec![history_row("copilot-recovered", "Late Copilot")]))
+                .unwrap();
+            while state
+                .registry
+                .lookup(&"copilot-recovered".into())
+                .await
+                .is_none()
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn agent_history_worker_exits_without_spinning_when_session_list_becomes_unsupported() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let mut agent = listing_agent(crate::agent_sessions::CliSource::Claude, &[]);
+            Arc::get_mut(&mut agent).unwrap().cmd_key = "model:claude:opus".into();
+
+            let (client_pipe, agent_pipe) = tokio::io::duplex(8192);
+            let (client_read, client_write) = tokio::io::split(client_pipe);
+            let (agent_read, agent_write) = tokio::io::split(agent_pipe);
+            let (_, agent_io) = conn::spawn_agent(
+                acp::Agent.builder().name("no-list-model-agent"),
+                conn::byte_streams(agent_write.compat_write(), agent_read.compat()),
+            );
+            let (client, client_io) = conn::spawn_client(
+                acp::Client.builder().name("history-test-client"),
+                conn::byte_streams(client_write.compat_write(), client_read.compat()),
+            );
+            tokio::task::spawn_local(async move {
+                let _ = agent_io.await;
+            });
+            tokio::task::spawn_local(async move {
+                let _ = client_io.await;
+            });
+            let mut process = history::HistoryProcess::mock(client);
+            process.supports_list = false;
+            agent.history_refresh.gate.lock().await.query.process = Some(process);
+
+            start_agent_history_worker(&state, &agent);
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(!agent.history_refresh.supports_list.load(Ordering::Acquire));
+            assert!(
+                !agent.history_refresh.worker_started.load(Ordering::Acquire),
+                "pooled agent worker must exit immediately when session/list is unsupported"
+            );
+            assert_eq!(agent.history_refresh.generation.load(Ordering::Acquire), 0);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn ineligible_source_retains_quarantine_gate_when_cleanup_fails() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let (client_pipe, agent_pipe) = tokio::io::duplex(8192);
+            let (client_read, client_write) = tokio::io::split(client_pipe);
+            let (agent_read, agent_write) = tokio::io::split(agent_pipe);
+            let (_, agent_io) = conn::spawn_agent(
+                acp::Agent.builder().name("failing-stop-agent"),
+                conn::byte_streams(agent_write.compat_write(), agent_read.compat()),
+            );
+            let (client, client_io) = conn::spawn_client(
+                acp::Client.builder().name("history-test-client"),
+                conn::byte_streams(client_write.compat_write(), client_read.compat()),
+            );
+            tokio::task::spawn_local(async move {
+                let _ = agent_io.await;
+            });
+            tokio::task::spawn_local(async move {
+                let _ = client_io.await;
+            });
+            let mut process = history::HistoryProcess::mock(client);
+            process.reject_stop = true;
+            {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                refresh.owner = Some(source.source_id);
+                refresh.query.process = Some(process);
+            }
+
+            let ineligible = take_ineligible_host_history_sources(
+                &state,
+                &HashSet::new(),
+                &CustomAcpCatalog::default(),
+            )
+            .await;
+            retire_removed_host_history_sources(ineligible).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(!state.history_sources.lock().await.contains_key(&key));
+            assert!(
+                state.history_queries.lock().await.contains_key(&key),
+                "history_queries must stay intact across retirement so cleanup quarantine holds"
+            );
+
+            let recreated = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+            assert!(Arc::ptr_eq(
+                &recreated.history_refresh.gate,
+                &source.history_refresh.gate
+            ));
+            assert!(recreated
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_some());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_sessions_refresh_refreshes_permitted_startup_custom_agent_when_catalog_empty() {
+    use crate::session_registry::SessionsListParams;
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state =
+                make_state_with_wt(Arc::new(MockWtChannel::failing("catalog read unavailable")));
+            let inner = Arc::get_mut(&mut state).unwrap();
+            inner.allowed_agent_ids = Some(HashSet::new());
+            inner.default_agent_id = Some("custom:startup".into());
+            inner.default_agent_cmd = "startup-agent --acp".into();
+            assert!(!refresh_custom_agent_catalog(&state).await);
+
+            let key = agent_cmd_key(
+                "startup-agent --acp",
+                Some("custom:startup"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (mock_agent, mut requests) =
+                controlled_history_agent("custom:startup", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "custom:startup",
+                "startup-agent --acp",
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Retirement pass when catalog is offline keeps permitted startup custom source alive.
+            let ineligible = {
+                let catalog = state.custom_agent_commands.lock().await;
+                take_ineligible_host_history_sources(&state, &HashSet::new(), &catalog).await
+            };
+            retire_removed_host_history_sources(ineligible).await;
+            assert!(state.history_sources.lock().await.contains_key(&key));
+
+            let init_subject = source.history_subject();
+            let init = refresh_history_subject(&state, &init_subject);
+            let init_reply = async {
+                requests
+                    .recv()
+                    .await
+                    .unwrap()
+                    .send(Ok(vec![history_row("startup-old", "Startup old")]))
+                    .unwrap();
+            };
+            tokio::join!(init, init_reply);
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            handle_sessions_list(
+                &state,
+                None,
+                &SessionsListParams {
+                    rescan: true,
+                    retry_history: false,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+            requests
+                .recv()
+                .await
+                .expect("explicit rescan must refresh permitted startup custom source")
+                .send(Ok(vec![history_row("startup-new", "Startup new")]))
+                .unwrap();
+            while source.history_refresh.generation.load(Ordering::Acquire) < 2 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn history_worker_keeps_process_warm_between_agent_turns_until_idle_ttl() {
+    use crate::agent_sessions::{AgentStatus, SessionLocation, SessionOrigin};
+    use crate::session_registry::SessionInfo;
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Active working AgentPane triggers polling; turn then completes (Idle with real title).
+            let mut pane_session =
+                SessionInfo::new(SessionId::new("agent-turn-1"), PathBuf::from(r"C:\repo"));
+            pane_session.location = SessionLocation::Host;
+            pane_session.provider_id = Some("copilot".into());
+            pane_session.origin = Some(SessionOrigin::AgentPane);
+            pane_session.status = Some(AgentStatus::Working);
+            pane_session.title = Some("Titled pane session".into());
+            state.registry.upsert(pane_session.clone()).await;
+
+            start_history_source_worker(&state, &source);
+            let reply = requests.recv().await.unwrap();
+            pane_session.status = Some(AgentStatus::Idle);
+            state.registry.upsert(pane_session).await;
+            reply.send(Ok(vec![])).unwrap();
+
+            while source
+                .history_refresh
+                .worker_started
+                .load(Ordering::Acquire)
+            {
+                tokio::task::yield_now().await;
+            }
+            // Worker stopped polling once turn completed, while process stays warm up to 30s TTL.
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_some());
+
+            tokio::time::advance(HISTORY_PROCESS_IDLE_TTL - std::time::Duration::from_secs(1))
+                .await;
+            assert!(!source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .evict_if_idle(HISTORY_PROCESS_IDLE_TTL)
+                .await
+                .unwrap());
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_some());
+
+            tokio::time::advance(std::time::Duration::from_secs(1)).await;
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .evict_if_idle(HISTORY_PROCESS_IDLE_TTL)
+                .await
+                .unwrap());
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .process
+                .is_none());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn serial_host_discovery_does_not_get_stuck_on_late_timeout_after_listing_succeeds() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let claude_cmd = crate::agent_registry::build_acp_command("claude", None);
+            let claude_key = agent_cmd_key(
+                &claude_cmd,
+                Some("claude"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                claude_key.clone(),
+                history_query_with_handler(|| async {
+                    Ok(vec![history_row(
+                        "claude-late-ok",
+                        "Succeeded Around Budget",
+                    )])
+                }),
+            );
+            let source = ensure_history_source(
+                &state,
+                &claude_key,
+                "claude",
+                &claude_cmd,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Pause post-success helper notification so refresh completes the listing under `gate`
+            // and bumps `generation`, then blocks in `broadcast_ext_to_helpers` past the 6s budget.
+            let held_subs = state.helper_ext_subscribers.lock().await;
+            let discovery = refresh_host_history_agents(&state, &["claude"]);
+            tokio::pin!(discovery);
+            tokio::select! {
+                _ = &mut discovery => panic!("discovery must remain paused on held subscriber lock"),
+                _ = async {
+                    while state.registry.lookup(&"claude-late-ok".into()).await.is_none() {
+                        tokio::task::yield_now().await;
+                    }
+                    // Yield briefly so the spawned refresh task releases `gate` and blocks on `held_subs`.
+                    for _ in 0..8 {
+                        tokio::task::yield_now().await;
+                    }
+                } => {}
+            }
+            tokio::time::advance(SERIAL_DISCOVERY_STEP_BUDGET).await;
+            assert!(
+                discovery.await,
+                "completed post-success broadcast stall must not record a spurious step failure"
+            );
+            assert!(
+                source.history_refresh.failure.lock().await.is_none(),
+                "source failure must stay cleared after a completed listing"
+            );
+            assert!(
+                !state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .contains_key(&claude_key),
+                "discovery errors must not gain a late Timeout after gate release"
+            );
+            drop(held_subs);
+            tokio::task::yield_now().await;
+
+            // Also verify `finalize_host_source_discovery_step` scrubs a leftover Timeout
+            // if a contended timeout write landed before continuation finalized cleanly.
+            *source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Timeout);
+            state
+                .history_discovery_errors
+                .lock()
+                .await
+                .insert(claude_key.clone(), HistoryRefreshFailure::Timeout);
+            let gen_before = source
+                .history_refresh
+                .generation
+                .load(Ordering::Acquire)
+                .saturating_sub(1);
+            assert!(
+                finalize_host_source_discovery_step(
+                    &state,
+                    &source,
+                    &claude_key,
+                    "claude",
+                    None,
+                    gen_before,
+                    Some(1),
+                )
+                .await
+            );
+            assert!(source.history_refresh.failure.lock().await.is_none());
+            assert!(!state
+                .history_discovery_errors
+                .lock()
+                .await
+                .contains_key(&claude_key));
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn chat_agent_prewarm_during_in_flight_discovery_shares_initial_listing_without_second_poll()
+{
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let mut chat_agent = listing_agent_from(
+                Some(crate::agent_sessions::CliSource::Copilot),
+                crate::agent_source::AgentSource::Host,
+                &[],
+            );
+            Arc::get_mut(&mut chat_agent).unwrap().cmd_key = key.clone();
+
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let discovery = refresh_host_history_agents(&state, &["copilot"]);
+            tokio::pin!(discovery);
+            let first_req = tokio::select! {
+                _ = &mut discovery => panic!("discovery must still be awaiting initial reply"),
+                req = requests.recv() => req.expect("discovery must start initial session/list"),
+            };
+            assert_eq!(source.history_refresh.generation.load(Ordering::Acquire), 0);
+
+            // Simulate pre-warmed chat agent completing initialize while discovery is still in flight.
+            let acquired = acquire_agent_from_pool_with_admission(&state, &key, &key, |_| {
+                std::future::ready(Ok(Arc::clone(&chat_agent)))
+            })
+            .await
+            .unwrap();
+            sync_history_source_on_chat_agent_spawn(&state, &key, &acquired).await;
+            for _ in 0..4 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                !source
+                    .history_refresh
+                    .refresh_requested
+                    .load(Ordering::Acquire),
+                "in-flight initial discovery share must not set refresh_requested"
+            );
+
+            first_req
+                .send(Ok(vec![history_row("shared-cold-start", "Single Listing")]))
+                .unwrap();
+            assert!(discovery.await);
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(source.history_refresh.generation.load(Ordering::Acquire), 1);
+            assert!(
+                !source
+                    .history_refresh
+                    .worker_started
+                    .load(Ordering::Acquire),
+                "shared worker must exit cleanly after initial listing without active demand"
+            );
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL + std::time::Duration::from_secs(1))
+                .await;
+            for _ in 0..4 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                requests.try_recv().is_err(),
+                "pre-warmed chat agent must not trigger a duplicate wta-history session/list poll"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn prompted_agent_pane_settle_window_expires_without_extra_polls_if_title_never_changes() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionOrigin};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let sid = SessionId::new("prompted-pane-steady-title");
+            let mut pane =
+                crate::session_registry::SessionInfo::new(sid.clone(), PathBuf::from("C:\\repo"));
+            pane.provider_id = Some("copilot".to_string());
+            pane.cli_source = Some(CliSource::Copilot);
+            pane.location = crate::agent_sessions::SessionLocation::Host;
+            pane.origin = Some(SessionOrigin::AgentPane);
+            pane.status = Some(AgentStatus::Idle);
+            state.registry.upsert(pane).await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, reply).0);
+
+            state
+                .prompted_agent_pane_sessions
+                .lock()
+                .await
+                .insert(sid.clone(), PromptedTitleWatch::default());
+            start_history_refresh_loop(&state);
+            for expected_gen in 2..=5 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+                requests
+                    .recv()
+                    .await
+                    .expect("prompted AgentPane must keep polling through bounded settle window")
+                    .send(Ok(vec![history_row(
+                        "prompted-pane-steady-title",
+                        "Steady summary",
+                    )]))
+                    .unwrap();
+                while source
+                    .history_refresh
+                    .generation
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    < expected_gen
+                {
+                    tokio::task::yield_now().await;
+                }
+            }
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                requests.try_recv().is_err(),
+                "settle window must stop polling once 15s grace elapses without further change"
+            );
+            assert!(state.prompted_agent_pane_sessions.lock().await.is_empty());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn pausing_history_worker_rechecks_explicit_retry_requested_after_gate_release() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let attempts = Arc::new(AtomicUsize::new(0));
+            let attempts_clone = Arc::clone(&attempts);
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(move || {
+                    let attempt = attempts_clone.fetch_add(1, Ordering::SeqCst) + 1;
+                    async move {
+                        if attempt <= 3 {
+                            Err(acp::Error::internal_error())
+                        } else {
+                            Ok(vec![history_row("retried-after-pause", "Recovered Retry")])
+                        }
+                    }
+                }),
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Fail 3 cycles (5s, then 10s exponential backoff) so `start_history_source_worker` pauses recovery.
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
+            for delay_secs in [5u64, 10] {
+                tokio::time::advance(std::time::Duration::from_secs(delay_secs)).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+            }
+            while source
+                .history_refresh
+                .worker_started
+                .load(Ordering::Acquire)
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(attempts.load(Ordering::SeqCst), 3);
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+
+            // Simulate an explicit retry racing a pausing worker after `gate` drops and
+            // while `worker_started` still observes true before clearing.
+            let ok_gate = history_query_with_handler(|| async {
+                Ok(vec![history_row("retried-after-pause", "Recovered Retry")])
+            });
+            let ok_process = ok_gate.lock().await.query.process.take();
+            let mut refresh = source.history_refresh.gate.lock().await;
+            assert!(refresh.retry_paused_history());
+            refresh.query.process = ok_process;
+            drop(refresh);
+            request_history_source_refresh(&state, &source);
+            while state
+                .registry
+                .lookup(&"retried-after-pause".into())
+                .await
+                .is_none()
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(attempts.load(Ordering::SeqCst), 3);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn working_agent_pane_long_turn_retains_settle_window_until_post_turn_summary() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionOrigin};
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let (mock_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&mock_agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let sid = SessionId::new("long-turn-pane");
+            let mut pane =
+                crate::session_registry::SessionInfo::new(sid.clone(), PathBuf::from("C:\\repo"));
+            pane.provider_id = Some("copilot".to_string());
+            pane.cli_source = Some(CliSource::Copilot);
+            pane.location = crate::agent_sessions::SessionLocation::Host;
+            pane.origin = Some(SessionOrigin::AgentPane);
+            pane.status = Some(AgentStatus::Working);
+            state.registry.upsert(pane).await;
+
+            let initial = refresh_host_history_agents(&state, &["copilot"]);
+            let reply = async {
+                requests.recv().await.unwrap().send(Ok(vec![])).unwrap();
+            };
+            assert!(tokio::join!(initial, reply).0);
+
+            state.prompted_agent_pane_sessions.lock().await.insert(
+                sid.clone(),
+                PromptedTitleWatch {
+                    in_flight_prompts: 1,
+                    first_adopted_title: None,
+                    deadline: None,
+                },
+            );
+            start_history_refresh_loop(&state);
+
+            // Turn runs for 20s (>15s AGENT_PANE_TITLE_SETTLE_WINDOW) while reporting echo title.
+            for expected_gen in 2..=5 {
+                tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+                for _ in 0..5 {
+                    tokio::task::yield_now().await;
+                }
+                requests
+                    .recv()
+                    .await
+                    .expect("active long turn must keep polling with echo title")
+                    .send(Ok(vec![history_row("long-turn-pane", "First prompt echo")]))
+                    .unwrap();
+                while source
+                    .history_refresh
+                    .generation
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    < expected_gen
+                {
+                    tokio::task::yield_now().await;
+                }
+            }
+            assert_eq!(
+                state.registry.lookup(&sid).await.unwrap().title.as_deref(),
+                Some("First prompt echo")
+            );
+
+            // Turn completes -> status becomes Idle and prompt callback arms the 15s post-turn window.
+            let mut idle_pane = state.registry.lookup(&sid).await.unwrap();
+            idle_pane.status = Some(AgentStatus::Idle);
+            state.registry.upsert(idle_pane).await;
+            {
+                let mut watches = state.prompted_agent_pane_sessions.lock().await;
+                let watch = watches.get_mut(&sid).unwrap();
+                watch.in_flight_prompts = 0;
+                watch.deadline = Some(tokio::time::Instant::now() + AGENT_PANE_TITLE_SETTLE_WINDOW);
+            }
+
+            // First post-Idle poll (5s later) still sees echo; second post-Idle poll (10s later)
+            // adopts final generated summary.
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            requests
+                .recv()
+                .await
+                .expect("post-turn settle window must stay active after long Working turn")
+                .send(Ok(vec![history_row("long-turn-pane", "First prompt echo")]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 6
+            {
+                tokio::task::yield_now().await;
+            }
+
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            requests
+                .recv()
+                .await
+                .expect("second post-Idle poll must still run within 15s post-turn window")
+                .send(Ok(vec![history_row(
+                    "long-turn-pane",
+                    "Final post-turn summary",
+                )]))
+                .unwrap();
+            while source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                < 7
+            {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                state.registry.lookup(&sid).await.unwrap().title.as_deref(),
+                Some("Final post-turn summary")
+            );
+            assert!(state.prompted_agent_pane_sessions.lock().await.is_empty());
+
+            // Once summary is adopted, polling stops cleanly.
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            assert!(requests.try_recv().is_err());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn custom_catalog_removal_during_slow_step_past_budget_leaves_no_stale_error() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel =
+                mutable_custom_acp_channel(serde_json::json!({"custom:slow": "slow --acp"}));
+            let state = make_state_with_wt(channel.clone());
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let old_key = agent_cmd_key(
+                "slow --acp",
+                Some("custom:slow"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (agent, mut requests) =
+                controlled_history_agent("custom:slow", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(old_key.clone(), Arc::clone(&agent.history_refresh.gate));
+
+            let discovery = refresh_host_history_agents(&state, &["custom:slow"]);
+            tokio::pin!(discovery);
+            let reply = tokio::select! {
+                _ = &mut discovery => panic!("discovery must await slow custom query"),
+                req = requests.recv() => req.unwrap(),
+            };
+
+            // Remove custom agent from catalog while the slow query is still in flight, then
+            // advance past SERIAL_DISCOVERY_STEP_BUDGET so the timeout branch and continuation run.
+            *channel.response.lock().unwrap() = serde_json::json!({});
+            assert!(refresh_custom_agent_catalog(&state).await);
+            tokio::time::advance(SERIAL_DISCOVERY_STEP_BUDGET).await;
+            let _ = discovery.await;
+            assert!(
+                !state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .contains_key(&old_key),
+                "obsolete catalog timeout must not publish an error for removed agent"
+            );
+
+            reply.send(Err(acp::Error::internal_error())).unwrap();
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                !state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .contains_key(&old_key),
+                "obsolete continuation finalize must not publish a failure for removed agent"
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn retired_builtin_source_continuation_past_step_budget_leaves_no_stale_error() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let discovery = refresh_host_history_agents(&state, &["copilot"]);
+            tokio::pin!(discovery);
+            let reply = tokio::select! {
+                _ = &mut discovery => panic!("discovery must await slow built-in query"),
+                req = requests.recv() => req.unwrap(),
+            };
+
+            tokio::time::advance(SERIAL_DISCOVERY_STEP_BUDGET).await;
+            assert!(!discovery.await);
+            assert!(state
+                .history_discovery_errors
+                .lock()
+                .await
+                .contains_key(&key));
+
+            // Retire the built-in source (e.g. becomes ineligible) and clear its errors while
+            // the background continuation is still pending.
+            let ineligible = {
+                let catalog = state.custom_agent_commands.lock().await;
+                take_ineligible_host_history_sources(&state, &HashSet::new(), &catalog).await
+            };
+            retire_removed_host_history_sources(ineligible).await;
+            state.history_discovery_errors.lock().await.remove(&key);
+            reply.send(Err(acp::Error::internal_error())).unwrap();
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                !state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .contains_key(&key),
+                "retired built-in continuation must not re-insert a stale discovery error"
+            );
+            assert!(!source
+                .history_refresh
+                .worker_started
+                .load(Ordering::Acquire));
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn custom_source_retirement_does_not_hold_catalog_across_mutation_gate() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({
+                "custom:contended": "contended --acp"
+            }));
+            let state = make_state_with_wt(channel.clone());
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let key = agent_cmd_key(
+                "contended --acp",
+                Some("custom:contended"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "custom:contended",
+                "contended --acp",
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            // Remove the custom binding and hold `mutation_gate` (modeling an active sync
+            // waiting on `custom_agent_commands`) before running the retirement pass.
+            *channel.response.lock().unwrap() = serde_json::json!({});
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let mutation_guard = source.history_refresh.mutation_gate.lock().await;
+
+            let state_retire = Arc::clone(&state);
+            let retire_task = tokio::task::spawn_local(async move {
+                let ineligible = {
+                    let catalog = state_retire.custom_agent_commands.lock().await;
+                    take_ineligible_host_history_sources(&state_retire, &HashSet::new(), &catalog)
+                        .await
+                };
+                retire_removed_host_history_sources(ineligible).await;
+            });
+            for _ in 0..4 {
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                state.custom_agent_commands.try_lock().is_ok(),
+                "custom_agent_commands must not remain locked while retirement awaits mutation_gate"
+            );
+
+            drop(mutation_guard);
+            retire_task.await.unwrap();
+            assert!(source.history_refresh.retired.load(Ordering::Acquire));
+            assert!(!state.history_sources.lock().await.contains_key(&key));
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reap_agent_while_source_holds_gate_revokes_capabilities_and_cleans_pool() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let key = agent.cmd_key.clone();
+            let instance_id = agent.instance_id;
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            let cell: AgentCell = Arc::new(tokio::sync::OnceCell::new());
+            assert!(cell.set(Arc::clone(&agent)).is_ok());
+            state
+                .agents
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&cell));
+
+            let dead_sid = SessionId::new("dead-session-held-gate");
+            state
+                .orphaned_sessions
+                .lock()
+                .await
+                .entry(key.clone())
+                .or_default()
+                .insert(dead_sid.clone());
+            state.orphaned_tabs.lock().await.insert(
+                "dead-tab-held-gate".to_string(),
+                (key.clone(), HelperId(1), dead_sid.clone()),
+            );
+            let capability = state
+                .session_mcp_capabilities
+                .prepare(instance_id, None)
+                .await;
+            assert!(
+                state
+                    .session_mcp_capabilities
+                    .bind(&capability, dead_sid.clone())
+                    .await
+            );
+
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let refresh_task = tokio::task::spawn_local({
+                let state = Arc::clone(&state);
+                let source = Arc::clone(&source);
+                async move { refresh_history_subject(&state, &source.history_subject()).await }
+            });
+            let held_reply = requests.recv().await.unwrap();
+
+            // Reaping must complete immediately while the shared source holds `gate`.
+            tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                reap_agent(&state, &key, &cell, instance_id),
+            )
+            .await
+            .expect("reap_agent must not block behind in-flight HistorySource gate");
+
+            assert!(!state.agents.lock().await.contains_key(&key));
+            assert!(!state.orphaned_sessions.lock().await.contains_key(&key));
+            assert!(!state
+                .orphaned_tabs
+                .lock()
+                .await
+                .contains_key("dead-tab-held-gate"));
+            assert!(
+                !state
+                    .session_mcp_capabilities
+                    .remove_session(&dead_sid)
+                    .await,
+                "reap_agent must revoke the crashed instance's MCP capabilities immediately"
+            );
+
+            let _ = held_reply.send(Ok(Vec::new()));
+            let _ = refresh_task.await;
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_startup_retry_before_chat_spawn_and_tick_reopens_paused_history() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+
+            for _ in 0..3 {
+                assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
+                tokio::time::advance(std::time::Duration::from_secs(120)).await;
+            }
+            let source = state.history_sources.lock().await[&key].clone();
+            {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                assert!(refresh.query.recovery_paused());
+                assert!(state.history_discovery_retries.lock().await[&key].startup_exhausted);
+                assert_eq!(
+                    state.history_discovery_retries.lock().await[&key].retry_epoch,
+                    0
+                );
+
+                // Repair the underlying CLI process without manually clearing paused cycles.
+                let ok_gate = history_query_with_handler(|| async {
+                    Ok(vec![history_row(
+                        "recovered-after-retry",
+                        "Recovered After Retry",
+                    )])
+                });
+                refresh.query.process = ok_gate.lock().await.query.process.take();
+                refresh.next_refresh_at = None;
+            }
+            *source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Other);
+
+            // User clicks Retry in the chat pane (`retry_epoch` advances 0 -> 1), then the chat
+            // agent spawns BEFORE the 5s `retry_failed_host_history_discovery` tick runs.
+            state.startup_registry.retry(&key).await.unwrap();
+            let mut chat_agent = listing_agent_from(
+                crate::agent_sessions::CliSource::from_agent_id("copilot"),
+                crate::agent_source::AgentSource::Host,
+                &[],
+            );
+            Arc::get_mut(&mut chat_agent).unwrap().cmd_key = key.clone();
+            source
+                .history_refresh
+                .supports_list
+                .store(true, Ordering::Release);
+
+            sync_history_source_on_chat_agent_spawn(&state, &key, &chat_agent).await;
+            for _ in 0..64 {
+                if state
+                    .registry
+                    .lookup(&"recovered-after-retry".into())
+                    .await
+                    .is_some()
+                {
+                    break;
+                }
+                tokio::time::advance(std::time::Duration::from_millis(5)).await;
+                tokio::task::yield_now().await;
+            }
+            retry_failed_host_history_discovery(&state).await;
+
+            let paused_after = source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused();
+            let worker_started_after = source
+                .history_refresh
+                .worker_started
+                .load(Ordering::Acquire);
+            let gen_after = source.history_refresh.generation.load(Ordering::Acquire);
+            let retries_after = state.history_discovery_retries.lock().await.get(&key).map(|r| (r.retry_epoch, r.startup_exhausted, r.failures));
+            assert!(
+                state
+                    .registry
+                    .lookup(&"recovered-after-retry".into())
+                    .await
+                    .is_some(),
+                "pre-tick chat spawn after explicit startup retry must reopen paused history (gen={gen_after}, worker_started={worker_started_after}, paused={paused_after}, retries={retries_after:?})"
+            );
+            assert!(!source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+            assert!(!state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&key));
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn shutdown_master_cancels_in_flight_source_before_awaiting_shared_gate() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let key = agent.cmd_key.clone();
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(key.clone(), Arc::clone(&agent.history_refresh.gate));
+            add_test_agent_to_pool(&state, &agent).await;
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            let refresh_task = tokio::task::spawn_local({
+                let state = Arc::clone(&state);
+                let source = Arc::clone(&source);
+                async move { refresh_history_subject(&state, &source.history_subject()).await }
+            });
+            let _held = requests.recv().await.unwrap();
+
+            let start = tokio::time::Instant::now();
+            shutdown_master(&state).await;
+            let elapsed = tokio::time::Instant::now().saturating_duration_since(start);
+
+            assert!(
+                elapsed < std::time::Duration::from_secs(2),
+                "shutdown_master must cancel shared history sources instead of waiting for CLEANUP_TIMEOUT (elapsed: {elapsed:?})"
+            );
+            assert!(agent.conn.transport_ended());
+            assert!(agent.history_refresh.cancelled.is_cancelled());
+            assert!(source.history_refresh.cancelled.is_cancelled());
+            assert!(
+                source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .query
+                    .process
+                    .is_none(),
+                "shutdown_master must stop the shared source history process cleanly"
+            );
+            let _ = refresh_task.await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn non_list_chat_agent_spawn_clears_earlier_history_source_failure() {
+    use crate::session_registry::HistoryLoadStatus;
+    use std::sync::atomic::Ordering;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+            let source = ensure_history_source(
+                &state,
+                &key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+
+            assert!(!refresh_host_history_agents(&state, &["copilot"]).await);
+            assert!(publish_history_sync_status(&state).await);
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Error
+            );
+            assert!(source.history_refresh.failure.lock().await.is_some());
+            assert!(state
+                .history_discovery_errors
+                .lock()
+                .await
+                .contains_key(&key));
+            assert!(state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&key));
+
+            // A working chat agent that does not advertise `session/list` must mark the
+            // matching HistorySource unsupported and clear prior failure / retry state.
+            let mut no_list_agent = unbound_test_agent("copilot");
+            {
+                let owned = Arc::get_mut(&mut no_list_agent).unwrap();
+                owned.cmd_key = key.clone();
+                owned
+                    .cached_init_resp
+                    .agent_capabilities
+                    .session_capabilities
+                    .list = None;
+            }
+            sync_history_source_on_chat_agent_spawn(&state, &key, &no_list_agent).await;
+
+            assert!(!source.history_refresh.supports_list.load(Ordering::Acquire));
+            assert!(source.history_refresh.failure.lock().await.is_none());
+            assert!(!state
+                .history_discovery_errors
+                .lock()
+                .await
+                .contains_key(&key));
+            assert!(!state
+                .history_discovery_retries
+                .lock()
+                .await
+                .contains_key(&key));
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn discovery_holds_loading_status_until_slow_cold_start_step_completes() {
+    use crate::session_registry::HistoryLoadStatus;
+    use std::sync::atomic::Ordering;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(HashSet::from([
+                "copilot".to_string(),
+                "claude".to_string(),
+            ]));
+            let (copilot_agent, mut copilot_requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            let copilot_key = agent_cmd_key(
+                &crate::agent_registry::build_acp_command("copilot", None),
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                copilot_key,
+                Arc::clone(&copilot_agent.history_refresh.gate),
+            );
+
+            let (claude_agent, mut claude_requests) =
+                controlled_history_agent("claude", crate::agent_source::AgentSource::Host);
+            let claude_key = agent_cmd_key(
+                &crate::agent_registry::build_acp_command("claude", None),
+                Some("claude"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state
+                .history_queries
+                .lock()
+                .await
+                .insert(claude_key, Arc::clone(&claude_agent.history_refresh.gate));
+
+            // Simulate one fast empty provider (`copilot`) and one slow provider (`claude`)
+            // whose cold start exceeds the 6s serial discovery step budget.
+            let discovery = refresh_host_history_agents(&state, &["copilot", "claude"]);
+            tokio::pin!(discovery);
+            let fast_reply = tokio::select! {
+                _ = &mut discovery => panic!("discovery must await fast copilot reply"),
+                req = copilot_requests.recv() => req.unwrap(),
+            };
+            fast_reply.send(Ok(Vec::new())).unwrap();
+
+            let slow_reply = tokio::select! {
+                _ = &mut discovery => panic!("discovery must wait up to step budget on slow claude"),
+                req = claude_requests.recv() => req.unwrap(),
+            };
+            tokio::time::advance(SERIAL_DISCOVERY_STEP_BUDGET).await;
+            assert!(!discovery.await);
+            assert_eq!(state.history_discovery_pending_steps.load(Ordering::Acquire), 1);
+            assert!(!publish_history_sync_status(&state).await);
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Loading,
+                "status must stay Loading while a cold-start discovery continuation is still pending"
+            );
+
+            slow_reply
+                .send(Ok(vec![history_row("claude-late", "Late Claude")]))
+                .unwrap();
+            while state.history_discovery_pending_steps.load(Ordering::Acquire) > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            for _ in 0..8 {
+                if state.history_status.borrow().status != HistoryLoadStatus::Loading {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+            assert!(state.registry.lookup(&"claude-late".into()).await.is_some());
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn reinstalling_removed_paused_agent_reopens_retained_history_gate() {
+    use crate::session_registry::HistoryLoadStatus;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids =
+                Some(HashSet::from(["claude".to_string()]));
+            let command = crate::agent_registry::build_acp_command("claude", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("claude"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+
+            for _ in 0..3 {
+                assert!(!refresh_host_history_agents(&state, &["claude"]).await);
+                tokio::time::advance(std::time::Duration::from_secs(120)).await;
+            }
+            assert!(state.history_queries.lock().await[&key]
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+
+            // Uninstall removes the HistorySource while retaining the paused gate in `history_queries`.
+            let ineligible = {
+                let catalog = state.custom_agent_commands.lock().await;
+                take_ineligible_host_history_sources(&state, &HashSet::new(), &catalog).await
+            };
+            retire_removed_host_history_sources(ineligible).await;
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert!(!state.history_sources.lock().await.contains_key(&key));
+            assert!(state.history_queries.lock().await.contains_key(&key));
+
+            // Replace the underlying mock transport cleanly (leaving `failed_cycles == 3`), then
+            // simulate reinstall + confirmed `installation_completed` event.
+            let ok_gate = history_query_with_handler(|| async {
+                Ok(vec![history_row("reinstalled-row", "Reinstalled Claude")])
+            });
+            {
+                let query_gate = Arc::clone(&state.history_queries.lock().await[&key]);
+                let mut gate = query_gate.lock().await;
+                gate.owner = None;
+                gate.query.process = ok_gate.lock().await.query.process.take();
+            }
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids =
+                Some(HashSet::from(["claude".to_string()]));
+
+            handle_master_wt_event(
+                &state,
+                serde_json::from_str(
+                    &crate::wt_protocol_events::agent_availability_changed_event(
+                        "claude", None, true,
+                    ),
+                )
+                .unwrap(),
+            )
+            .await;
+
+            assert!(
+                !state.history_queries.lock().await[&key]
+                    .lock()
+                    .await
+                    .query
+                    .recovery_paused(),
+                "installation_completed must reopen paused gates retained in history_queries"
+            );
+            let _finished = state.history_refresh.lock().await;
+            assert!(refresh_host_history_agents(&state, &["claude"]).await);
+            assert!(
+                publish_history_sync_status(&state).await
+                    || state.history_status.borrow().status == HistoryLoadStatus::Ready
+            );
+            assert!(state
+                .registry
+                .lookup(&"reinstalled-row".into())
+                .await
+                .is_some());
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn installation_completed_reopens_contended_host_gate_and_runs_follow_up_discovery() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut state = make_state();
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(HashSet::new());
+            let command = crate::agent_registry::build_acp_command("claude", None);
+            let key = agent_cmd_key(
+                &command,
+                Some("claude"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            state.history_queries.lock().await.insert(
+                key.clone(),
+                history_query_with_handler(|| async { Err(acp::Error::internal_error()) }),
+            );
+
+            for _ in 0..3 {
+                assert!(!refresh_host_history_agents(&state, &["claude"]).await);
+                tokio::time::advance(std::time::Duration::from_secs(120)).await;
+            }
+            let source = state.history_sources.lock().await[&key].clone();
+            assert!(source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+
+            // Hold the gate across `installation_completed` so the immediate pass finishes
+            // (`history_discovery_state == 0`) before the contended gate is released.
+            let held_gate = Arc::clone(&source.history_refresh.gate).lock_owned().await;
+            handle_master_wt_event(
+                &state,
+                serde_json::from_str(
+                    &crate::wt_protocol_events::agent_availability_changed_event(
+                        "claude", None, true,
+                    ),
+                )
+                .unwrap(),
+            )
+            .await;
+            {
+                let _pass1 = state.history_refresh.lock().await;
+                assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
+            }
+
+            state
+                .history_discovery_errors
+                .lock()
+                .await
+                .insert("pre-release-marker".into(), HistoryRefreshFailure::Other);
+            drop(held_gate);
+            for _ in 0..16 {
+                if !source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .query
+                    .recovery_paused()
+                {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            let _pass2 = state.history_refresh.lock().await;
+
+            assert!(!state.history_queries.lock().await[&key]
+                .lock()
+                .await
+                .query
+                .recovery_paused());
+            assert!(
+                state.history_discovery_errors.lock().await.is_empty(),
+                "releasing contended gate must reopen it inside LocalSet and run a follow-up full discovery pass"
+            );
+            assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn model_scoped_agent_loads_initial_history_when_warm_source_missing_or_failed_and_skips_when_healthy(
+) {
+    use crate::session_registry::HistoryLoadStatus;
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let command = crate::agent_registry::build_acp_command("copilot", None);
+            let warm_key = agent_cmd_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+            );
+            let model_key = crate::agent_lifecycle::agent_key(
+                &command,
+                Some("copilot"),
+                &crate::agent_source::AgentSource::Host,
+                "byok:my-provider@1",
+                true,
+            );
+            assert!(model_key.starts_with("model:"));
+
+            // Subcase A: When no healthy `warm:` source exists (failed source), acquiring a
+            // `model:` agent still triggers its initial `session/list` load and recovers status.
+            let state = make_state();
+            let warm_source = ensure_history_source(
+                &state,
+                &warm_key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+            warm_source
+                .history_refresh
+                .generation
+                .store(1, Ordering::Release);
+            *warm_source.history_refresh.failure.lock().await = Some(HistoryRefreshFailure::Other);
+            assert!(publish_history_sync_status(&state).await);
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Error
+            );
+
+            let (mut model_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            Arc::get_mut(&mut model_agent).unwrap().cmd_key = model_key.clone();
+            state.history_queries.lock().await.insert(
+                model_key.clone(),
+                Arc::clone(&model_agent.history_refresh.gate),
+            );
+
+            let acquired =
+                acquire_agent_from_pool_with_admission(&state, &model_key, &model_key, |_| {
+                    std::future::ready(Ok(Arc::clone(&model_agent)))
+                })
+                .await
+                .unwrap();
+            assert!(Arc::ptr_eq(&acquired, &model_agent));
+
+            let reply = requests
+                .recv()
+                .await
+                .expect("model-scoped agent must load initial history when warm source failed");
+            reply
+                .send(Ok(vec![history_row("byok-row", "BYOK Session")]))
+                .unwrap();
+            while model_agent
+                .history_refresh
+                .generation
+                .load(Ordering::Acquire)
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+            assert!(state.registry.lookup(&"byok-row".into()).await.is_some());
+            assert_eq!(
+                state.history_status.borrow().status,
+                HistoryLoadStatus::Ready
+            );
+
+            // Subcase B: When a healthy `warm:` source already succeeded, acquiring a `model:`
+            // agent skips redundant initial history polling.
+            let state = make_state();
+            let warm_source = ensure_history_source(
+                &state,
+                &warm_key,
+                "copilot",
+                &command,
+                &crate::agent_source::AgentSource::Host,
+            )
+            .await;
+            warm_source
+                .history_refresh
+                .generation
+                .store(1, Ordering::Release);
+
+            let (mut model_agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            Arc::get_mut(&mut model_agent).unwrap().cmd_key = model_key.clone();
+
+            let acquired =
+                acquire_agent_from_pool_with_admission(&state, &model_key, &model_key, |_| {
+                    std::future::ready(Ok(Arc::clone(&model_agent)))
+                })
+                .await
+                .unwrap();
+            assert!(Arc::ptr_eq(&acquired, &model_agent));
+            for _ in 0..8 {
+                tokio::task::yield_now().await;
+            }
+            assert!(requests.try_recv().is_err());
+            assert_eq!(
+                model_agent
+                    .history_refresh
+                    .generation
+                    .load(Ordering::Acquire),
+                0
+            );
+        })
+        .await;
 }
