@@ -205,23 +205,27 @@ jobs:
             if (dispatch.status !== 200 || !Number.isSafeInteger(runId) || runId < 1)
               throw new Error(`No valid ${worker} run ID returned for ${dispatchId}.`);
             const target = { ...context.repo, run_id: runId };
-            const readWorker = async () => {
+            const expectedTitle = `Performance report ${dispatchId}`;
+            const readWorker = async ({ allowTitleLag = false } = {}) => {
               const { data: candidate } = await readWithRetry(() => github.rest.actions.getWorkflowRun(target));
               if (candidate.id !== runId || candidate.event !== "workflow_dispatch" ||
                   candidate.head_branch !== workerRef || candidate.head_sha !== expectedWorkflowSha ||
-                  candidate.path !== `.github/workflows/${worker}` ||
-                  candidate.display_title !== `Performance report ${dispatchId}`)
+                  candidate.path !== `.github/workflows/${worker}`)
                 throw new Error(`Unexpected ${worker} run identity for ${dispatchId}.`);
+              if (candidate.display_title !== expectedTitle) {
+                if (allowTitleLag && candidate.status !== "completed") return null;
+                throw new Error(`Unexpected ${worker} run identity for ${dispatchId}.`);
+              }
               return candidate;
             };
             let run;
             for (let attempt = 0; attempt < 20 && !run; attempt++) {
               try {
-                run = await readWorker();
+                run = await readWorker({ allowTitleLag: attempt < 19 });
               } catch (error) {
                 if (error.status !== 404 || attempt === 19) throw error;
-                await new Promise(resolve => setTimeout(resolve, 3000));
               }
+              if (!run) await new Promise(resolve => setTimeout(resolve, 3000));
             }
             core.setOutput("run_id", String(runId));
             core.setOutput("run_url", run.html_url ||

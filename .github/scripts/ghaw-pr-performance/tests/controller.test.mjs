@@ -785,10 +785,49 @@ test('controller rejects a missing dispatch receipt or a run of the wrong identi
         { display_title: `Other Performance report ghaw-pr-performance-42-${'a'.repeat(40)}-100-2` }]) {
         const result = await workerRun({ runSequence: [metadata] });
         assert.match(result.error?.message, /Unexpected .* run identity/);
+        assert.equal(result.reads.run, 1);
         assert.equal(result.reads.jobs, 0);
         assert.deepEqual(result.outputs, {});
         assert.deepEqual(result.calls.map(([method]) => method), ['dispatch']);
     }
+});
+
+test('controller retries transient display_title propagation lag during correlation but still fails closed', async () => {
+    const lagged = await workerRun({ runSequence: [
+        { status: 'queued', display_title: 'gh-aw PR review: Performance' },
+        { status: 'queued', display_title: '' },
+        { status: 'in_progress' },
+        { status: 'completed' },
+    ] });
+    assert.equal(lagged.error, undefined);
+    assert.equal(lagged.calls.filter(([name]) => name === 'dispatch').length, 1);
+    assert.equal(lagged.reads.run, 4);
+    assert.deepEqual(lagged.waits, [3000, 3000, 15000]);
+    assert.equal(lagged.outputs.run_id, '101');
+    assert.equal(lagged.outputs.conclusion, 'success');
+
+    const permanent = await workerRun({ runSequence: [{ status: 'queued', display_title: 'gh-aw PR review: Performance' }] });
+    assert.match(permanent.error?.message, /Unexpected .* run identity/);
+    assert.equal(permanent.reads.run, 20);
+    assert.equal(permanent.reads.jobs, 0);
+    assert.deepEqual(permanent.outputs, {});
+    assert.deepEqual(permanent.waits, Array(19).fill(3000));
+    assert.deepEqual(permanent.calls.map(([method]) => method), ['dispatch']);
+
+    const wrongCoreQueued = await workerRun({ runSequence: [{ status: 'queued', head_sha: 'e'.repeat(40) }] });
+    assert.match(wrongCoreQueued.error?.message, /Unexpected .* run identity/);
+    assert.equal(wrongCoreQueued.reads.run, 1);
+    assert.equal(wrongCoreQueued.reads.jobs, 0);
+    assert.deepEqual(wrongCoreQueued.outputs, {});
+
+    const postCorrelationDrift = await workerRun({ runSequence: [
+        { status: 'in_progress' },
+        { status: 'in_progress', display_title: 'gh-aw PR review: Performance' },
+    ] });
+    assert.match(postCorrelationDrift.error?.message, /Unexpected .* run identity/);
+    assert.equal(postCorrelationDrift.reads.run, 2);
+    assert.equal(postCorrelationDrift.outputs.run_id, '101');
+    assert.equal(postCorrelationDrift.outputs.conclusion, undefined);
 });
 
 test('controller bounds transient read retries and does not retry permanent reads or uncertain dispatch', async () => {
