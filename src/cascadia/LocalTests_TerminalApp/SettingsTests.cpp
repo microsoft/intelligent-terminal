@@ -305,7 +305,15 @@ namespace TerminalAppLocalTests
             cleanViewModel.CustomAcpCommand(L"QWEN --duplicate");
             cleanViewModel.SaveCustomAcpAgent();
             VERIFY_IS_FALSE(cleanViewModel.CustomAcpConflict().empty());
-            cleanViewModel.CancelCustomAcpAgent();
+            for (const auto& entry : cleanViewModel.AcpAgentList())
+            {
+                if (entry.Id() == L"custom:qwen")
+                {
+                    cleanViewModel.CurrentAcpAgent(entry);
+                    break;
+                }
+            }
+            VERIFY_IS_FALSE(cleanViewModel.IsAddingCustomAcpAgent());
             VERIFY_IS_TRUE(cleanViewModel.CustomAcpConflict().empty());
         }));
     }

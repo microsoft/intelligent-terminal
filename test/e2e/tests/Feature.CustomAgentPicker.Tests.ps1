@@ -1,6 +1,45 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 
+BeforeAll {
+    # Setup has no ACP session yet, so use the helper's WT_SESSION instead of the conversation index.
+    function Wait-SetupPane($App, [string]$Before, [string]$Pattern) {
+        Wait-Until -TimeoutSec 30 -Because "the new helper must show $Pattern" -Condition {
+            $logs = Get-ItLogText -App $App -Name 'wta-main_helper-*.log' -SinceStart
+            foreach ($match in [regex]::Matches($logs, 'seeded app_state.pane_id from WT_SESSION.*?pane_id=([a-fA-F0-9-]{36})')) {
+                $id = $match.Groups[1].Value
+                if (!$Before.Contains($id) -and (Get-WtCapture -App $App -SessionId $id) -match $Pattern) { return $id }
+            }
+        }
+    }
+}
+
 Describe 'Restored custom default' -Tag 'Feature', 'CustomAgentPicker' {
+    It 'Restores a removed custom agent split in Setup without loading the saved session' {
+        Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
+        if ((Get-ItTestPackage) -ne 'Dev') { throw 'Dev only' }
+        $profile = [guid]::NewGuid().ToString('B')
+        $state = @{ persistedWindowLayouts = @(@{ tabLayout = @(
+            @{ action = 'newTab'; profile = $profile; tabTitle = 'Removed agent' }
+            @{ action = 'splitPane'; type = 'agent'; split = 'right'; size = 0.35
+               commandline = '"wta.exe" --initial-view sessions --agent-backend host:custom:removed --agent-custom-command "removed --acp" --initial-load-session-id removed-session' }
+        ) }); persistedWorkspaces = @{} }
+        $app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+            firstWindowPreference = 'persistedLayout'; defaultProfile = $profile; startupActions = ''
+            agentSessionManagementEnabled = $false; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
+            language = 'en-US'; agentPanePosition = 'bottom'
+            'warning.confirmOnClose' = 'never'; profiles = @{ list = @(@{ guid = $profile; name = 'Restore'; commandline = 'cmd.exe /d' }) }
+        } -State $state
+        try {
+            (Get-WtTabs -App $app -WindowId $app.WindowId).title | Should -Contain 'Removed agent'
+            $pane = Wait-SetupPane $app '' 'Select agent'
+            Test-AgentPaneOpen -App $app | Should -BeTrue
+            (Get-WtCapture -App $app -SessionId $pane) | Should -Match 'custom\s+agent\s+changed'
+            Get-AgentPaneSession -App $app -PaneSessionId $pane | Should -BeNullOrEmpty
+        } finally {
+            Stop-Terminal -App $app
+        }
+    }
+
     It 'Restores a stashed host alias with its configured command' {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         if ((Get-ItTestPackage) -ne 'Dev') { throw 'Dev only' }
@@ -134,23 +173,31 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
             Restore-WtConfig -App $script:app
         }
     }
+    It 'Shows absolute path guidance when a batch script is missing from PATH' {
+        $pane = Open-FixtureTab 'Missing batch'
+        Set-WtSetting -App $script:app -Key acpCustomCommands -Value @('missing-picker-1548.cmd') | Out-Null
+        Wait-Until -TimeoutSec 15 -Because 'the missing script must be in the catalog' -Condition {
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings', '--custom-acp-commands')).'custom:missing-picker-1548'
+        } | Out-Null
+        $before = Get-ItLogText -App $script:app -Name 'wta-main_helper-*.log' -SinceStart
+        Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text '/agent custom:missing-picker-1548' | Out-Null
+        $setup = Wait-SetupPane $script:app $before 'absolute\s+path'
+        (Get-WtCapture -App $script:app -SessionId $setup) | Should -MatchExactly 'PATH'
+    }
     It 'Custom ACP picker switches only the selected tab' {
         $sibling = $script:initial
         $master = Get-WtaMasterPipe -App $script:app -IncludeIdentity
-        New-WtTab -App $script:app -Command 'cmd.exe /d' -Title 'Picker target' | Out-Null
         $listener = Start-WtEventListener -App $script:app -WaitForReady
         try {
-            Open-AgentPane -App $script:app | Out-Null
+            $pane = Open-FixtureTab 'Picker target'
             $offered = Wait-WtEvent -Listener $listener -TimeoutSec 20 -Predicate {
-                $_.method -eq 'agent_config_changed' -and $_.params.tab_id -and $_.params.custom_acp_revisions.'custom:cmd'
+                $_.method -eq 'agent_config_changed' -and $_.params.tab_id -and $_.params.custom_acp_revisions.'custom:cmd' -and
+                    (Get-AgentPaneSession -App $script:app -TabId $_.params.tab_id).PaneSessionId -eq $pane.PaneSessionId
             }
         } finally {
             Stop-WtEventListener -Listener $listener
         }
-        $pane = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $sibling.PaneSessionId -TimeoutSec 30
-        Assert-FixtureSession pwsh $pane
         $owner = $offered.params.tab_id
-        (Get-AgentPaneSession -App $script:app -TabId $owner).PaneSessionId | Should -Be $pane.PaneSessionId
         Invoke-AgentMenuItem -App $script:app -PaneSessionId $pane.PaneSessionId -Name '/agent' | Out-Null
         Assert-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId -Pattern 'custom:cmd' -TimeoutSec 15
         $changed = $script:catalog[1].Replace('/d /c', '/d /q /c')
@@ -230,14 +277,7 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         } finally {
             Remove-Item -LiteralPath $script:gate
         }
-        # Setup has no ACP session yet, so use the helper's WT_SESSION instead of the conversation index.
-        $recovery = Wait-Until -TimeoutSec 20 -Because 'the replacement helper offers Select agent' -Condition {
-            $logs = Get-ItLogText -App $script:app -Name 'wta-main_helper-*.log' -SinceStart
-            foreach ($match in [regex]::Matches($logs, 'seeded app_state.pane_id from WT_SESSION.*?pane_id=([a-fA-F0-9-]{36})')) {
-                $id = $match.Groups[1].Value
-                if (!$before.Contains($id) -and (Get-WtCapture -App $script:app -SessionId $id) -match 'Select agent') { return $id }
-            }
-        }
+        $recovery = Wait-SetupPane $script:app $before 'Select agent'
         Get-AgentPaneSession -App $script:app -PaneSessionId $recovery | Should -BeNullOrEmpty
         (Get-WtCapture -App $script:app -SessionId $recovery) | Should -Match 'custom\s+agent\s+changed'
         if ($Choice -eq 'pwsh') {

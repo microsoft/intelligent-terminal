@@ -557,8 +557,11 @@ fn resolve_custom_host_program(
         }
     }
     if program.extension().is_some() {
-        return Err(std::io::Error::from(std::io::ErrorKind::NotFound))
-            .context("custom agent shim not found on PATH");
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "Custom agent script not found. Use its absolute path or add its directory to PATH.",
+        )
+        .into());
     }
     Ok(program.to_owned())
 }
@@ -1008,6 +1011,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved, root.join(r"System32\cmd.exe"));
+    }
+
+    #[test]
+    fn custom_missing_batch_script_reports_path_guidance_in_startup_details() {
+        for script in ["missing.cmd", "missing.bat"] {
+            let error = resolve_custom_host_program(
+                script,
+                std::ffi::OsStr::new(""),
+                &std::env::current_dir().unwrap(),
+            )
+            .unwrap_err();
+            let failure =
+                crate::agent_lifecycle::StartupFailure::from_error(&error, 1, None, false);
+            let details = failure.details.unwrap();
+            assert!(details.contains("absolute path") && details.contains("PATH"));
+        }
     }
 
     #[test]

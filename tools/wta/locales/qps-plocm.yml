@@ -15,7 +15,7 @@ setup.auth.select_method: "[!! \u202eSel_ect a sign-in method to continue here.\
 setup.auth.switch_agent: "[!! \u202eTo_ switch agents, go to Intelligent Terminal Settings > Agent.\u202c !!]"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "[!! We_ couldn't start %{agent}. !!]"
 setup.subtitle.acp_missing: "[!! \u202eThe \u202dACP\u202c server for \u202d%{agent}\u202c is not installed. It will be installed automatically.\u202c !!]"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
-setup.custom_catalog_read_failed: "[!! \u202eTerminal cou_ldn’t read the custom agent list. Try connecting again.\u202c !!]"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_catalog_read_failed: "[!! \u202e\u202dTerminal\u202c cou_ldn’t read the custom agent list. Try connecting again.\u202c !!]"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
 setup.custom_selection_stale: "[!! \u202eThi_s custom agent changed or is unavailable. Select an agent to continue.\u202c !!]"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked="Intelligent Terminal"}, {Locked="Settings"}

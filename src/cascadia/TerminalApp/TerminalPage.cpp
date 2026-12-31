@@ -2195,7 +2195,10 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
-        const auto intoSessionsView = fields.view == ::Microsoft::Terminal::AgentPaneRestore::SessionsView;
+        // Keep the saved split, but never load history against a replacement command.
+        const bool stale = tab->HasAgentOverride() && _IsCustomAgentId(tab->AgentIdOverride()) &&
+                           !_IsCurrentCustomAgentOverride(*tab);
+        const auto intoSessionsView = !stale && fields.view == ::Microsoft::Terminal::AgentPaneRestore::SessionsView;
         const auto stashed = ::Microsoft::Terminal::AgentPaneRestore::StashedPaneType == std::wstring_view{ contentArgs.Type() };
 
         // The saved split geometry is the pane's own, not the configured
@@ -2218,10 +2221,10 @@ namespace winrt::TerminalApp::implementation
         return _AutoCreateHiddenAgentPaneShared(tab,
                                                 intoSessionsView,
                                                 /*autoStash*/ stashed,
-                                                winrt::to_string(fields.sessionId),
+                                                stale ? std::string{} : winrt::to_string(fields.sessionId),
                                                 winrt::to_string(contentArgs.StartingDirectory()),
                                                 {},
-                                                winrt::to_string(fields.view),
+                                                stale ? "custom-unavailable" : winrt::to_string(fields.view),
                                                 std::wstring_view{ savedPosition },
                                                 splitSize,
                                                 /*focusPane*/ !stashed,

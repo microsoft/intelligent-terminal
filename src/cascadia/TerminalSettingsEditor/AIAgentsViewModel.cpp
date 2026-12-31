@@ -1349,6 +1349,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void AIAgentsViewModel::CurrentAcpAgent(const Editor::AgentEntry& value)
     {
         if (!value) return;
+        if (!_draftAcpConflictId.empty() && value != CurrentAcpAgent())
+        {
+            _draftAcpConflictId = {};
+            _NotifyChanges(L"CustomAcpConflict");
+        }
         if (value.IsAddNew())
         {
             if (_isAddingCustomAcpAgent && _editingCustomAcpAgentId.empty()) return;
