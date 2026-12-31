@@ -400,22 +400,28 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Select-String -LiteralPath $log -SimpleMatch '|session/new|' -Quiet | Should -BeFalse
         $pendingProcess.WaitForExit(15000) | Should -BeTrue -Because 'the rejected command has no attached tabs'
     }
-    It 'Resolves an extensionless batch command for <Id>' -ForEach @(
+    It 'Resolves a variable-based custom command for <Id>' -ForEach @(
+        @{ Id = 'custom:cmd'; Command = '"%SystemRoot%\System32\cmd.exe" /d /c'; Shim = $null }
         @{ Id = 'custom:agentfixture'; Command = '%IT_PICKER_FIXTURES%\agentfixture'; Shim = 'agentfixture.cmd' }
         @{ Id = 'custom:%it_acp_shim%'; Command = '%IT_ACP_SHIM%'; Shim = 'variablefixture.cmd' }
     ) {
-        $script:logs.batch = Join-Path $TestDrive "$Shim.log"
-        Set-Content -LiteralPath (Join-Path $TestDrive $Shim) -Encoding ascii -Value "@$(New-FixtureCommand $script:logs.batch)"
+        $script:logs.variable = Join-Path $TestDrive "$($Id.Substring(7)).log"
+        $fixtureCommand = New-FixtureCommand $script:logs.variable
+        if ($Shim) {
+            Set-Content -LiteralPath (Join-Path $TestDrive $Shim) -Encoding ascii -Value "@$fixtureCommand"
+        } else {
+            $command = "$command $fixtureCommand"
+        }
         Set-WtSetting -App $script:app -Key acpCustomCommands -Value @($command) | Out-Null
-        Wait-Until -TimeoutSec 15 -Because 'extensionless command applied' -Condition {
+        Wait-Until -TimeoutSec 15 -Because 'the applied command retains the literal variable' -Condition {
             (Invoke-WtCli -App $script:app -Arguments @('get-settings','--custom-acp-commands')).$Id -ceq $command
         } | Out-Null
-        Wait-FixtureInitialize $script:logs.batch | Out-Null
-        $pane = Open-FixtureTab 'Batch picker'
+        Wait-FixtureInitialize $script:logs.variable | Out-Null
+        $pane = Open-FixtureTab 'Variable picker'
         $prior = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
         Send-AgentPrompt -App $script:app -PaneSessionId $pane.PaneSessionId -Text "/agent $Id" | Out-Null
         $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $prior
-        Assert-FixtureSession batch $target
+        Assert-FixtureSession variable $target
     }
     It 'Selects a Unicode custom command with a space before the extension' {
         $shim = Join-Path $TestDrive 'Ägent .cmd'
@@ -464,9 +470,11 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Open-AgentSettings
         Invoke-UiElement -App $script:app -Selector ShowTokenUsageAndCostToggle | Out-Null
         Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
-        Wait-Until -TimeoutSec 10 -Because 'an unrelated collision must not leave the default pointing at another command' -Condition {
-            (Get-WtSettingsObject -App $script:app).acpCustomCommand -ceq $legacy
+        Wait-Until -TimeoutSec 10 -Because 'the unrelated preference was saved without rebinding the alias' -Condition {
+            (Get-WtSettingsObject -App $script:app).showTokenUsageAndCost -eq $false
         } | Out-Null
+        Assert-Setting -App $script:app -Key 'acpAgent' -Value 'custom:pwsh'
+        Assert-Setting -App $script:app -Key 'acpCustomCommand' -Value $commands[0]
         (Invoke-WtCli -App $script:app -Arguments @('get-settings', '--custom-acp-commands')).'custom:picker-fixture-1472' | Should -BeExactly $commands[0]
         Set-WtSettings -App $script:app -Settings @{ acpCustomCommands = $commands; acpCustomCommand = $legacy; acpAgent = 'custom:pwsh' } | Out-Null
         Wait-Until -TimeoutSec 10 -Because 'the legacy agent is available again' -Condition {

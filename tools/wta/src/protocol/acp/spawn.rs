@@ -514,12 +514,8 @@ fn resolve_custom_host_program(
     path: &std::ffi::OsStr,
     cwd: &Path,
 ) -> Result<PathBuf> {
-    // Expand only the executable token, before probing for a batch extension.
-    let expanded = if program.contains('%')
-        && Path::new(program)
-            .extension()
-            .is_none_or(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
-    {
+    // Expand only the executable token, before inspecting its extension.
+    let expanded = if program.contains('%') {
         crate::agent_check::expand_env_vars(program)
     } else {
         None
@@ -955,7 +951,7 @@ mod tests {
         if args.next().is_some() {
             assert_eq!(
                 args.collect::<Vec<_>>(),
-                ["", r#"say "hello world""#, r"C:\two words\", "end"]
+                ["", r#"say "hello world""#, r"C:\two words\", "%SystemRoot%"]
             );
             println!("CUSTOM_ARGV_OK");
         }
@@ -973,7 +969,7 @@ mod tests {
     async fn custom_host_preserves_windows_argv_in_child() {
         use tokio::io::AsyncReadExt;
         let command = format!(
-            r#"  "{}" --exact protocol::acp::spawn::tests::custom_host_argv_fixture --nocapture -- "" "say \"hello world\"" "C:\two words\\" end"#,
+            r#"  "{}" --exact protocol::acp::spawn::tests::custom_host_argv_fixture --nocapture -- "" "say \"hello world\"" "C:\two words\\" %SystemRoot%"#,
             std::env::current_exe().unwrap().display()
         );
         let mut spawned = spawn_history_agent_process(
@@ -995,7 +991,7 @@ mod tests {
     }
 
     #[test]
-    fn custom_batch_path_expands_before_resolving_against_cwd() {
+    fn custom_program_path_expands_before_resolving_against_cwd() {
         let root = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
         let resolved = resolve_custom_host_program(
             r"%SystemRoot%\fixture.cmd",
@@ -1004,13 +1000,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolved, root.join("fixture.cmd"));
-        let resolved = resolve_custom_host_program(
+        for program in [
             r"%SystemRoot%\System32\cmd",
-            std::ffi::OsStr::new(""),
-            &std::env::current_dir().unwrap(),
-        )
-        .unwrap();
-        assert_eq!(resolved, root.join(r"System32\cmd.exe"));
+            r"%SystemRoot%\System32\cmd.exe",
+        ] {
+            let resolved = resolve_custom_host_program(
+                program,
+                std::ffi::OsStr::new(""),
+                &std::env::current_dir().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(resolved, root.join(r"System32\cmd.exe"));
+        }
     }
 
     #[test]

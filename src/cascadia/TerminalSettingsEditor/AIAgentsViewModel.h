@@ -289,7 +289,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         ::Microsoft::Terminal::Settings::Model::AgentRegistry::YoloSettingsNotice _YoloSettingsNotice() const;
         Editor::AgentEntry _FindEntryById(
             const winrt::Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry>& list,
-            const winrt::hstring& id) const;
+            const winrt::hstring& id,
+            const winrt::hstring& command = {}) const;
+        static void _AppendCustomAcpAlias(
+            const winrt::Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry>& list,
+            const Model::GlobalAppSettings& settings);
         Editor::AgentEntry _FindReplacementAgent(
             const winrt::Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry>& list,
             const winrt::hstring& preferredId) const;

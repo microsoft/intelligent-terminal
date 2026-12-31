@@ -81,6 +81,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestAgentSettingsReloadRejectsAgentConfigurationChanges);
         TEST_METHOD(TestAgentSettingsReloadNormalizesLegacyCommands);
         TEST_METHOD(CustomAcpCaseCollisionIsReported);
+        TEST_METHOD(CustomAcpDefaultPreservesBoundAlias);
         TEST_METHOD(TestAgentSettingsReloadReconcilesStaleModel);
 
         TEST_METHOD(TestElevateArg);
@@ -208,6 +209,34 @@ namespace TerminalAppLocalTests
         VERIFY_IS_NULL(viewModel.RequestAddSelectedProfileEntry());
     }
 
+    void SettingsTests::CustomAcpDefaultPreservesBoundAlias()
+    {
+        VERIFY_SUCCEEDED(RunOnUIThread([&]() {
+            for (const auto id : { L"custom:local", L"custom:other" })
+            {
+                const CascadiaSettings source{ LR"({"acpCustomCommand":"qwen --acp","acpCustomCommands":["other --acp"]})", {} };
+                const auto globals = source.GlobalSettings();
+                globals.AcpAgent(id);
+                const Editor::AIAgentsViewModel view{ globals };
+                VERIFY_IS_TRUE(globals.AcpAgent() == id);
+                VERIFY_IS_TRUE(globals.AcpCustomCommand() == L"qwen --acp");
+                VERIFY_IS_TRUE(view.CurrentAcpAgent().Id() == id);
+                VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == L"qwen --acp");
+                for (const auto& entry : view.AcpAgentList())
+                {
+                    if (entry.CustomCommand() == L"other --acp")
+                    {
+                        entry.Remove();
+                        break;
+                    }
+                }
+                VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
+                VERIFY_IS_TRUE(view.CurrentAcpAgent().Id() == id);
+                VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == L"qwen --acp");
+            }
+        }));
+    }
+
     void SettingsTests::CustomAcpCaseCollisionIsReported()
     {
         VERIFY_SUCCEEDED(RunOnUIThread([&]() {
@@ -269,14 +298,15 @@ namespace TerminalAppLocalTests
             const auto otherGlobals = unrelated.GlobalSettings();
             const Editor::AIAgentsViewModel otherViewModel{ otherGlobals };
             VERIFY_IS_FALSE(otherViewModel.CustomAcpConflict().empty());
-            VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"other --acp");
+            VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"QWEN --first");
+            VERIFY_IS_TRUE(otherViewModel.CurrentAcpAgent().CustomCommand() == L"QWEN --first");
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommands().GetAt(2) == L"QWEN --first");
 
             const CascadiaSettings mismatched{ LR"({"acpAgent":"custom:qwen","acpCustomCommands":["QWEN --first","qwen --last"],"acpCustomCommand":"other --acp"})", inbox };
             const auto mismatchedGlobals = mismatched.GlobalSettings();
             const Editor::AIAgentsViewModel mismatchedView{ mismatchedGlobals };
-            VERIFY_IS_TRUE(mismatchedView.CurrentAcpAgent().CustomCommand() == L"qwen --last");
-            VERIFY_IS_TRUE(mismatchedGlobals.AcpCustomCommand() == L"qwen --last");
+            VERIFY_IS_TRUE(mismatchedView.CurrentAcpAgent().CustomCommand() == L"other --acp");
+            VERIFY_IS_TRUE(mismatchedGlobals.AcpCustomCommand() == L"other --acp");
             VERIFY_IS_TRUE(mismatchedGlobals.AcpCustomCommands().GetAt(2) == L"other --acp");
 
             const CascadiaSettings shadowed{ LR"({"acpAgent":"custom:qwen","acpCustomCommands":["qwen --working","qwen --old","QWEN --alternate"],"acpCustomCommand":"qwen --working"})", inbox };
