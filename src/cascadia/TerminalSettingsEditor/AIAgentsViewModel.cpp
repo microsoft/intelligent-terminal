@@ -1197,8 +1197,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (_StartsWithCustom(_GlobalSettings.AcpAgent()))
         {
             _isAddingCustomAcpAgent = true;
-            _editingCustomAcpAgentId = _GlobalSettings.AcpAgent();
             _customAcpCommand = _GlobalSettings.AcpCustomCommand();
+            // The catalog is keyed by executable, not the default's optional alias.
+            const auto name = _DeriveId(_customAcpCommand);
+            _editingCustomAcpAgentId = name.empty() ? _GlobalSettings.AcpAgent() :
+                                                      winrt::hstring{ L"custom:" + std::wstring_view{ name } };
             _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CustomAcpCommand", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage");
         }
     }
@@ -1593,6 +1596,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
 
         const auto originalId = _editingCustomAcpAgentId;
+        const auto selectedId = _GlobalSettings.AcpAgent();
+        const auto defaultId = !originalId.empty() && originalId != selectedId ? selectedId : settingsId;
         using ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId;
         const auto canonical = CanonicalCustomAcpAgentId(settingsId);
         const auto conflicts = [&](const winrt::hstring& command) {
@@ -1618,10 +1623,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _isAddingCustomAcpAgent = false;
         _editingCustomAcpAgentId = L"";
-        _GlobalSettings.AcpAgent(settingsId);
+        _GlobalSettings.AcpAgent(defaultId);
+        _AppendCustomAcpAlias(_acpAgentList, _GlobalSettings);
         _GlobalSettings.AcpModel(L"");
         Model::AcpRuntimeState::Current().SetAvailableModels(
-            settingsId,
+            defaultId,
             winrt::single_threaded_vector<Model::AcpModelInfo>().GetView(),
             L"");
         _TriggerAcpModelProbe();

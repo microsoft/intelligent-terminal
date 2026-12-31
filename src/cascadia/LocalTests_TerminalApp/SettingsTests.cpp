@@ -222,6 +222,24 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(globals.AcpCustomCommand() == L"qwen --acp");
                 VERIFY_IS_TRUE(view.CurrentAcpAgent().Id() == id);
                 VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == L"qwen --acp");
+                view.EditCustomAcpAgent();
+                view.CustomAcpCommand(L"other --duplicate");
+                view.SaveCustomAcpAgent();
+                VERIFY_IS_FALSE(view.CustomAcpConflict().empty());
+                VERIFY_IS_TRUE(globals.AcpCustomCommand() == L"qwen --acp");
+                for (const auto command : { L"qwen --updated", L"renamed --acp" })
+                {
+                    view.CustomAcpCommand(command);
+                    view.SaveCustomAcpAgent();
+                    VERIFY_IS_TRUE(view.CustomAcpConflict().empty());
+                    VERIFY_IS_TRUE(globals.AcpAgent() == id);
+                    VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == command);
+                    VERIFY_ARE_EQUAL(2u, globals.AcpCustomCommands().Size());
+                    VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"other --acp");
+                    VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(1) == command);
+                    view.EditCustomAcpAgent();
+                }
+                view.CancelCustomAcpAgent();
                 for (const auto& entry : view.AcpAgentList())
                 {
                     if (entry.CustomCommand() == L"other --acp")
@@ -232,7 +250,7 @@ namespace TerminalAppLocalTests
                 }
                 VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
                 VERIFY_IS_TRUE(view.CurrentAcpAgent().Id() == id);
-                VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == L"qwen --acp");
+                VERIFY_IS_TRUE(view.CurrentAcpAgent().CustomCommand() == L"renamed --acp");
             }
         }));
     }

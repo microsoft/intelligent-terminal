@@ -439,6 +439,35 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $prior
         Assert-FixtureSession unicode $target
     }
+    It 'Editing the command behind a default alias preserves the alias and its namesake' {
+        $other = 'picker-local-1472 --other'
+        $original = 'picker-original-1472 --first'
+        Set-WtSettings -App $script:app -Settings @{
+            acpAgent = 'custom:picker-local-1472'; acpCustomCommand = $original; acpCustomCommands = @($other, $original)
+        } | Out-Null
+        Open-WtSettings -App $script:app -TimeoutSec 20 | Out-Null
+        Open-AgentSettings
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$script:app.Hwnd)
+        $edit = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::AutomationIdProperty, 'CustomAgentEditButton')
+        foreach ($command in 'picker-original-1472 --second', 'picker-renamed-1472 --third') {
+            Invoke-UiElement -App $script:app -Selector AcpAgentComboBox | Out-Null
+            $button = Wait-Until -TimeoutSec 10 -Because 'the backing command follows the unrelated command' -Condition {
+                $buttons = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $edit)
+                if ($buttons.Count -eq 2) { return $buttons[1] }
+            }
+            $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Set-UiValue -App $script:app -Selector CustomAcpCommandBox -Value $command | Out-Null
+            Invoke-UiElement -App $script:app -Selector CustomAcpAgentSaveButton | Out-Null
+            Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
+            Wait-Until -TimeoutSec 10 -Because 'the backing command was updated' -Condition {
+                (Get-WtSettingsObject -App $script:app).acpCustomCommand -ceq $command
+            } | Out-Null
+            Assert-Setting -App $script:app -Key acpAgent -Value 'custom:picker-local-1472'
+            (Get-WtSettingsObject -App $script:app).acpCustomCommands | Should -BeExactly @($other, $command)
+        }
+    }
     It 'Saving an unrelated preference preserves case-conflicting custom commands and legacy priority' {
         $commands = @('picker-fixture-1472 --first', 'PICKER-FIXTURE-1472 --last')
         $legacy = (Get-WtSettingsObject -App $script:app).acpCustomCommand

@@ -281,7 +281,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         owner.IsDropDownOpen(false);
         if (owner == AcpAgentComboBox())
         {
-            viewModel.CurrentAcpAgent(entry);
+            // Editing the command behind a default alias is not a change of selection.
+            const auto current = viewModel.CurrentAcpAgent();
+            if (!current || current.CustomCommand() != entry.CustomCommand())
+            {
+                viewModel.CurrentAcpAgent(entry);
+            }
             viewModel.EditCustomAcpAgent();
             CustomAcpCommandBox().Focus(FocusState::Programmatic);
         }
