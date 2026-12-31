@@ -2158,6 +2158,14 @@ impl CustomAcpCatalog {
     }
 }
 
+// Inherited launches can use a legacy provider key even for the same command.
+fn matches_launch_command(agent: &AgentCli, command: &str) -> bool {
+    agent.history_refresh.target.get().map_or_else(
+        || matches_history_command(agent, command),
+        |target| target.command == command,
+    )
+}
+
 fn matches_history_command(agent: &AgentCli, command: &str) -> bool {
     agent.cmd_key == agent_cmd_key(command, Some(&agent.resolved_agent_id), &agent.source)
         && agent
@@ -7225,15 +7233,38 @@ async fn retire_unbound_agent(state: &MasterStateInner, agent: &Arc<AgentCli>) {
         let catalog = state.custom_agent_commands.lock().await;
         if !catalog.known
             || catalog
-                .bindings
+                .discovery_commands
                 .get(&agent.resolved_agent_id.to_ascii_lowercase())
-                .is_some_and(|binding| matches_history_command(agent, &binding.command))
+                .is_some_and(|command| matches_launch_command(agent, command))
         {
             return;
         }
+        drop(catalog);
+        // History has only one winner per ID. A different default may still own this process.
+        retire_unless_applied(state, agent, ExplicitAgentSelection::ImplicitDefault).await;
+        return;
     }
 
     retire_if_current_and_unbound(state, agent).await;
+}
+
+async fn retire_unless_applied(
+    state: &MasterStateInner,
+    agent: &Arc<AgentCli>,
+    selection: ExplicitAgentSelection,
+) {
+    if !agent.bound_helpers.lock().await.is_empty() {
+        return;
+    }
+    match applied_custom_command(state, &agent.resolved_agent_id, selection).await {
+        Ok(command) if matches_launch_command(agent, &command) => {}
+        Err(CustomSelectionFailure::ReadFailed) => {
+            tracing::warn!(target: "master", "could not verify custom binding; retaining idle agent");
+        }
+        Ok(_) | Err(CustomSelectionFailure::Stale) => {
+            retire_if_current_and_unbound(state, agent).await;
+        }
+    }
 }
 
 async fn retire_if_current_and_unbound(state: &MasterStateInner, agent: &Arc<AgentCli>) {
@@ -7289,22 +7320,18 @@ where
     loop {
         let agent = acquire().await?;
         if uses_custom_acp_catalog(&agent) && state.wt.is_some() {
-            // Unlike native history keys, an inherited launch can use the legacy
-            // provider binding. Compare its exact launch command, not the provider.
-            let matches_launch = |command: &str| {
-                agent.history_refresh.target.get().map_or_else(
-                    || matches_history_command(&agent, command),
-                    |target| target.command == command,
-                )
-            };
             match applied_custom_command(state, &agent.resolved_agent_id, selection).await {
-                Ok(command) if matches_launch(&command) => {}
+                Ok(command) if matches_launch_command(&agent, &command) => {}
                 Err(CustomSelectionFailure::ReadFailed) => {
                     return Err(CustomSelectionFailure::ReadFailed.into());
                 }
                 Ok(_) | Err(CustomSelectionFailure::Stale) => {
-                    // The history cache can still authorize this superseded binding.
-                    retire_if_current_and_unbound(state, &agent).await;
+                    // Reject the stale selection even if the other binding still needs this CLI.
+                    let other = match selection {
+                        ExplicitAgentSelection::Accepted => ExplicitAgentSelection::ImplicitDefault,
+                        _ => ExplicitAgentSelection::Accepted,
+                    };
+                    retire_unless_applied(state, &agent, other).await;
                     return Err(CustomSelectionFailure::Stale.into());
                 }
             }

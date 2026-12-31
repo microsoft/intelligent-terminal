@@ -40,21 +40,22 @@ Describe 'Restored custom default' -Tag 'Feature', 'CustomAgentPicker' {
         }
     }
 
-    It 'Restores a stashed host alias with its configured command' {
+    It 'Restores a stashed host alias and keeps its process warm alongside a same-ID picker command' {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         if ((Get-ItTestPackage) -ne 'Dev') { throw 'Dev only' }
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $log = Join-Path $TestDrive 'restore.log'
         $call = "& '$($fixture.Replace("'","''"))' -LogPath '$($log.Replace("'","''"))'"
         $command = 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
+        $picker = "cmd.exe /d /c pwsh -NoProfile -File `"$fixture`" -LogPath `"$TestDrive\picker.log`""
         $profile = [guid]::NewGuid().ToString('B')
         $state = @{ persistedWindowLayouts = @(@{ tabLayout = @(
             @{ action = 'newTab'; profile = $profile; tabTitle = 'Alias restore' }
             @{ action = 'splitPane'; type = 'agentStashed'; split = 'right'; size = 0.25
-               commandline = '"wta.exe" --initial-view chat --agent-backend host:custom:RESTORE-STARTUP --agent-custom-command "' + $command + '"' }
+               commandline = '"wta.exe" --initial-view chat --agent-backend host:custom:CMD --agent-custom-command "' + $command + '"' }
         ) }); persistedWorkspaces = @{} }
         $app = Start-Terminal -Package Dev -PassFre $true -Settings @{
-            acpAgent = 'custom:restore-startup'; acpCustomCommand = $command; acpCustomCommands = @($command)
+            acpAgent = 'custom:cmd'; acpCustomCommand = $command; acpCustomCommands = @($command, $picker)
             firstWindowPreference = 'persistedLayout'; defaultProfile = $profile; startupActions = ''
             agentSessionManagementEnabled = $false; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
             'warning.confirmOnClose' = 'never'; profiles = @{ list = @(@{ guid = $profile; name = 'Restore'; commandline = 'cmd.exe /d' }) }
@@ -64,6 +65,18 @@ Describe 'Restored custom default' -Tag 'Feature', 'CustomAgentPicker' {
             Wait-Until -TimeoutSec 25 -Because 'restored alias must open a real conversation' -Condition {
                 (Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch '|session/new|' -Quiet)
             } | Out-Null
+            $pane = Wait-NewAgentPaneSession -App $app
+            $pane.AcpSessionId | Should -Match '^interaction-(\d+)-'
+            $provider = Get-Process -Id ([int]($pane.AcpSessionId -split '-')[1])
+            Close-WtPane -App $app -SessionId $pane.PaneSessionId
+            Wait-Until -TimeoutSec 15 -Because 'the last alias session closed' -Condition {
+                Select-String -LiteralPath $log -SimpleMatch "|session/close|$($pane.AcpSessionId)" -Quiet
+            } | Out-Null
+            New-WtTab -App $app -Command 'cmd.exe /d' -Title 'Warm alias' | Out-Null
+            Open-AgentPane -App $app | Out-Null
+            $next = Wait-NewAgentPaneSession -App $app -ExcludePaneSessionId $pane.PaneSessionId
+            $next.AcpSessionId | Should -Match "^interaction-$($provider.Id)-"
+            $provider.HasExited | Should -BeFalse
         } finally {
             Stop-Terminal -App $app
         }

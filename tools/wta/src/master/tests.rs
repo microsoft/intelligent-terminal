@@ -21644,6 +21644,39 @@ async fn removed_custom_command_never_consumes_cold_start_attempts() {
 }
 
 #[tokio::test]
+async fn custom_default_stays_warm_when_picker_owns_history_for_the_same_id() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel =
+                mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --picker"}));
+            *channel.default.lock().unwrap() = serde_json::json!({"custom:qwen":"alias --default"});
+            let state = make_state_with_wt(channel.clone());
+            let default = custom_listing_agent("alias --default", &[]);
+            let picker = custom_listing_agent("qwen --picker", &[]);
+            add_test_agent_to_pool(&state, &default).await;
+            add_test_agent_to_pool(&state, &picker).await;
+            assert!(refresh_custom_agent_catalog(&state).await);
+            assert_eq!(state.agents.lock().await.len(), 2);
+            assert!(bind_helper_to_agent(&state, &default, HelperId(1)).await);
+            default.bound_helpers.lock().await.remove(&HelperId(1));
+            retire_unbound_agent(&state, &default).await;
+            assert!(state.agents.lock().await.contains_key(&default.cmd_key));
+            let pick = ExplicitAgentSelection::Accepted;
+            assert!(acquire_and_bind_agent(&state, HelperId(2), pick, || async {
+                Ok(default.clone())
+            })
+            .await
+            .is_err());
+            assert!(state.agents.lock().await.contains_key(&default.cmd_key));
+            *channel.default.lock().unwrap() = serde_json::json!({"custom:qwen":"alias --changed"});
+            retire_unbound_agent(&state, &default).await;
+            assert!(!state.agents.lock().await.contains_key(&default.cmd_key));
+            assert!(state.agents.lock().await.contains_key(&picker.cmd_key));
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn obsolete_custom_process_retires_only_after_its_last_helper_leaves() {
     tokio::task::LocalSet::new()
         .run_until(async {
