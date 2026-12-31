@@ -1191,7 +1191,7 @@ fn session_identity_for_agent(
             &agent.resolved_agent_id,
             agent.source.session_location(),
             session_id.to_string(),
-            None,
+            agent.history_refresh.session_universe.clone(),
         ),
     }
 }
@@ -2182,6 +2182,7 @@ fn uses_custom_acp_catalog(agent: &AgentCli) -> bool {
 
 #[derive(Default)]
 struct AgentHistoryRefresh {
+    session_universe: Option<String>,
     gate: Arc<Mutex<HistoryRefreshState>>,
     mutation_gate: Mutex<()>,
     generation: std::sync::atomic::AtomicU64,
@@ -2501,6 +2502,7 @@ async fn initialize_response_for_agent(
     let binding = crate::session_registry::extract_wta_meta(&mut response.meta);
     let mut wta_meta = crate::session_registry::WtaMeta {
         resolved_agent_id: Some(agent.resolved_agent_id.clone()),
+        custom_agent_fingerprint: agent.history_refresh.session_universe.clone(),
         resolved_model_source: binding.resolved_model_source,
         proposal_mcp: session_mcp_available.then(|| "http-v1".to_string()),
         ..Default::default()
@@ -4262,6 +4264,7 @@ impl HelperHandler {
         let mut info =
             crate::session_registry::SessionInfo::new(resp.session_id.clone(), cwd_for_registry);
         info.provider_id = Some(agent.resolved_agent_id.clone());
+        info.session_universe = agent.history_refresh.session_universe.clone();
         info.pane_session_id = wta_meta.pane_session_id;
         // Stamp the row as a Live agent-pane session. Without this, the
         // row lands in master's registry with status=cli_source=origin=None,
@@ -4758,6 +4761,7 @@ impl HelperHandler {
         let mut info =
             crate::session_registry::SessionInfo::new(session_id.clone(), cwd_for_registry);
         info.provider_id = Some(agent.resolved_agent_id.clone());
+        info.session_universe = agent.history_refresh.session_universe.clone();
         info.pane_session_id = wta_meta.pane_session_id;
         info.status = Some(crate::agent_sessions::AgentStatus::Idle);
         info.cli_source = agent.cli_source.clone();
@@ -4772,7 +4776,8 @@ impl HelperHandler {
         // (master seeds the registry at startup with disk-derived chat titles;
         // a naked `SessionInfo::new` upsert would blank them to "—" in the
         // session-management view).
-        if let Some(existing) = self.state.registry.lookup(&session_id).await {
+        let identity = session_identity_for_agent(&agent, &session_id);
+        if let Some(existing) = self.state.registry.lookup_identity(&identity).await {
             if info.title.is_none() {
                 info.title = existing.title;
             }
@@ -6835,6 +6840,10 @@ async fn spawn_one_agent(
         cloud_catalog: Mutex::new(cloud_catalog),
         bound_helpers: Mutex::new(HashSet::new()),
         history_refresh: AgentHistoryRefresh {
+            // Independent custom commands can issue identical ACP session IDs.
+            session_universe: (resolved_agent_id.starts_with("custom:")
+                && *source == crate::agent_source::AgentSource::Host)
+                .then(|| crate::session_registry::custom_agent_fingerprint(agent_cmd)),
             gate: history_gate,
             ..Default::default()
         },
@@ -7226,26 +7235,62 @@ async fn serve_helper(
 }
 
 async fn retire_unbound_agent(state: &MasterStateInner, agent: &Arc<AgentCli>) {
-    if !agent.cmd_key.starts_with("model:") {
-        if !uses_custom_acp_catalog(agent) {
-            return;
-        }
-        let catalog = state.custom_agent_commands.lock().await;
-        if !catalog.known
-            || catalog
-                .discovery_commands
-                .get(&agent.resolved_agent_id.to_ascii_lowercase())
-                .is_some_and(|command| matches_launch_command(agent, command))
-        {
-            return;
-        }
-        drop(catalog);
-        // History has only one winner per ID. A different default may still own this process.
-        retire_unless_applied(state, agent, ExplicitAgentSelection::ImplicitDefault).await;
-        return;
+    if agent.cmd_key.starts_with("model:") {
+        retire_if_current_and_unbound(state, agent).await;
+    } else if uses_custom_acp_catalog(agent) {
+        retire_idle_custom_agents(state, std::slice::from_ref(agent)).await;
     }
+}
 
-    retire_if_current_and_unbound(state, agent).await;
+async fn pooled_custom_agents(state: &MasterStateInner) -> Vec<Arc<AgentCli>> {
+    state
+        .agents
+        .lock()
+        .await
+        .values()
+        .filter_map(|cell| cell.get())
+        .filter(|agent| uses_custom_acp_catalog(agent))
+        .cloned()
+        .collect()
+}
+
+async fn retire_idle_custom_agents(state: &MasterStateInner, agents: &[Arc<AgentCli>]) {
+    let Some(wt) = state.wt.as_ref() else {
+        return;
+    };
+    let mut defaults = None;
+    for agent in agents {
+        let id = agent.resolved_agent_id.to_ascii_lowercase();
+        let matches_picker = |catalog: &CustomAcpCatalog| {
+            !catalog.known
+                || catalog
+                    .discovery_commands
+                    .get(&id)
+                    .is_some_and(|command| matches_launch_command(agent, command))
+        };
+        if matches_picker(&*state.custom_agent_commands.lock().await)
+            || !agent.bound_helpers.lock().await.is_empty()
+        {
+            continue;
+        }
+        // Read once, lazily, without holding catalog or pool locks across wtcli.
+        if defaults.is_none() {
+            let Ok(applied) = read_custom_acp_catalog(wt.as_ref(), "get_custom_acp_default").await
+            else {
+                tracing::warn!(target: "master", "could not verify custom default; retrying next catalog poll");
+                return;
+            };
+            defaults = Some(applied);
+        }
+        if !defaults
+            .as_ref()
+            .and_then(|bindings| bindings.get(&id))
+            .is_some_and(|command| matches_launch_command(agent, command))
+            && !matches_picker(&*state.custom_agent_commands.lock().await)
+        {
+            retire_if_current_and_unbound(state, agent).await;
+        }
+    }
 }
 
 async fn retire_unless_applied(
@@ -7712,9 +7757,10 @@ async fn host_history_via_acp(
         agent.instance_id,
         &agent.resolved_agent_id,
         agent.source.session_location(),
+        agent.history_refresh.session_universe.as_deref(),
     );
     drop(routes);
-    Some(crate::session_history::classify_and_map(
+    Some(crate::session_history::classify_and_map_scoped(
         sessions,
         &idx,
         // Where this agent's sessions actually live. Blanket-stamping `Host`
@@ -7725,6 +7771,7 @@ async fn host_history_via_acp(
         // the historical path catching up.
         agent.source.session_location(),
         &cli,
+        agent.history_refresh.session_universe.as_deref(),
     ))
 }
 
@@ -7734,6 +7781,7 @@ fn extend_live_origin_index_for_agent(
     agent_instance_id: AgentInstanceId,
     provider_id: &str,
     location: crate::agent_sessions::SessionLocation,
+    universe: Option<&str>,
 ) {
     for (route_key, _) in routes.iter_qualified() {
         if route_key.agent_instance_id != agent_instance_id {
@@ -7743,7 +7791,7 @@ fn extend_live_origin_index_for_agent(
             provider_id,
             location.clone(),
             route_key.session_id.to_string(),
-            None,
+            universe.map(str::to_owned),
         ) {
             idx.insert_qualified(
                 key,
@@ -8124,7 +8172,7 @@ async fn sync_host_history(
                 &agent.resolved_agent_id,
                 crate::agent_sessions::SessionLocation::Host,
                 session.session_id.to_string(),
-                None,
+                agent.history_refresh.session_universe.clone(),
             ) else {
                 continue;
             };
@@ -8280,7 +8328,7 @@ async fn seed_host_and_broadcast(state: &MasterStateInner, agent: &AgentCli) -> 
 
 fn row_belongs_to_agent(row: &crate::session_registry::SessionInfo, agent: &AgentCli) -> bool {
     row.location == agent.source.session_location()
-        && row.session_universe.is_none()
+        && row.session_universe == agent.history_refresh.session_universe
         && row.history_row_key().is_some_and(|key| {
             key.provider_id
                 .eq_ignore_ascii_case(&agent.resolved_agent_id)
@@ -8762,11 +8810,14 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
         Ok(commands) => {
             let mut catalog = state.custom_agent_commands.lock().await;
             if catalog.known && catalog.commands() == commands {
+                drop(catalog);
                 state
                     .history_discovery_errors
                     .lock()
                     .await
                     .remove("custom-agent-catalog");
+                // Idle non-picker processes are the retry set, including after a failed default read.
+                retire_idle_custom_agents(state, &pooled_custom_agents(state).await).await;
                 return false;
             }
             let discovery_commands = commands;
@@ -8796,7 +8847,6 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
                     if let Some(key) = row.history_row_key().filter(|key| {
                         key.provider_id.starts_with("custom:")
                             && key.location == crate::agent_sessions::SessionLocation::Host
-                            && key.session_universe.is_none()
                             && !commands.contains_key(&key.provider_id)
                     }) {
                         removed.insert(key.provider_id.clone());
@@ -8864,13 +8914,18 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
             }
             catalog.known = true;
             catalog.discovery_commands = discovery_commands;
+            // A picker override can temporarily shadow trusted startup history.
+            let startup =
+                crate::session_registry::custom_agent_fingerprint(&state.default_agent_cmd);
+            removed.extend(changed.iter().map(|(id, _)| id.clone()));
             for id in removed {
                 catalog.inventories.remove(&id);
+                let keep_startup = state.default_agent_id.as_ref() == Some(&id);
                 for row in state.registry.snapshot().await {
                     if row.history_row_key().is_some_and(|key| {
                         key.provider_id == id
                             && key.location == crate::agent_sessions::SessionLocation::Host
-                            && key.session_universe.is_none()
+                            && !(keep_startup && key.session_universe.as_ref() == Some(&startup))
                     }) {
                         let identity = crate::session_registry::SessionIdentity::from_info(&row);
                         state
@@ -8908,18 +8963,9 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
                 .await
                 .remove("custom-agent-catalog");
             drop(catalog);
-            let agents: Vec<_> = state
-                .agents
-                .lock()
-                .await
-                .values()
-                .filter_map(|cell| cell.get().cloned())
-                .collect();
-            for agent in agents
-                .into_iter()
-                .filter(|agent| uses_custom_acp_catalog(agent))
-            {
-                retire_unbound_agent(state, &agent).await;
+            let agents = pooled_custom_agents(state).await;
+            retire_idle_custom_agents(state, &agents).await;
+            for agent in agents {
                 let gate = Arc::clone(&agent.history_refresh.gate);
                 let obsolete_epochs = obsolete_epochs.clone();
                 tokio::spawn(async move {

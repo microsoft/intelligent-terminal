@@ -31092,6 +31092,7 @@ fn antigravity_resume_keeps_acp_and_cli_sessions_in_their_own_stores() {
     for origin in [SessionOrigin::AgentPane, SessionOrigin::Unknown] {
         let _capture = crate::wt_protocol_events::capture_test_published_events();
         let row = AgentSession {
+            session_universe: None,
             key: "antigravity-history".into(),
             cli_source: CliSource::Antigravity,
             pane_session_id: None,
@@ -31163,6 +31164,7 @@ fn antigravity_wsl_cli_resume_preserves_literal_cwd_arguments() {
         (r#"/home/u/a"b\"#, r#""/home/u/a\"b\\""#),
     ] {
         let row = AgentSession {
+            session_universe: None,
             key: "antigravity-history".into(),
             cli_source: CliSource::Antigravity,
             pane_session_id: None,
@@ -31301,6 +31303,7 @@ fn enter_on_wsl_history_row_resumes_inside_distro() {
     use crate::agent_sessions::{AgentStatus, CliSource, SessionLocation, SessionOrigin};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let row = crate::agent_sessions::AgentSession {
+        session_universe: None,
         key: "abc-123".to_string(),
         cli_source: CliSource::Copilot,
         pane_session_id: None,

@@ -3462,7 +3462,7 @@ pub async fn run_acp_client_over_pipe(
             crate::agent_pane_origin::OriginScope::new(
                 provider_id,
                 agent_source.session_location(),
-                None,
+                wta_meta.custom_agent_fingerprint.clone(),
             )
         })
     {

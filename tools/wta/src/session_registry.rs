@@ -2101,7 +2101,7 @@ pub fn agent_session_to_session_info(s: &AgentSession) -> SessionInfo {
     SessionInfo {
         session_id: acp::schema::v1::SessionId::new(s.key.clone()),
         provider_id: s.cli_source.canonical_provider_id(),
-        session_universe: None,
+        session_universe: s.session_universe.clone(),
         cwd: s.cwd.clone(),
         title: if s.title.is_empty() {
             None
@@ -14256,6 +14256,7 @@ mod tests {
             AgentSession, AgentStatus, CliSource, SessionLocation, SessionOrigin,
         };
         let s = AgentSession {
+            session_universe: None,
             key: "hist-sid".to_string(),
             cli_source: CliSource::Copilot,
             pane_session_id: None,
@@ -14292,6 +14293,7 @@ mod tests {
             AgentSession, AgentStatus, CliSource, SessionLocation, SessionOrigin,
         };
         let s = AgentSession {
+            session_universe: None,
             key: "x".to_string(),
             cli_source: CliSource::Claude,
             pane_session_id: Some("pane-X".to_string()),
@@ -14918,6 +14920,7 @@ mod tests {
         };
 
         let s = AgentSession {
+            session_universe: None,
             key: "k".into(),
             cli_source: CliSource::Copilot,
             pane_session_id: None,

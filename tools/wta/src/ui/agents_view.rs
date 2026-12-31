@@ -907,6 +907,7 @@ mod tests {
 
     fn sample_session() -> AgentSession {
         AgentSession {
+            session_universe: None,
             key: "sample".into(),
             cli_source: CliSource::Copilot,
             pane_session_id: None,
@@ -1207,6 +1208,7 @@ mod tests {
     #[test]
     fn cli_suffix_renders_codex_label_on_selected_row() {
         let s = AgentSession {
+            session_universe: None,
             key: "k".to_string(),
             cli_source: CliSource::Codex,
             pane_session_id: None,
@@ -1233,6 +1235,7 @@ mod tests {
     #[test]
     fn cli_suffix_appends_the_wsl_distro() {
         let s = AgentSession {
+            session_universe: None,
             key: "abc".to_string(),
             cli_source: CliSource::Copilot,
             pane_session_id: None,
@@ -1289,6 +1292,7 @@ mod tests {
         let _g = crate::test_support::lock_locale();
         set_test_locale();
         let mk = |status: AgentStatus| AgentSession {
+            session_universe: None,
             key: "k".to_string(),
             cli_source: CliSource::Copilot,
             pane_session_id: None,

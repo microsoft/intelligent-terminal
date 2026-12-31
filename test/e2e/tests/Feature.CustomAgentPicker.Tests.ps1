@@ -77,6 +77,35 @@ Describe 'Restored custom default' -Tag 'Feature', 'CustomAgentPicker' {
             $next = Wait-NewAgentPaneSession -App $app -ExcludePaneSessionId $pane.PaneSessionId
             $next.AcpSessionId | Should -Match "^interaction-$($provider.Id)-"
             $provider.HasExited | Should -BeFalse
+
+            # Two independent ACP servers can allocate the same session ID.
+            $picker = "$picker -FirstSessionId $($next.AcpSessionId)"
+            Set-WtSetting -App $app -Key acpCustomCommands -Value @($command, $picker) | Out-Null
+            Wait-Until -TimeoutSec 15 -Because 'the namesake picker command is applied' -Condition {
+                (Invoke-WtCli -App $app -Arguments @('get-settings','--custom-acp-commands')).'custom:cmd' -ceq $picker
+            } | Out-Null
+            New-WtTab -App $app -Command 'cmd.exe /d' -Title 'Same ID' | Out-Null
+            Open-AgentPane -App $app | Out-Null
+            $before = Wait-NewAgentPaneSession -App $app -ExcludePaneSessionId $next.PaneSessionId
+            Send-AgentPrompt -App $app -PaneSessionId $before.PaneSessionId -Text '/agent custom:cmd' | Out-Null
+            $picked = Wait-NewAgentPaneSession -App $app -ExcludePaneSessionId @($next.PaneSessionId, $before.PaneSessionId)
+            $picked.AcpSessionId | Should -BeExactly $next.AcpSessionId
+            $pipe = Get-WtaMasterPipe -App $app
+            function Get-CollidingPaneOwners {
+                $snapshot = Invoke-Wta -App $app -Arguments @('sessions','list','--master',$pipe,'--json','--include-status','--origin','all')
+                $snapshot.sessions | Where-Object { $_.session_id -eq $next.AcpSessionId -and $_.pane_session_id }
+            }
+            $owners = @(Get-CollidingPaneOwners)
+            $owners.pane_session_id | Should -Contain $picked.PaneSessionId
+            $owners.pane_session_id | Should -Contain $next.PaneSessionId
+            Close-WtPane -App $app -SessionId $picked.PaneSessionId
+            Wait-Until -TimeoutSec 15 -Because 'the picker received session/close' -Condition {
+                Select-String -LiteralPath "$TestDrive\picker.log" -SimpleMatch "|session/close|$($picked.AcpSessionId)" -Quiet
+            } | Out-Null
+            Wait-Until -TimeoutSec 15 -Because 'closing the picker leaves the default session intact' -Condition {
+                $remaining = @(Get-CollidingPaneOwners)
+                $remaining.Count -eq 1 -and $remaining[0].pane_session_id -eq $next.PaneSessionId
+            } | Out-Null
         } finally {
             Stop-Terminal -App $app
         }

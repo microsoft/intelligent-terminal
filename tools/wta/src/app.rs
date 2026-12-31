@@ -1729,10 +1729,14 @@ pub(crate) fn session_info_to_agent_session(
     use crate::agent_sessions::{AgentSession, AgentStatus, CliSource, SessionOrigin};
     let status = info.status.clone().unwrap_or(AgentStatus::Historical);
     let origin = info.origin.clone().unwrap_or(SessionOrigin::Unknown);
-    let cli_source = info
-        .cli_source
-        .clone()
-        .unwrap_or(CliSource::Unknown(String::new()));
+    let cli_source = info.cli_source.clone().unwrap_or_else(|| {
+        CliSource::Unknown(
+            info.provider_id
+                .clone()
+                .filter(|id| id.starts_with("custom:"))
+                .unwrap_or_default(),
+        )
+    });
     let title = info
         .title
         .clone()
@@ -1750,6 +1754,7 @@ pub(crate) fn session_info_to_agent_session(
         .unwrap_or_else(std::time::SystemTime::now);
     AgentSession {
         key: info.session_id.0.to_string(),
+        session_universe: info.session_universe.clone(),
         cli_source,
         pane_session_id: info.pane_session_id.clone(),
         window_id: None,

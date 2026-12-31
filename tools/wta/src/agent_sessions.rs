@@ -330,6 +330,7 @@ impl OriginFilter {
 #[derive(Clone, Debug)]
 pub struct AgentSession {
     pub key: AgentKey,
+    pub session_universe: Option<String>,
     pub cli_source: CliSource,
     pub pane_session_id: Option<String>, // Guid as text form
     pub window_id: Option<u64>,
@@ -366,7 +367,7 @@ impl AgentSession {
                         provider,
                         self.location.clone(),
                         &self.key,
-                        None,
+                        self.session_universe.clone(),
                     )
                 }),
         }
@@ -1026,6 +1027,7 @@ impl AgentSessionRegistry {
                     .sessions
                     .entry(key.clone())
                     .or_insert_with(|| AgentSession {
+                        session_universe: None,
                         key: key.clone(),
                         cli_source: cli_source.clone(),
                         pane_session_id: None,
@@ -2120,6 +2122,7 @@ impl AgentSessionRegistry {
         self.sessions.insert(
             key.clone(),
             AgentSession {
+                session_universe: None,
                 key: key,
                 cli_source: CliSource::Gemini,
                 pane_session_id: None,
@@ -3156,6 +3159,7 @@ mod tests {
         // (empty status), matching Copilot/Claude behavior.
         let mut reg = AgentSessionRegistry::new();
         reg.merge_historical(vec![AgentSession {
+            session_universe: None,
             key: k("g"),
             cli_source: CliSource::Gemini,
             pane_session_id: None,
@@ -3480,6 +3484,7 @@ mod tests {
 
         let now = SystemTime::now();
         let mk_hist = |key: &str| AgentSession {
+            session_universe: None,
             key: key.to_string(),
             cli_source: CliSource::Claude,
             pane_session_id: None,
@@ -3820,6 +3825,7 @@ mod tests {
         // one-dimensional AgentStatus for every variant. Doubles as
         // documentation for the mapping.
         let make = |status: AgentStatus| AgentSession {
+            session_universe: None,
             key: "k".into(),
             cli_source: CliSource::Claude,
             pane_session_id: None,
@@ -4088,6 +4094,7 @@ mod tests {
 
     fn make_historical(key: &str) -> AgentSession {
         AgentSession {
+            session_universe: None,
             key: key.into(),
             cli_source: CliSource::Claude,
             pane_session_id: None,

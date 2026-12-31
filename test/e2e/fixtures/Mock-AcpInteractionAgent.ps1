@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][string]$LogPath,
     [string]$CloseGate,
     [string]$InitializeGate,
+    [string]$FirstSessionId,
     [string]$ResolverFixturePath,
     [string]$TelemetryFixturePath,
     [string]$SidebarHistoryFixturePath
@@ -241,6 +242,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         'session/new' {
             $sessionCounter++
             $sessionId = "interaction-$PID-$sessionCounter"
+            if ($FirstSessionId -and $sessionCounter -eq 1) { $sessionId = $FirstSessionId }
             $server = @($request.params.mcpServers) | Select-Object -First 1
             $sessionMcpServers[$sessionId] = $server
             Write-FixtureLog -Message "session/new|$sessionId|mcp_server=$([string]$server.name)"

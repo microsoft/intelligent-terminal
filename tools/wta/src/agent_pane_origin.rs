@@ -111,6 +111,7 @@ impl OriginIndex {
         self.qualified.contains_key(key) || self.legacy.contains_key(&key.session_id)
     }
 
+    #[cfg(test)]
     pub fn contains(
         &self,
         provider_id: &str,

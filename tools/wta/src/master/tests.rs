@@ -13294,6 +13294,7 @@ fn live_origin_union_ignores_equal_raw_id_from_foreign_agent_instance() {
         current_instance,
         "copilot",
         crate::agent_sessions::SessionLocation::Host,
+        None,
     );
 
     assert!(
@@ -21392,6 +21393,7 @@ async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands
 }
 
 struct MutableCustomAcpChannel {
+    default_calls: std::sync::atomic::AtomicUsize,
     response: std::sync::Mutex<serde_json::Value>,
     default: std::sync::Mutex<serde_json::Value>,
     calls: std::sync::atomic::AtomicUsize,
@@ -21405,6 +21407,8 @@ impl crate::shell::wt_channel::WtChannel for MutableCustomAcpChannel {
         _: serde_json::Value,
     ) -> anyhow::Result<serde_json::Value> {
         if method == "get_custom_acp_default" {
+            self.default_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             return Ok(self.default.lock().unwrap().clone());
         }
         assert_eq!(method, "get_custom_acp_commands");
@@ -21418,6 +21422,7 @@ impl crate::shell::wt_channel::WtChannel for MutableCustomAcpChannel {
 
 fn mutable_custom_acp_channel(commands: serde_json::Value) -> Arc<MutableCustomAcpChannel> {
     Arc::new(MutableCustomAcpChannel {
+        default_calls: std::sync::atomic::AtomicUsize::new(0),
         response: std::sync::Mutex::new(commands),
         default: std::sync::Mutex::new(serde_json::json!({})),
         calls: std::sync::atomic::AtomicUsize::new(0),
@@ -21476,6 +21481,8 @@ fn custom_listing_agent(command: &str, ids: &[&str]) -> Arc<AgentCli> {
     let mut agent = listing_agent_with_cli(None, ids);
     let inner = Arc::get_mut(&mut agent).unwrap();
     inner.resolved_agent_id = "custom:qwen".into();
+    inner.history_refresh.session_universe =
+        Some(crate::session_registry::custom_agent_fingerprint(command));
     inner.cmd_key = agent_cmd_key(command, Some("custom:qwen"), &inner.source);
     agent
 }
@@ -21641,6 +21648,69 @@ async fn removed_custom_command_never_consumes_cold_start_attempts() {
             Some(CustomSelectionFailure::Stale)
         ));
     }
+}
+
+#[tokio::test]
+async fn custom_listing_and_live_alias_with_same_session_id_keep_separate_identities() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --b"}));
+            let state = make_state_with_wt(channel);
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let alias = custom_listing_agent("alias --a", &[]);
+            let picker = custom_listing_agent("qwen --b", &["same"]);
+            let sid = SessionId::new("same");
+            let mut live = crate::session_registry::SessionInfo::new(sid.clone(), PathBuf::new());
+            live.location = alias.source.session_location();
+            live.provider_id = Some(alias.resolved_agent_id.clone());
+            live.session_universe = alias.history_refresh.session_universe.clone();
+            live.origin = Some(crate::agent_sessions::SessionOrigin::AgentPane);
+            state.registry.upsert(live.clone()).await;
+            assert_eq!(refresh_agent_history(&state, &picker).await, Some(1));
+            for agent in [&alias, &picker] {
+                let identity = session_identity_for_agent(agent, &sid);
+                let row = state.registry.lookup_identity(&identity).await.unwrap();
+                assert_eq!(
+                    crate::app::session_info_to_agent_session(&row).identity(),
+                    identity
+                );
+                assert!(row_belongs_to_agent(&row, agent));
+            }
+            assert_eq!(state.registry.snapshot().await.len(), 2);
+            assert!(!row_belongs_to_agent(&live, &picker));
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn custom_retirement_retries_one_default_read_per_sweep_and_rechecks_bindings() {
+    use std::sync::atomic::Ordering::SeqCst;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --a"}));
+            let state = make_state_with_wt(channel.clone());
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let old = custom_listing_agent("qwen --a", &[]);
+            let default = custom_listing_agent("alias --default", &[]);
+            let busy = custom_listing_agent("qwen --busy", &[]);
+            for agent in [&old, &default, &busy] {
+                add_test_agent_to_pool(&state, agent).await;
+            }
+            *channel.response.lock().unwrap() = serde_json::json!({"custom:qwen":"qwen --b"});
+            *channel.default.lock().unwrap() = serde_json::Value::Null;
+            assert!(refresh_custom_agent_catalog(&state).await);
+            assert_eq!(channel.default_calls.load(SeqCst), 1);
+            assert_eq!(state.agents.lock().await.len(), 3);
+            assert!(bind_helper_to_agent(&state, &busy, HelperId(1)).await);
+            *channel.default.lock().unwrap() = serde_json::json!({"custom:qwen":"alias --default"});
+            assert!(!refresh_custom_agent_catalog(&state).await);
+            assert_eq!(channel.default_calls.load(SeqCst), 2);
+            let pool = state.agents.lock().await;
+            assert!(!pool.contains_key(&old.cmd_key));
+            assert!(pool.contains_key(&default.cmd_key));
+            assert!(pool.contains_key(&busy.cmd_key));
+        })
+        .await;
 }
 
 #[tokio::test]

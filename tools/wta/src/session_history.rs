@@ -26,6 +26,7 @@ pub(crate) fn acp_session_to_agent_session(
         .unwrap_or(SystemTime::UNIX_EPOCH);
     AgentSession {
         key,
+        session_universe: None,
         cli_source: cli.clone(),
         pane_session_id: None,
         window_id: None,
@@ -59,7 +60,16 @@ pub(crate) fn classify_and_map(
     location: SessionLocation,
     cli: &CliSource,
 ) -> Vec<AgentSession> {
-    let provider_id = cli.canonical_provider_id().unwrap_or_default();
+    classify_and_map_scoped(sessions, agent_pane_index, location, cli, None)
+}
+
+pub(crate) fn classify_and_map_scoped(
+    sessions: &[agent_client_protocol::schema::v1::SessionInfo],
+    agent_pane_index: &crate::agent_pane_origin::OriginIndex,
+    location: SessionLocation,
+    cli: &CliSource,
+    universe: Option<&str>,
+) -> Vec<AgentSession> {
     sessions
         .iter()
         .filter(|s| {
@@ -67,8 +77,16 @@ pub(crate) fn classify_and_map(
                 .as_deref()
                 .is_some_and(|title| crate::agent_sessions::title_is_placeholder(cli, title))
         })
-        .map(|s| acp_session_to_agent_session(s, location.clone(), cli))
-        .filter(|s| !agent_pane_index.contains(&provider_id, &location, &s.key))
+        .map(|s| {
+            let mut row = acp_session_to_agent_session(s, location.clone(), cli);
+            row.session_universe = universe.map(str::to_owned);
+            row
+        })
+        .filter(|s| {
+            !s.identity()
+                .history_key
+                .is_some_and(|key| agent_pane_index.contains_key(&key))
+        })
         .collect()
 }
 
