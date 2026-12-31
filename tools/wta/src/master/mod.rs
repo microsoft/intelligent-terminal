@@ -52,6 +52,8 @@ const SESSION_NEW_TIMEOUT_SECS: u64 = 120;
 const SESSION_LOAD_TIMEOUT_SECS: u64 = 55;
 const SESSION_ROLLBACK_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 const HISTORY_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+const HISTORY_PROCESS_IDLE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+const CHAT_AGENT_IDLE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 use agent_client_protocol as acp;
 use anyhow::{anyhow, Context, Result};
@@ -791,21 +793,25 @@ struct MasterStateInner {
     /// agents spawn in parallel — we hold the outer `Mutex` only long
     /// enough to get/insert the `OnceCell`, never across the spawn.
     ///
-    /// **Pool eviction policy:** agents are kept warm for the lifetime of
-    /// the master process (no idle-timeout eviction). The expected pool
-    /// cardinality is small — one entry per distinct agent-id selected by
-    /// any tab in the window — so the memory/process overhead is bounded
-    /// by the number of GPO-allowed agents (typically 1–3). An agent that
+    /// **Pool eviction policy:** bound agents stay warm while helpers, live
+    /// routes, or orphaned sessions depend on them; idle unbound non-`model:`
+    /// agents are evicted after `CHAT_AGENT_IDLE_TTL` (`60s`), while
+    /// `model:`-scoped entries retire immediately once unbound. An agent that
     /// crashes is reaped and removed by `reap_agent`; its slot is refilled
-    /// lazily on the next helper request. Idle-timeout eviction would save
-    /// a background process at the cost of cold-start latency for the next
-    /// tab switch; that trade-off favors warm agents for a terminal app.
+    /// lazily on the next helper request.
     pub(crate) agents: Mutex<HashMap<AgentCmdKey, AgentCell>>,
+    agent_unbound_since: Mutex<HashMap<AgentInstanceId, tokio::time::Instant>>,
+    history_sources: Mutex<HashMap<AgentCmdKey, Arc<HistorySource>>>,
+    prompted_agent_pane_sessions: Mutex<HashMap<acp::schema::v1::SessionId, PromptedTitleWatch>>,
     history_refresh: Arc<Mutex<()>>,
     history_discovery_state: std::sync::atomic::AtomicU8,
+    history_discovery_full_requested: std::sync::atomic::AtomicBool,
+    history_discovery_pending_steps: std::sync::atomic::AtomicUsize,
     history_discovery_errors: Mutex<HashMap<AgentCmdKey, HistoryRefreshFailure>>,
     history_discovery_retries: Mutex<HashMap<AgentCmdKey, HistoryRefreshState>>,
     history_queries: Mutex<HashMap<AgentCmdKey, Arc<Mutex<HistoryRefreshState>>>>,
+    #[cfg(test)]
+    wsl_distro_probe: Mutex<Option<crate::agent_source::WslDistroSnapshot>>,
     history_status: watch::Sender<HistorySyncStatus>,
     history_status_gate: Mutex<()>,
     helper_roles: Mutex<HashMap<HelperId, HelperRole>>,
@@ -1578,6 +1584,11 @@ async fn retire_unbound_session_state_gate_held(
         );
         return false;
     }
+    state
+        .prompted_agent_pane_sessions
+        .lock()
+        .await
+        .remove(session_id);
     state.pending_usage.lock().await.remove_all(session_id);
     state
         .session_mcp_capabilities
@@ -2036,6 +2047,7 @@ async fn retire_tab_session(
                 for sessions in orphaned_sessions.values_mut() {
                     sessions.remove(&session_id);
                 }
+                orphaned_sessions.retain(|_, sessions| !sessions.is_empty());
             }
             if !deferred_pending {
                 state.helper_meta.lock().await.remove(&owner_helper_id);
@@ -2125,9 +2137,25 @@ impl CustomAcpCatalog {
         agent: &AgentCli,
         state: &MasterStateInner,
     ) -> Option<(u64, tokio_util::sync::CancellationToken)> {
-        if !uses_custom_acp_catalog(agent)
-            || agent
-                .history_refresh
+        self.permit_for(
+            &agent.resolved_agent_id,
+            &agent.source,
+            &agent.cmd_key,
+            &agent.history_refresh,
+            state,
+        )
+    }
+
+    fn permit_for(
+        &self,
+        resolved_agent_id: &str,
+        source: &crate::agent_source::AgentSource,
+        cmd_key: &str,
+        history_refresh: &AgentHistoryRefresh,
+        state: &MasterStateInner,
+    ) -> Option<(u64, tokio_util::sync::CancellationToken)> {
+        if !uses_custom_acp_catalog_for(resolved_agent_id, source)
+            || history_refresh
                 .retired
                 .load(std::sync::atomic::Ordering::Acquire)
         {
@@ -2137,14 +2165,24 @@ impl CustomAcpCatalog {
             return (state
                 .default_agent_id
                 .as_deref()
-                .is_some_and(|id| id.eq_ignore_ascii_case(&agent.resolved_agent_id))
-                && matches_history_command(agent, &state.default_agent_cmd))
+                .is_some_and(|id| id.eq_ignore_ascii_case(resolved_agent_id))
+                && matches_history_command_for(
+                    resolved_agent_id,
+                    source,
+                    cmd_key,
+                    history_refresh,
+                    &state.default_agent_cmd,
+                ))
             .then(|| (0, self.unknown_cancelled.clone()));
         }
-        let binding = self
-            .bindings
-            .get(&agent.resolved_agent_id.to_ascii_lowercase())?;
-        let matches = matches_history_command(agent, &binding.command);
+        let binding = self.bindings.get(&resolved_agent_id.to_ascii_lowercase())?;
+        let matches = matches_history_command_for(
+            resolved_agent_id,
+            source,
+            cmd_key,
+            history_refresh,
+            &binding.command,
+        );
         matches.then(|| (binding.epoch, binding.cancelled.clone()))
     }
 
@@ -2158,31 +2196,125 @@ impl CustomAcpCatalog {
     }
 }
 
-fn matches_history_command(agent: &AgentCli, command: &str) -> bool {
-    agent.cmd_key == agent_cmd_key(command, Some(&agent.resolved_agent_id), &agent.source)
-        && agent
-            .history_refresh
+fn matches_history_command_for(
+    resolved_agent_id: &str,
+    source: &crate::agent_source::AgentSource,
+    cmd_key: &str,
+    history_refresh: &AgentHistoryRefresh,
+    command: &str,
+) -> bool {
+    cmd_key == agent_cmd_key(command, Some(resolved_agent_id), source)
+        && history_refresh
             .target
             .get()
             .is_none_or(|target| target.command == command)
 }
 
 fn uses_custom_acp_catalog(agent: &AgentCli) -> bool {
-    agent.resolved_agent_id.starts_with("custom:")
-        && agent.source == crate::agent_source::AgentSource::Host
+    uses_custom_acp_catalog_for(&agent.resolved_agent_id, &agent.source)
 }
 
-#[derive(Default)]
+fn uses_custom_acp_catalog_for(
+    resolved_agent_id: &str,
+    source: &crate::agent_source::AgentSource,
+) -> bool {
+    resolved_agent_id.starts_with("custom:") && *source == crate::agent_source::AgentSource::Host
+}
+
 struct AgentHistoryRefresh {
     gate: Arc<Mutex<HistoryRefreshState>>,
     mutation_gate: Mutex<()>,
     generation: std::sync::atomic::AtomicU64,
     retired: std::sync::atomic::AtomicBool,
+    supports_list: std::sync::atomic::AtomicBool,
+    refresh_requested: std::sync::atomic::AtomicBool,
     failure: Mutex<Option<HistoryRefreshFailure>>,
     target: OnceLock<history::HistoryTarget>,
     cancelled: tokio_util::sync::CancellationToken,
     worker_started: std::sync::atomic::AtomicBool,
     retry_requested: tokio::sync::Notify,
+}
+
+impl Default for AgentHistoryRefresh {
+    fn default() -> Self {
+        Self {
+            gate: Arc::default(),
+            mutation_gate: Mutex::default(),
+            generation: std::sync::atomic::AtomicU64::default(),
+            retired: std::sync::atomic::AtomicBool::default(),
+            supports_list: std::sync::atomic::AtomicBool::new(true),
+            refresh_requested: std::sync::atomic::AtomicBool::new(false),
+            failure: Mutex::default(),
+            target: OnceLock::default(),
+            cancelled: tokio_util::sync::CancellationToken::default(),
+            worker_started: std::sync::atomic::AtomicBool::default(),
+            retry_requested: tokio::sync::Notify::default(),
+        }
+    }
+}
+
+/// Lightweight history discovery source owned independently of resident
+/// interactive chat `AgentCli` processes.
+struct HistorySource {
+    source_id: AgentInstanceId,
+    cmd_key: AgentCmdKey,
+    resolved_agent_id: String,
+    cli_source: Option<crate::agent_sessions::CliSource>,
+    source: crate::agent_source::AgentSource,
+    history_refresh: AgentHistoryRefresh,
+    listed_ever: Mutex<HashSet<String>>,
+}
+
+struct HistorySubject<'a> {
+    owner_id: AgentInstanceId,
+    cmd_key: &'a str,
+    resolved_agent_id: &'a str,
+    cli_source: Option<&'a crate::agent_sessions::CliSource>,
+    source: &'a crate::agent_source::AgentSource,
+    history_refresh: &'a AgentHistoryRefresh,
+    listed_ever: &'a Mutex<HashSet<String>>,
+    pooled_agent_info: Option<&'a acp::schema::v1::Implementation>,
+    supports_list_capability: bool,
+}
+
+impl AgentCli {
+    fn history_subject(&self) -> HistorySubject<'_> {
+        HistorySubject {
+            owner_id: self.instance_id,
+            cmd_key: &self.cmd_key,
+            resolved_agent_id: &self.resolved_agent_id,
+            cli_source: self.cli_source.as_ref(),
+            source: &self.source,
+            history_refresh: &self.history_refresh,
+            listed_ever: &self.listed_ever,
+            pooled_agent_info: self.cached_init_resp.agent_info.as_ref(),
+            supports_list_capability: self
+                .cached_init_resp
+                .agent_capabilities
+                .session_capabilities
+                .list
+                .is_some(),
+        }
+    }
+}
+
+impl HistorySource {
+    fn history_subject(&self) -> HistorySubject<'_> {
+        HistorySubject {
+            owner_id: self.source_id,
+            cmd_key: &self.cmd_key,
+            resolved_agent_id: &self.resolved_agent_id,
+            cli_source: self.cli_source.as_ref(),
+            source: &self.source,
+            history_refresh: &self.history_refresh,
+            listed_ever: &self.listed_ever,
+            pooled_agent_info: None,
+            supports_list_capability: self
+                .history_refresh
+                .supports_list
+                .load(std::sync::atomic::Ordering::Acquire),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4435,9 +4567,13 @@ impl HelperHandler {
         // holds (a crashed+respawned CLI's set was dropped by `reap_agent`).
         let is_orphan_rebind = {
             let mut orphans = self.state.orphaned_sessions.lock().await;
-            orphans
+            let removed = orphans
                 .get_mut(&agent.cmd_key)
-                .is_some_and(|set| set.remove(&session_id))
+                .is_some_and(|set| set.remove(&session_id));
+            if orphans.get(&agent.cmd_key).is_some_and(HashSet::is_empty) {
+                orphans.remove(&agent.cmd_key);
+            }
+            removed
         };
         // Both a re-bind and a real `session/load` resume the session; only a
         // genuine load failure rolls back. Resolve the response, then register
@@ -4939,10 +5075,31 @@ impl HelperHandler {
         // wedges the shared agent CLI. Register a continuation instead so the
         // loop stays free; the response is delivered to `responder` when the
         // agent replies. See ClientLink::prompt_forwarding.
-        self.resolved_agent("prompt")?
+        let session_id = args.session_id.clone();
+        let agent = self.resolved_agent("prompt")?;
+        {
+            let mut watches = self.state.prompted_agent_pane_sessions.lock().await;
+            let watch = watches.entry(session_id.clone()).or_default();
+            watch.in_flight_prompts = watch.in_flight_prompts.saturating_add(1);
+            watch.first_adopted_title = None;
+            watch.deadline = None;
+        }
+        let watch_state = Arc::clone(&self.state);
+        let watch_session_id = session_id.clone();
+        let send_result = agent
             .conn
             .prompt_forwarding(args, move |resp| async move {
                 let elapsed_ms = started.elapsed().as_millis() as u64;
+                {
+                    let mut watches = watch_state.prompted_agent_pane_sessions.lock().await;
+                    if let Some(watch) = watches.get_mut(&watch_session_id) {
+                        watch.in_flight_prompts = watch.in_flight_prompts.saturating_sub(1);
+                        if watch.in_flight_prompts == 0 {
+                            watch.deadline =
+                                Some(tokio::time::Instant::now() + AGENT_PANE_TITLE_SETTLE_WINDOW);
+                        }
+                    }
+                }
                 match &resp {
                     Ok(ok) => tracing::info!(
                         target: "master",
@@ -4984,7 +5141,18 @@ impl HelperHandler {
                 }
                 Ok(())
             })
-            .await
+            .await;
+        if let Err(err) = send_result {
+            let mut watches = self.state.prompted_agent_pane_sessions.lock().await;
+            if let Some(watch) = watches.get_mut(&session_id) {
+                watch.in_flight_prompts = watch.in_flight_prompts.saturating_sub(1);
+                if watch.in_flight_prompts == 0 && watch.deadline.is_none() {
+                    watches.remove(&session_id);
+                }
+            }
+            return Err(err);
+        }
+        Ok(())
     }
 
     async fn cancel(&self, args: acp::schema::v1::CancelNotification) -> acp::Result<()> {
@@ -5422,11 +5590,18 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         agent_authentication: Mutex::new(HashMap::new()),
         wt,
         agents: Mutex::new(HashMap::new()),
+        agent_unbound_since: Mutex::new(HashMap::new()),
+        history_sources: Mutex::new(HashMap::new()),
+        prompted_agent_pane_sessions: Mutex::new(HashMap::new()),
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
+        history_discovery_full_requested: std::sync::atomic::AtomicBool::new(false),
+        history_discovery_pending_steps: std::sync::atomic::AtomicUsize::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
         history_discovery_retries: Mutex::new(HashMap::new()),
         history_queries: Mutex::new(HashMap::new()),
+        #[cfg(test)]
+        wsl_distro_probe: Mutex::new(None),
         history_status: watch::channel(crate::session_registry::HistoryLoadStatus::Loading.into())
             .0,
         history_status_gate: Mutex::new(()),
@@ -5654,6 +5829,13 @@ async fn shutdown_master(state: &Arc<MasterStateInner>) {
         .values()
         .filter_map(|cell| cell.get().cloned())
         .collect();
+    let history_sources: Vec<_> = state
+        .history_sources
+        .lock()
+        .await
+        .values()
+        .cloned()
+        .collect();
     let sessions: Vec<_> = state
         .session_to_helper
         .lock()
@@ -5675,7 +5857,40 @@ async fn shutdown_master(state: &Arc<MasterStateInner>) {
             }
         }))
         .await;
-        futures::future::join_all(agents.iter().map(|agent| retire_agent_history(agent))).await;
+        // Mark and cancel every agent and shared history source BEFORE waiting
+        // on any `gate` lock; otherwise an in-flight source poll holding a
+        // shared gate stalls agent cleanup until `CLEANUP_TIMEOUT` and skips
+        // source `query.stop()`.
+        let retired_agents = futures::future::join_all(agents.iter().map(|agent| async move {
+            (
+                agent,
+                mark_history_refresh_retired(&agent.history_refresh).await,
+            )
+        }))
+        .await;
+        let retired_sources =
+            futures::future::join_all(history_sources.iter().map(|source| async move {
+                (
+                    source,
+                    mark_history_refresh_retired(&source.history_refresh).await,
+                )
+            }))
+            .await;
+        let agent_cleanup = futures::future::join_all(retired_agents.into_iter().filter_map(
+            |(agent, first_retirement)| {
+                first_retirement.then(|| {
+                    retire_history_refresh_after_mark(&agent.history_refresh, agent.instance_id)
+                })
+            },
+        ));
+        let source_cleanup = futures::future::join_all(retired_sources.into_iter().filter_map(
+            |(source, first_retirement)| {
+                first_retirement.then(|| {
+                    retire_history_refresh_after_mark(&source.history_refresh, source.source_id)
+                })
+            },
+        ));
+        futures::future::join(agent_cleanup, source_cleanup).await;
     };
     if tokio::time::timeout(CLEANUP_TIMEOUT, cleanup)
         .await
@@ -5686,6 +5901,9 @@ async fn shutdown_master(state: &Arc<MasterStateInner>) {
     for agent in agents {
         agent.history_refresh.cancelled.cancel();
         agent.conn.shutdown();
+    }
+    for source in history_sources {
+        source.history_refresh.cancelled.cancel();
     }
 }
 
@@ -6160,17 +6378,103 @@ where
                             .get(key)
                             .is_some_and(|current| Arc::ptr_eq(current, &cell))
                     {
-                        // OnceCell has published the agent, so every subsequent
-                        // reaper can retire it. Start history while pool ownership
-                        // is still confirmed, including for warmed/switched agents.
-                        start_agent_history_worker(state, agent);
+                        let should_poll = agent
+                            .cached_init_resp
+                            .agent_capabilities
+                            .session_capabilities
+                            .list
+                            .is_some();
+                        drop(agents);
+                        if should_poll {
+                            let shared_source = state
+                                .history_sources
+                                .lock()
+                                .await
+                                .get(&agent.cmd_key)
+                                .cloned()
+                                .filter(|source| {
+                                    !source
+                                        .history_refresh
+                                        .retired
+                                        .load(std::sync::atomic::Ordering::Acquire)
+                                });
+                            if let Some(source) = shared_source {
+                                if source
+                                    .history_refresh
+                                    .generation
+                                    .load(std::sync::atomic::Ordering::Acquire)
+                                    == 0
+                                {
+                                    start_history_source_worker(state, &source);
+                                }
+                            } else if agent
+                                .history_refresh
+                                .generation
+                                .load(std::sync::atomic::Ordering::Acquire)
+                                == 0
+                            {
+                                let warm_source_already_succeeded = if agent
+                                    .cmd_key
+                                    .starts_with("model:")
+                                {
+                                    let matching_warm: Vec<_> = state
+                                        .history_sources
+                                        .lock()
+                                        .await
+                                        .values()
+                                        .filter(|source| {
+                                            !source
+                                                .history_refresh
+                                                .retired
+                                                .load(std::sync::atomic::Ordering::Acquire)
+                                                && source
+                                                    .resolved_agent_id
+                                                    .eq_ignore_ascii_case(&agent.resolved_agent_id)
+                                                && source.source == agent.source
+                                                && source
+                                                    .history_refresh
+                                                    .supports_list
+                                                    .load(std::sync::atomic::Ordering::Acquire)
+                                                && source
+                                                    .history_refresh
+                                                    .generation
+                                                    .load(std::sync::atomic::Ordering::Acquire)
+                                                    > 0
+                                        })
+                                        .cloned()
+                                        .collect();
+                                    let mut ok = false;
+                                    for source in matching_warm {
+                                        if source.history_refresh.failure.lock().await.is_none() {
+                                            ok = true;
+                                            break;
+                                        }
+                                    }
+                                    ok
+                                } else {
+                                    false
+                                };
+                                if !warm_source_already_succeeded {
+                                    start_agent_history_worker(state, agent);
+                                }
+                            }
+                        }
                         return Ok(Arc::clone(agent));
                     }
                 }
                 // The process initialized after its generation was retired.
                 // Do not leave an untracked provider running outside the pool.
                 agent.conn.shutdown();
-                retire_agent_history(agent).await;
+                if mark_history_refresh_retired(&agent.history_refresh).await {
+                    let agent = Arc::clone(agent);
+                    tokio::spawn(async move {
+                        retire_history_refresh_after_mark(
+                            &agent.history_refresh,
+                            agent.instance_id,
+                        )
+                        .await;
+                    });
+                }
             }
             Err(error) if error.is::<RetiredAgentCell>() => {}
             Err(error) => return Err(error),
@@ -6216,9 +6520,61 @@ async fn get_or_spawn_agent(
         }
     })
     .await?;
-    state.history_discovery_errors.lock().await.remove(&key);
-    state.history_discovery_retries.lock().await.remove(&key);
     Ok(agent)
+}
+
+async fn sync_history_source_on_chat_agent_spawn(
+    state: &Arc<MasterStateInner>,
+    key: &str,
+    agent: &Arc<AgentCli>,
+) {
+    use std::sync::atomic::Ordering;
+    if key.starts_with("model:") {
+        return;
+    }
+    let shared_source = state
+        .history_sources
+        .lock()
+        .await
+        .get(key)
+        .cloned()
+        .filter(|source| !source.history_refresh.retired.load(Ordering::Acquire));
+    let Some(source) = shared_source else {
+        return;
+    };
+    if agent
+        .cached_init_resp
+        .agent_capabilities
+        .session_capabilities
+        .list
+        .is_some()
+    {
+        source
+            .history_refresh
+            .supports_list
+            .store(true, Ordering::Release);
+        if source.history_refresh.generation.load(Ordering::Acquire) == 0 {
+            start_history_source_worker(state, &source);
+        } else if source.history_refresh.failure.lock().await.is_some() {
+            request_history_source_refresh(state, &source);
+        }
+        return;
+    }
+
+    source
+        .history_refresh
+        .supports_list
+        .store(false, Ordering::Release);
+    *source.history_refresh.failure.lock().await = None;
+    state.history_discovery_errors.lock().await.remove(key);
+    state.history_discovery_retries.lock().await.remove(key);
+    if update_history_sync_status(state).await {
+        broadcast_ext_to_helpers(
+            state,
+            crate::session_registry::build_sessions_changed_notification(),
+        )
+        .await;
+    }
 }
 
 /// Spawn one agent CLI subprocess, wire master as its ACP client, run
@@ -6740,6 +7096,32 @@ async fn spawn_one_agent(
             stderr: stderr_log,
         }),
     );
+    state
+        .agent_unbound_since
+        .lock()
+        .await
+        .insert(instance_id, tokio::time::Instant::now());
+    if !key.starts_with("model:") {
+        if agent
+            .cached_init_resp
+            .agent_capabilities
+            .session_capabilities
+            .list
+            .is_some()
+        {
+            let _ = ensure_history_source_with_binding(
+                state,
+                &key,
+                &resolved_agent_id,
+                agent_cmd,
+                source,
+                provider_binding.clone(),
+                command_intent,
+            )
+            .await;
+        }
+        sync_history_source_on_chat_agent_spawn(state, &key, &agent).await;
+    }
 
     if start_clean_probe {
         let command = agent_cmd.to_string();
@@ -6775,8 +7157,14 @@ async fn reap_agent(
         retire_agent_cell(state, cell);
     }
     state.agent_authentication.lock().await.remove(&instance_id);
+    state.agent_unbound_since.lock().await.remove(&instance_id);
     if let Some(agent) = cell.get().filter(|agent| agent.instance_id == instance_id) {
-        retire_agent_history(agent).await;
+        if mark_history_refresh_retired(&agent.history_refresh).await {
+            let agent = Arc::clone(agent);
+            tokio::spawn(async move {
+                retire_history_refresh_after_mark(&agent.history_refresh, agent.instance_id).await;
+            });
+        }
     }
     #[cfg(test)]
     let cleanup_pause = state.reap_agent_orphan_cleanup_pause.lock().await.clone();
@@ -6822,24 +7210,40 @@ async fn reap_agent(
     );
 }
 
-async fn retire_agent_history(agent: &AgentCli) {
+async fn mark_history_refresh_retired(history_refresh: &AgentHistoryRefresh) -> bool {
     // Retirement and registry publication share a boundary, without holding
     // the pool lock or waiting for an ACP network request.
-    let mutation = agent.history_refresh.mutation_gate.lock().await;
-    let first_retirement = !agent
-        .history_refresh
+    let mutation = history_refresh.mutation_gate.lock().await;
+    let first_retirement = !history_refresh
         .retired
         .swap(true, std::sync::atomic::Ordering::AcqRel);
-    agent.history_refresh.cancelled.cancel();
+    history_refresh.cancelled.cancel();
     drop(mutation);
-    if first_retirement {
-        let mut refresh = agent.history_refresh.gate.lock().await;
-        if refresh.owner == Some(agent.instance_id) {
-            if let Err(error) = refresh.query.stop().await {
-                tracing::error!(target: "master_history", %error, "retired history process cleanup failed; replacement remains gated");
-            }
+    first_retirement
+}
+
+async fn retire_history_refresh_after_mark(
+    history_refresh: &AgentHistoryRefresh,
+    owner_id: AgentInstanceId,
+) {
+    let mut refresh = history_refresh.gate.lock().await;
+    if refresh.owner == Some(owner_id) {
+        if let Err(error) = refresh.query.stop().await {
+            tracing::error!(target: "master_history", %error, "retired history process cleanup failed; replacement remains gated");
         }
     }
+}
+
+#[cfg(test)]
+async fn retire_history_refresh(history_refresh: &AgentHistoryRefresh, owner_id: AgentInstanceId) {
+    if mark_history_refresh_retired(history_refresh).await {
+        retire_history_refresh_after_mark(history_refresh, owner_id).await;
+    }
+}
+
+#[cfg(test)]
+async fn retire_agent_history(agent: &AgentCli) {
+    retire_history_refresh(&agent.history_refresh, agent.instance_id).await;
 }
 
 /// Per-helper-connection task. Wraps the named pipe in an
@@ -7088,7 +7492,18 @@ async fn serve_helper(
     }
     state.helper_roles.lock().await.remove(&helper_id);
     if let Some(agent) = handler.agent.get() {
-        agent.bound_helpers.lock().await.remove(&helper_id);
+        let now_unbound = {
+            let mut helpers = agent.bound_helpers.lock().await;
+            helpers.remove(&helper_id);
+            helpers.is_empty()
+        };
+        if now_unbound && !agent.cmd_key.starts_with("model:") {
+            state
+                .agent_unbound_since
+                .lock()
+                .await
+                .insert(agent.instance_id, tokio::time::Instant::now());
+        }
     }
 
     let cleanup = cleanup_disconnected_helper(&handler).await;
@@ -7140,16 +7555,27 @@ async fn bind_helper_to_agent(
     agent: &Arc<AgentCli>,
     helper_id: HelperId,
 ) -> bool {
-    let agents = state.agents.lock().await;
-    let matches_instance = agents
-        .get(&agent.cmd_key)
-        .and_then(|cell| cell.get())
-        .is_some_and(|current| Arc::ptr_eq(current, agent));
-    if !matches_instance {
-        return false;
+    let bound = {
+        let agents = state.agents.lock().await;
+        let matches_instance = agents
+            .get(&agent.cmd_key)
+            .and_then(|cell| cell.get())
+            .is_some_and(|current| Arc::ptr_eq(current, agent));
+        if !matches_instance {
+            false
+        } else {
+            agent.bound_helpers.lock().await.insert(helper_id);
+            true
+        }
+    };
+    if bound {
+        state
+            .agent_unbound_since
+            .lock()
+            .await
+            .remove(&agent.instance_id);
     }
-    agent.bound_helpers.lock().await.insert(helper_id);
-    true
+    bound
 }
 
 async fn acquire_and_bind_agent<F, Fut>(
@@ -7452,30 +7878,27 @@ async fn publish_session_status_delta(state: &MasterStateInner, session_id: &str
 
 /// Called only under the per-connection refresh gate. Failure is not an empty list.
 async fn host_session_list_raw(
-    agent: &AgentCli,
+    subject: &HistorySubject<'_>,
     refresh: &mut HistoryRefreshState,
     complete_inventory: bool,
 ) -> Result<acp::schema::v1::ListSessionsResponse, HistoryRefreshFailure> {
-    if agent
-        .cached_init_resp
-        .agent_capabilities
-        .session_capabilities
-        .list
-        .is_none()
+    use std::sync::atomic::Ordering;
+    if !subject.supports_list_capability
+        || !subject
+            .history_refresh
+            .supports_list
+            .load(Ordering::Acquire)
     {
         return Err(HistoryRefreshFailure::Other);
     }
 
-    if refresh
-        .owner
-        .is_some_and(|owner| owner != agent.instance_id)
-    {
+    if refresh.owner.is_some_and(|owner| owner != subject.owner_id) {
         if let Err(error) = refresh.query.stop().await {
             tracing::error!(target: "master_history", %error, "previous history generation remains quarantined");
             return Err(HistoryRefreshFailure::Other);
         }
     }
-    refresh.owner = Some(agent.instance_id);
+    refresh.owner = Some(subject.owner_id);
     if !refresh.query.in_flight() {
         refresh.listing_started_at_ms = Some(
             std::time::SystemTime::now()
@@ -7484,14 +7907,25 @@ async fn host_session_list_raw(
                 .as_millis() as u64,
         );
     }
-    refresh
+    match refresh
         .query
         .poll(
-            agent.history_refresh.target.get(),
-            &agent.history_refresh.cancelled,
+            subject.history_refresh.target.get(),
+            &subject.history_refresh.cancelled,
             complete_inventory,
         )
         .await
+    {
+        Ok(history::HistoryPollOutcome::Listed(response)) => Ok(response),
+        Ok(history::HistoryPollOutcome::Unsupported) => {
+            subject
+                .history_refresh
+                .supports_list
+                .store(false, Ordering::Release);
+            Err(HistoryRefreshFailure::Other)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Legacy fallback for rows without a qualified provider identity.
@@ -7501,22 +7935,22 @@ fn stamped_cli(cli: Option<&crate::agent_sessions::CliSource>) -> crate::agent_s
         .unwrap_or_else(|| crate::agent_sessions::CliSource::Unknown("custom".into()))
 }
 
-/// Host history from `agent`'s `session/list`, gated on the
+/// Host history from `subject`'s `session/list`, gated on the
 /// `sessionCapabilities.list` capability. `None` when unsupported (Gemini,
 /// non-ACP custom) / failed — distinct from `Some(vec![])` (listed, but empty),
 /// which the reconcile needs to authoritatively drop stale rows. No on-disk
 /// fallback by design.
 ///
-/// Rows are stamped with **`agent`'s** CLI and execution source, never the
+/// Rows are stamped with **`subject`'s** CLI and execution source, never the
 /// master's launch CLI or a blanket `Host`: an agent enumerates only its own
 /// sessions, and master multiplexes several across host and WSL at once.
 async fn host_history_via_acp(
     state: &MasterStateInner,
-    agent: &AgentCli,
+    subject: &HistorySubject<'_>,
     sessions: &[acp::schema::v1::SessionInfo],
 ) -> Option<Vec<crate::agent_sessions::AgentSession>> {
-    let cli = agent.cli_source.clone().unwrap_or_else(|| {
-        crate::agent_sessions::CliSource::Unknown(agent.resolved_agent_id.clone())
+    let cli = subject.cli_source.cloned().unwrap_or_else(|| {
+        crate::agent_sessions::CliSource::Unknown(subject.resolved_agent_id.to_string())
     });
     // Class-A (agent-pane) exclusion. The on-disk index is written by the helper
     // *after* session/new lands, so a just-created pane session can be returned by
@@ -7532,13 +7966,28 @@ async fn host_history_via_acp(
             return None;
         }
     };
+    let mut matching_instances = HashSet::from([subject.owner_id]);
+    {
+        let agents = state.agents.lock().await;
+        for cell in agents.values() {
+            if let Some(pooled) = cell.get() {
+                if pooled
+                    .resolved_agent_id
+                    .eq_ignore_ascii_case(subject.resolved_agent_id)
+                    && pooled.source == *subject.source
+                {
+                    matching_instances.insert(pooled.instance_id);
+                }
+            }
+        }
+    }
     let routes = state.session_to_helper.lock().await;
-    extend_live_origin_index_for_agent(
+    extend_live_origin_index_for_instances(
         &mut idx,
         &routes,
-        agent.instance_id,
-        &agent.resolved_agent_id,
-        agent.source.session_location(),
+        &matching_instances,
+        subject.resolved_agent_id,
+        subject.source.session_location(),
     );
     drop(routes);
     Some(crate::session_history::classify_and_map(
@@ -7550,11 +7999,12 @@ async fn host_history_via_acp(
         // so `location` is the only thing that separates them. The live
         // `session/new` path already stamps the bound agent's source; this is
         // the historical path catching up.
-        agent.source.session_location(),
+        subject.source.session_location(),
         &cli,
     ))
 }
 
+#[cfg(test)]
 fn extend_live_origin_index_for_agent(
     idx: &mut crate::agent_pane_origin::OriginIndex,
     routes: &LiveRouteTable,
@@ -7562,8 +8012,19 @@ fn extend_live_origin_index_for_agent(
     provider_id: &str,
     location: crate::agent_sessions::SessionLocation,
 ) {
+    let instances = HashSet::from([agent_instance_id]);
+    extend_live_origin_index_for_instances(idx, routes, &instances, provider_id, location);
+}
+
+fn extend_live_origin_index_for_instances(
+    idx: &mut crate::agent_pane_origin::OriginIndex,
+    routes: &LiveRouteTable,
+    agent_instance_ids: &HashSet<AgentInstanceId>,
+    provider_id: &str,
+    location: crate::agent_sessions::SessionLocation,
+) {
     for (route_key, _) in routes.iter_qualified() {
-        if route_key.agent_instance_id != agent_instance_id {
+        if !agent_instance_ids.contains(&route_key.agent_instance_id) {
             continue;
         }
         if let Some(key) = crate::session_registry::HistoryRowKey::new(
@@ -7584,9 +8045,9 @@ fn extend_live_origin_index_for_agent(
 
 /// Raw host `session/list` as session_id → title, UNFILTERED (includes Class-A
 /// agent-pane rows, whose live registry entries still need synthetic-title
-/// upgrades). Empty when `agent` can't list.
+/// upgrades). Empty when `subject` can't list.
 fn titles_from_listing(
-    agent: &AgentCli,
+    cli_source: Option<&crate::agent_sessions::CliSource>,
     sessions: &[acp::schema::v1::SessionInfo],
 ) -> std::collections::HashMap<String, String> {
     sessions
@@ -7601,57 +8062,82 @@ fn titles_from_listing(
                 // which embeds the `## Terminal Context (pane …)` block.
                 // `refresh_titles_from_listing` applies the same predicate at
                 // the point of mutation.
-                .filter(|title| {
-                    crate::session_registry::title_is_displayable(agent.cli_source.as_ref(), title)
-                })
+                .filter(|title| crate::session_registry::title_is_displayable(cli_source, title))
                 .map(|title| (row.session_id.to_string(), title))
         })
         .collect()
 }
 
+#[cfg(test)]
 fn host_acp_cwd_enabled(agent: &AgentCli) -> bool {
-    if agent.source.session_location() != crate::agent_sessions::SessionLocation::Host {
+    host_acp_cwd_enabled_for(
+        &agent.resolved_agent_id,
+        &agent.source,
+        agent.cached_init_resp.agent_info.as_ref(),
+    )
+}
+
+fn host_acp_cwd_candidate(
+    resolved_agent_id: &str,
+    source: &crate::agent_source::AgentSource,
+) -> bool {
+    source.session_location() == crate::agent_sessions::SessionLocation::Host
+        && matches!(resolved_agent_id, "copilot" | "claude" | "opencode")
+}
+
+fn host_acp_cwd_enabled_for(
+    resolved_agent_id: &str,
+    source: &crate::agent_source::AgentSource,
+    agent_info: Option<&acp::schema::v1::Implementation>,
+) -> bool {
+    if source.session_location() != crate::agent_sessions::SessionLocation::Host {
         return false;
     }
-    match agent.resolved_agent_id.as_str() {
+    match resolved_agent_id {
         "copilot" | "claude" => true,
-        "opencode" => agent
-            .cached_init_resp
-            .agent_info
-            .as_ref()
-            .is_some_and(|info| {
-                if info.name != "OpenCode" {
-                    return false;
-                }
-                let version = info.version.strip_prefix('v').unwrap_or(&info.version);
-                let Some((minor, patch)) =
-                    version.strip_prefix("2.").and_then(|v| v.split_once('.'))
-                else {
-                    return false;
-                };
-                minor.parse::<u32>().is_ok() && patch.parse::<u32>().is_ok()
-            }),
+        "opencode" => agent_info.is_some_and(|info| {
+            if info.name != "OpenCode" {
+                return false;
+            }
+            let version = info.version.strip_prefix('v').unwrap_or(&info.version);
+            let Some((minor, patch)) = version.strip_prefix("2.").and_then(|v| v.split_once('.'))
+            else {
+                return false;
+            };
+            minor.parse::<u32>().is_ok() && patch.parse::<u32>().is_ok()
+        }),
         _ => false,
     }
 }
 
-/// Sync master's history rows for `agent` to its `session/list` (the
-/// single source of truth for THAT CLI): add newly-listed sessions and drop
-/// terminal Class-B rows it no longer lists (phantoms, CLI-side deletes).
-/// No-op when the agent can't list (unsupported / failed / timed out) so a
-/// transient error never wipes the view. Returns `(changed, listed_count)`, or
-/// a typed failure when the agent couldn't be listed or its result applied.
+#[cfg(test)]
 async fn sync_host_history(
     state: &MasterStateInner,
     agent: &AgentCli,
     refresh: &mut HistoryRefreshState,
 ) -> Result<(bool, usize), HistoryRefreshFailure> {
-    let permit = if uses_custom_acp_catalog(agent) {
-        let permit = state
-            .custom_agent_commands
-            .lock()
-            .await
-            .permit(agent, state);
+    sync_host_history_subject(state, &agent.history_subject(), refresh).await
+}
+
+/// Sync master's history rows for `subject` to its `session/list` (the
+/// single source of truth for THAT CLI): add newly-listed sessions and drop
+/// terminal Class-B rows it no longer lists (phantoms, CLI-side deletes).
+/// No-op when the agent can't list (unsupported / failed / timed out) so a
+/// transient error never wipes the view. Returns `(changed, listed_count)`, or
+/// a typed failure when the agent couldn't be listed or its result applied.
+async fn sync_host_history_subject(
+    state: &MasterStateInner,
+    subject: &HistorySubject<'_>,
+    refresh: &mut HistoryRefreshState,
+) -> Result<(bool, usize), HistoryRefreshFailure> {
+    let permit = if uses_custom_acp_catalog_for(subject.resolved_agent_id, subject.source) {
+        let permit = state.custom_agent_commands.lock().await.permit_for(
+            subject.resolved_agent_id,
+            subject.source,
+            subject.cmd_key,
+            subject.history_refresh,
+            state,
+        );
         let Some((epoch, cancelled)) = permit else {
             if let Err(error) = refresh.query.stop().await {
                 tracing::warn!(target: "master_history", %error, "obsolete custom ACP history query could not stop");
@@ -7676,10 +8162,10 @@ async fn sync_host_history(
     } else {
         None
     };
-    let host_acp_cwd = host_acp_cwd_enabled(agent);
-    if host_acp_cwd
+    let track_cwd_baseline = host_acp_cwd_candidate(subject.resolved_agent_id, subject.source);
+    if track_cwd_baseline
         && (!refresh.query.in_flight()
-            || refresh.owner != Some(agent.instance_id)
+            || refresh.owner != Some(subject.owner_id)
             || refresh.cwd_baseline.is_none())
     {
         refresh.cwd_baseline = Some(
@@ -7688,7 +8174,9 @@ async fn sync_host_history(
                 .snapshot()
                 .await
                 .into_iter()
-                .filter(|row| row_belongs_to_agent(row, agent))
+                .filter(|row| {
+                    row_belongs_to_subject(row, subject.resolved_agent_id, subject.source)
+                })
                 .map(|row| {
                     (
                         crate::session_registry::SessionIdentity::from_info(&row),
@@ -7700,25 +8188,28 @@ async fn sync_host_history(
     }
     let complete_inventory = state
         .registry
-        .has_pending_native_inference(&agent.resolved_agent_id, &agent.source.session_location())
+        .has_pending_native_inference(
+            subject.resolved_agent_id,
+            &subject.source.session_location(),
+        )
         .await
-        || (uses_custom_acp_catalog(agent)
+        || (uses_custom_acp_catalog_for(subject.resolved_agent_id, subject.source)
             && state
                 .custom_agent_commands
                 .lock()
                 .await
                 .bindings
-                .get(&agent.resolved_agent_id.to_ascii_lowercase())
+                .get(&subject.resolved_agent_id.to_ascii_lowercase())
                 .is_some_and(|binding| binding.needs_complete_inventory));
     let poll = async {
         if let Some((_, cancelled)) = &permit {
             tokio::select! {
                 biased;
                 _ = cancelled.cancelled() => Err(HistoryRefreshFailure::Other),
-                result = host_session_list_raw(agent, refresh, complete_inventory) => result,
+                result = host_session_list_raw(subject, refresh, complete_inventory) => result,
             }
         } else {
-            host_session_list_raw(agent, refresh, complete_inventory).await
+            host_session_list_raw(subject, refresh, complete_inventory).await
         }
     }
     .await;
@@ -7742,18 +8233,19 @@ async fn sync_host_history(
             return Err(error);
         }
     };
-    let listing_started_at_ms = refresh.listing_started_at_ms.unwrap_or(0);
-    let prior_rows = if host_acp_cwd {
+    let host_acp_cwd = host_acp_cwd_enabled_for(
+        subject.resolved_agent_id,
+        subject.source,
         refresh
-            .cwd_baseline
-            .take()
-            .expect("host ACP cwd baseline captured before session/list")
-    } else {
-        HashMap::new()
-    };
+            .query
+            .last_agent_info()
+            .or(subject.pooled_agent_info),
+    );
+    let listing_started_at_ms = refresh.listing_started_at_ms.unwrap_or(0);
+    let prior_rows = refresh.cwd_baseline.take().unwrap_or_default();
     let listing_complete = listing.next_cursor.is_none();
     let sessions = listing.sessions;
-    if agent
+    if subject
         .history_refresh
         .retired
         .load(std::sync::atomic::Ordering::Acquire)
@@ -7765,10 +8257,10 @@ async fn sync_host_history(
         .map(|row| row.session_id.to_string())
         .collect();
     let classify = async {
-        let rows = host_history_via_acp(state, agent, &sessions)
+        let rows = host_history_via_acp(state, subject, &sessions)
             .await
             .ok_or(HistoryRefreshFailure::Other)?;
-        let mutation = agent.history_refresh.mutation_gate.lock().await;
+        let mutation = subject.history_refresh.mutation_gate.lock().await;
         Ok::<_, HistoryRefreshFailure>((rows, mutation))
     };
     let (mut rows, _mutation) = if let Some((_, cancelled)) = &permit {
@@ -7794,7 +8286,13 @@ async fn sync_host_history(
     let mut catalog = if let Some((epoch, _)) = &permit {
         let catalog = state.custom_agent_commands.lock().await;
         if catalog
-            .permit(agent, state)
+            .permit_for(
+                subject.resolved_agent_id,
+                subject.source,
+                subject.cmd_key,
+                subject.history_refresh,
+                state,
+            )
             .is_none_or(|(current, _)| current != *epoch)
         {
             return Err(HistoryRefreshFailure::Other);
@@ -7803,7 +8301,7 @@ async fn sync_host_history(
     } else {
         None
     };
-    if agent
+    if subject
         .history_refresh
         .retired
         .load(std::sync::atomic::Ordering::Acquire)
@@ -7815,8 +8313,8 @@ async fn sync_host_history(
     // Must match how `host_history_via_acp` stamped those same rows, or an
     // unrecognized (custom) agent could never prove authority over its own
     // rows and reconcile would silently never prune.
-    let listing_cli = agent.cli_source.clone().unwrap_or_else(|| {
-        crate::agent_sessions::CliSource::Unknown(agent.resolved_agent_id.clone())
+    let listing_cli = subject.cli_source.cloned().unwrap_or_else(|| {
+        crate::agent_sessions::CliSource::Unknown(subject.resolved_agent_id.to_string())
     });
     let listing_cli = Some(&listing_cli);
     // Ids THIS agent observed before but no longer includes in visible history.
@@ -7825,11 +8323,11 @@ async fn sync_host_history(
     // sessions, so a set-difference against the whole registry would have each
     // one delete the other's rows on every poll, forever.
     let (prunable_ids, previously_listed): (std::collections::HashSet<String>, _) = {
-        let mut ever = agent.listed_ever.lock().await;
+        let mut ever = subject.listed_ever.lock().await;
         if let Some(catalog) = catalog.as_ref() {
             if let Some(previous) = catalog
                 .inventories
-                .get(&agent.resolved_agent_id.to_ascii_lowercase())
+                .get(&subject.resolved_agent_id.to_ascii_lowercase())
             {
                 ever.extend(previous.iter().cloned());
             }
@@ -7857,11 +8355,11 @@ async fn sync_host_history(
         if let Some(catalog) = catalog.as_mut() {
             catalog
                 .inventories
-                .insert(agent.resolved_agent_id.to_ascii_lowercase(), ever.clone());
+                .insert(subject.resolved_agent_id.to_ascii_lowercase(), ever.clone());
             if refresh.query.last_response_complete() {
                 if let Some(binding) = catalog
                     .bindings
-                    .get_mut(&agent.resolved_agent_id.to_ascii_lowercase())
+                    .get_mut(&subject.resolved_agent_id.to_ascii_lowercase())
                 {
                     binding.needs_complete_inventory = false;
                 }
@@ -7886,8 +8384,8 @@ async fn sync_host_history(
     let mut changed = state
         .registry
         .enrich_native_from_listing(
-            &agent.resolved_agent_id,
-            &agent.source.session_location(),
+            subject.resolved_agent_id,
+            &subject.source.session_location(),
             &inference_inventory,
             &previously_listed,
             listing_started_at_ms,
@@ -7910,7 +8408,7 @@ async fn sync_host_history(
     // lock, so a row a hook/watcher flips live between the snapshot above and
     // the remove below is never deleted out from under that update.
     for row in &snapshot {
-        if !row_belongs_to_agent(row, agent)
+        if !row_belongs_to_subject(row, subject.resolved_agent_id, subject.source)
             || !is_stale_host_history_row(row, &prunable_ids, listing_cli)
         {
             continue;
@@ -7919,7 +8417,7 @@ async fn sync_host_history(
         let removed = state
             .registry
             .remove_identity_if(&identity, &|cur| {
-                row_belongs_to_agent(cur, agent)
+                row_belongs_to_subject(cur, subject.resolved_agent_id, subject.source)
                     && is_stale_host_history_row(cur, &prunable_ids, listing_cli)
             })
             .await;
@@ -7934,11 +8432,11 @@ async fn sync_host_history(
         }
     }
 
-    if refresh_titles_from_listing(
+    if refresh_titles_from_listing_owned(
         &*state.registry,
-        &titles_from_listing(agent, &sessions),
+        &titles_from_listing(subject.cli_source, &sessions),
         listing_cli,
-        Some(agent),
+        Some((subject.resolved_agent_id, subject.source)),
     )
     .await
     {
@@ -7948,7 +8446,7 @@ async fn sync_host_history(
     if host_acp_cwd {
         for session in &sessions {
             let Some(key) = crate::session_registry::HistoryRowKey::new(
-                &agent.resolved_agent_id,
+                subject.resolved_agent_id,
                 crate::agent_sessions::SessionLocation::Host,
                 session.session_id.to_string(),
                 None,
@@ -7964,12 +8462,7 @@ async fn sync_host_history(
             };
             if state
                 .registry
-                .adopt_acp_cwd_identity(
-                    &identity,
-                    *revision,
-                    agent.instance_id,
-                    session.cwd.clone(),
-                )
+                .adopt_acp_cwd_identity(&identity, *revision, subject.owner_id, session.cwd.clone())
                 .await
             {
                 changed = true;
@@ -8010,11 +8503,27 @@ async fn sync_host_history(
 /// provider-specific placeholder check entirely and adopt, say, OpenCode's
 /// `New session - <timestamp>`; the candidate came from the listing agent, so
 /// that agent's provider is the right rule to judge it by.
+#[cfg(test)]
 async fn refresh_titles_from_listing(
     reg: &dyn crate::session_registry::SessionRegistry,
     titles: &std::collections::HashMap<String, String>,
     listing_cli: Option<&crate::agent_sessions::CliSource>,
     agent: Option<&AgentCli>,
+) -> bool {
+    refresh_titles_from_listing_owned(
+        reg,
+        titles,
+        listing_cli,
+        agent.map(|agent| (agent.resolved_agent_id.as_str(), &agent.source)),
+    )
+    .await
+}
+
+async fn refresh_titles_from_listing_owned(
+    reg: &dyn crate::session_registry::SessionRegistry,
+    titles: &std::collections::HashMap<String, String>,
+    listing_cli: Option<&crate::agent_sessions::CliSource>,
+    owner: Option<(&str, &crate::agent_source::AgentSource)>,
 ) -> bool {
     if titles.is_empty() {
         return false;
@@ -8022,7 +8531,7 @@ async fn refresh_titles_from_listing(
     let mut changed = false;
     for row in reg.snapshot().await {
         if !row_refreshable_by_connected_agent(&row, listing_cli)
-            || agent.is_some_and(|agent| !row_belongs_to_agent(&row, agent))
+            || owner.is_some_and(|(id, source)| !row_belongs_to_subject(&row, id, source))
         {
             continue;
         }
@@ -8105,36 +8614,96 @@ async fn seed_host_and_broadcast(state: &MasterStateInner, agent: &AgentCli) -> 
     refresh_agent_history(state, agent).await
 }
 
-fn row_belongs_to_agent(row: &crate::session_registry::SessionInfo, agent: &AgentCli) -> bool {
-    row.location == agent.source.session_location()
+fn row_belongs_to_subject(
+    row: &crate::session_registry::SessionInfo,
+    resolved_agent_id: &str,
+    source: &crate::agent_source::AgentSource,
+) -> bool {
+    row.location == source.session_location()
         && row.session_universe.is_none()
-        && row.history_row_key().is_some_and(|key| {
-            key.provider_id
-                .eq_ignore_ascii_case(&agent.resolved_agent_id)
-        })
+        && row
+            .history_row_key()
+            .is_some_and(|key| key.provider_id.eq_ignore_ascii_case(resolved_agent_id))
+}
+
+fn row_belongs_to_agent(row: &crate::session_registry::SessionInfo, agent: &AgentCli) -> bool {
+    row_belongs_to_subject(row, &agent.resolved_agent_id, &agent.source)
 }
 
 async fn refresh_agent_history(state: &MasterStateInner, agent: &AgentCli) -> Option<usize> {
-    use std::sync::atomic::Ordering;
-    if agent.history_refresh.retired.load(Ordering::Acquire)
-        || agent
-            .cached_init_resp
-            .agent_capabilities
-            .session_capabilities
-            .list
-            .is_none()
+    if agent
+        .history_refresh
+        .retired
+        .load(std::sync::atomic::Ordering::Acquire)
     {
         return None;
     }
-    let generation = agent.history_refresh.generation.load(Ordering::Acquire);
-    let mut refresh = agent.history_refresh.gate.lock().await;
-    if agent.history_refresh.retired.load(Ordering::Acquire) {
+    let shared_source = state
+        .history_sources
+        .lock()
+        .await
+        .get(&agent.cmd_key)
+        .cloned()
+        .filter(|source| {
+            !source
+                .history_refresh
+                .retired
+                .load(std::sync::atomic::Ordering::Acquire)
+        });
+    if let Some(source) = shared_source {
+        return refresh_history_subject(state, &source.history_subject()).await;
+    }
+    refresh_history_subject(state, &agent.history_subject()).await
+}
+
+async fn refresh_history_subject(
+    state: &MasterStateInner,
+    subject: &HistorySubject<'_>,
+) -> Option<usize> {
+    use std::sync::atomic::Ordering;
+    if subject.history_refresh.retired.load(Ordering::Acquire)
+        || !subject.supports_list_capability
+        || !subject
+            .history_refresh
+            .supports_list
+            .load(Ordering::Acquire)
+    {
         return None;
+    }
+    let mut epoch_before = (*subject.source == crate::agent_source::AgentSource::Host)
+        .then(|| state.startup_registry.current_retry_epoch(subject.cmd_key));
+    let generation = subject.history_refresh.generation.load(Ordering::Acquire);
+    let mut refresh = subject.history_refresh.gate.lock().await;
+    if subject.history_refresh.retired.load(Ordering::Acquire) {
+        return None;
+    }
+    let mut reopened_for_retry = false;
+    if *subject.source == crate::agent_source::AgentSource::Host
+        && !refresh.query.in_flight()
+        && refresh.query.recovery_paused()
+    {
+        let latest_epoch = state.startup_registry.current_retry_epoch(subject.cmd_key);
+        epoch_before = Some(latest_epoch);
+        let mut retries = state.history_discovery_retries.lock().await;
+        let recorded = retries
+            .get(subject.cmd_key)
+            .map_or(0, |retry| retry.retry_epoch);
+        if latest_epoch > recorded {
+            retries
+                .entry(subject.cmd_key.to_string())
+                .or_default()
+                .observe_retry_epoch(latest_epoch);
+            drop(retries);
+            refresh.retry_paused_history();
+            refresh.next_refresh_at = None;
+            reopened_for_retry = true;
+        }
     }
     // Manual, event and timer requests share the same in-flight operation.
     // Only an actual response or confirmed process exit releases its slot.
     // Waiters share the completed refresh rather than queueing another ACP call.
-    if agent.history_refresh.generation.load(Ordering::Acquire) != generation
+    if (!reopened_for_retry
+        && subject.history_refresh.generation.load(Ordering::Acquire) != generation)
         || (!refresh.query.in_flight()
             && refresh
                 .next_refresh_at
@@ -8142,11 +8711,54 @@ async fn refresh_agent_history(state: &MasterStateInner, agent: &AgentCli) -> Op
     {
         return refresh.last_count;
     }
-    let result = sync_host_history(state, agent, &mut refresh).await;
-    let catalog = if uses_custom_acp_catalog(agent) {
+    if !refresh.query.in_flight() {
+        subject
+            .history_refresh
+            .refresh_requested
+            .store(false, Ordering::Release);
+    }
+    let result = sync_host_history_subject(state, subject, &mut refresh).await;
+    if !subject
+        .history_refresh
+        .supports_list
+        .load(Ordering::Acquire)
+    {
+        refresh.failures = 0;
+        refresh.next_refresh_at = None;
+        state
+            .history_discovery_errors
+            .lock()
+            .await
+            .remove(subject.cmd_key);
+        state
+            .history_discovery_retries
+            .lock()
+            .await
+            .remove(subject.cmd_key);
+        *subject.history_refresh.failure.lock().await = None;
+        drop(refresh);
+        let status_changed = update_history_sync_status(state).await;
+        if status_changed {
+            broadcast_ext_to_helpers(
+                state,
+                crate::session_registry::build_sessions_changed_notification(),
+            )
+            .await;
+        }
+        return None;
+    }
+    let current_epoch = (*subject.source == crate::agent_source::AgentSource::Host)
+        .then(|| state.startup_registry.current_retry_epoch(subject.cmd_key));
+    let catalog = if uses_custom_acp_catalog_for(subject.resolved_agent_id, subject.source) {
         let catalog = state.custom_agent_commands.lock().await;
         if catalog
-            .permit(agent, state)
+            .permit_for(
+                subject.resolved_agent_id,
+                subject.source,
+                subject.cmd_key,
+                subject.history_refresh,
+                state,
+            )
             .is_none_or(|(epoch, _)| Some(epoch) != refresh.catalog_epoch)
         {
             return None;
@@ -8155,36 +8767,88 @@ async fn refresh_agent_history(state: &MasterStateInner, agent: &AgentCli) -> Op
     } else {
         None
     };
-    let delay = if result.is_ok() {
+    if result.is_ok() {
         refresh.failures = 0;
-        HISTORY_REFRESH_INTERVAL
-    } else if refresh.query.in_flight() {
-        std::time::Duration::ZERO
+        refresh.next_refresh_at = Some(tokio::time::Instant::now() + HISTORY_REFRESH_INTERVAL);
+        state
+            .history_discovery_retries
+            .lock()
+            .await
+            .remove(subject.cmd_key);
+    } else if *subject.source == crate::agent_source::AgentSource::Host
+        && !refresh.query.in_flight()
+        && refresh.query.recovery_paused()
+    {
+        let recorded_retry_epoch = state
+            .history_discovery_retries
+            .lock()
+            .await
+            .get(subject.cmd_key)
+            .map(|retry| retry.retry_epoch);
+        let retry_advanced = current_epoch.is_some_and(|epoch| {
+            epoch_before.is_some_and(|before| epoch > before)
+                || recorded_retry_epoch.is_some_and(|recorded| epoch > recorded)
+        });
+        if retry_advanced {
+            refresh.retry_paused_history();
+            refresh.next_refresh_at = None;
+            if let Some(epoch) = current_epoch {
+                let mut retries = state.history_discovery_retries.lock().await;
+                let retry = retries.entry(subject.cmd_key.to_string()).or_default();
+                retry.observe_retry_epoch(epoch);
+            }
+        } else {
+            let delay = refresh.record_failure();
+            refresh.next_refresh_at = Some(tokio::time::Instant::now() + delay);
+            if let Some(epoch) = current_epoch.or(epoch_before) {
+                let mut retries = state.history_discovery_retries.lock().await;
+                let retry = retries.entry(subject.cmd_key.to_string()).or_default();
+                retry.observe_retry_epoch(epoch);
+                retry.startup_exhausted = true;
+                retry.next_refresh_at = refresh.next_refresh_at;
+            }
+        }
     } else {
-        refresh.record_failure()
-    };
-    refresh.next_refresh_at = Some(tokio::time::Instant::now() + delay);
+        let delay = if refresh.query.in_flight() {
+            std::time::Duration::ZERO
+        } else {
+            refresh.record_failure()
+        };
+        refresh.next_refresh_at = Some(tokio::time::Instant::now() + delay);
+        if *subject.source == crate::agent_source::AgentSource::Host && !refresh.query.in_flight() {
+            if let Some(epoch) = current_epoch.or(epoch_before) {
+                let mut retries = state.history_discovery_retries.lock().await;
+                let retry = retries.entry(subject.cmd_key.to_string()).or_default();
+                retry.observe_retry_epoch(epoch);
+                retry.failures = refresh.failures;
+                retry.next_refresh_at = refresh.next_refresh_at;
+            }
+        }
+    }
     refresh.last_count = result.ok().map(|(_, count)| count);
     {
         let mut discovery_errors = state.history_discovery_errors.lock().await;
         match result {
             Ok(_) => {
-                discovery_errors.remove(&agent.cmd_key);
+                discovery_errors.remove(subject.cmd_key);
             }
             Err(failure) => {
-                if let Some(previous) = discovery_errors.get_mut(&agent.cmd_key) {
+                if let Some(previous) = discovery_errors.get_mut(subject.cmd_key) {
                     *previous = failure;
                 }
             }
         }
     }
-    *agent.history_refresh.failure.lock().await = result.err();
-    agent
+    *subject.history_refresh.failure.lock().await = result.err();
+    subject
         .history_refresh
         .generation
         .fetch_add(1, Ordering::Release);
     drop(catalog);
     drop(refresh);
+    if result.is_ok() {
+        settle_prompted_agent_pane_titles(state, subject).await;
+    }
     let status_changed = update_history_sync_status(state).await;
     if status_changed || result.is_ok_and(|(changed, _)| changed) {
         broadcast_ext_to_helpers(
@@ -8201,6 +8865,10 @@ async fn update_history_sync_status(state: &MasterStateInner) -> bool {
     use std::sync::atomic::Ordering;
     if state.history_status.borrow().status == HistoryLoadStatus::Loading
         || state.history_discovery_state.load(Ordering::Acquire) != 0
+        || state
+            .history_discovery_pending_steps
+            .load(Ordering::Acquire)
+            != 0
     {
         return false;
     }
@@ -8211,6 +8879,14 @@ async fn publish_history_sync_status(state: &MasterStateInner) -> bool {
     use std::sync::atomic::Ordering;
 
     let _publication = state.history_status_gate.lock().await;
+    if state.history_status.borrow().status == crate::session_registry::HistoryLoadStatus::Loading
+        && state
+            .history_discovery_pending_steps
+            .load(Ordering::Acquire)
+            != 0
+    {
+        return false;
+    }
     let mut failures: Vec<_> = state
         .history_discovery_errors
         .lock()
@@ -8218,6 +8894,44 @@ async fn publish_history_sync_status(state: &MasterStateInner) -> bool {
         .values()
         .copied()
         .collect();
+    let mut seen_keys = HashSet::new();
+    let mut has_successful_agent = false;
+
+    let history_sources: Vec<_> = state
+        .history_sources
+        .lock()
+        .await
+        .values()
+        .cloned()
+        .collect();
+    for source in history_sources {
+        seen_keys.insert(source.cmd_key.clone());
+        if uses_custom_acp_catalog_for(&source.resolved_agent_id, &source.source)
+            && state
+                .custom_agent_commands
+                .lock()
+                .await
+                .permit_for(
+                    &source.resolved_agent_id,
+                    &source.source,
+                    &source.cmd_key,
+                    &source.history_refresh,
+                    state,
+                )
+                .is_none()
+        {
+            continue;
+        }
+        if let Some(failure) = *source.history_refresh.failure.lock().await {
+            failures.push(failure);
+        } else if !source.history_refresh.retired.load(Ordering::Acquire)
+            && source.history_refresh.supports_list.load(Ordering::Acquire)
+            && source.history_refresh.generation.load(Ordering::Acquire) != 0
+        {
+            has_successful_agent = true;
+        }
+    }
+
     let agents: Vec<_> = state
         .agents
         .lock()
@@ -8225,8 +8939,10 @@ async fn publish_history_sync_status(state: &MasterStateInner) -> bool {
         .values()
         .filter_map(|cell| cell.get().cloned())
         .collect();
-    let mut has_successful_agent = false;
     for agent in agents {
+        if !seen_keys.insert(agent.cmd_key.clone()) {
+            continue;
+        }
         if uses_custom_acp_catalog(&agent)
             && state
                 .custom_agent_commands
@@ -8240,6 +8956,7 @@ async fn publish_history_sync_status(state: &MasterStateInner) -> bool {
         if let Some(failure) = *agent.history_refresh.failure.lock().await {
             failures.push(failure);
         } else if !agent.history_refresh.retired.load(Ordering::Acquire)
+            && agent.history_refresh.supports_list.load(Ordering::Acquire)
             && agent.history_refresh.generation.load(Ordering::Acquire) != 0
         {
             // Initialization alone is not a successful listing, but an empty
@@ -8271,6 +8988,334 @@ fn history_sync_status(
             .iter()
             .all(|failure| *failure == HistoryRefreshFailure::Timeout)
             .then_some(HistoryErrorKind::Timeout),
+    }
+}
+
+#[derive(Clone, Default)]
+struct PromptedTitleWatch {
+    in_flight_prompts: usize,
+    first_adopted_title: Option<String>,
+    deadline: Option<tokio::time::Instant>,
+}
+
+const AGENT_PANE_TITLE_SETTLE_WINDOW: std::time::Duration = std::time::Duration::from_secs(15);
+
+async fn settle_prompted_agent_pane_titles(state: &MasterStateInner, subject: &HistorySubject<'_>) {
+    let has_watches = !state.prompted_agent_pane_sessions.lock().await.is_empty();
+    if !has_watches {
+        return;
+    }
+    let snapshot = state.registry.snapshot().await;
+    let now = tokio::time::Instant::now();
+    let mut watches = state.prompted_agent_pane_sessions.lock().await;
+    for row in &snapshot {
+        if row.origin != Some(crate::agent_sessions::SessionOrigin::AgentPane)
+            || !row_belongs_to_subject(row, subject.resolved_agent_id, subject.source)
+            || crate::session_registry::title_is_synthetic(row)
+        {
+            continue;
+        }
+        let Some(watch) = watches.get_mut(&row.session_id) else {
+            continue;
+        };
+        let active_turn = watch.in_flight_prompts > 0
+            || matches!(
+                row.status,
+                Some(
+                    crate::agent_sessions::AgentStatus::Working
+                        | crate::agent_sessions::AgentStatus::Attention
+                )
+            );
+        if active_turn {
+            watch.first_adopted_title = row.title.clone();
+            // Keep extending the settle deadline while the turn is active so
+            // long-running turns always receive a full post-turn window.
+            watch.deadline =
+                (watch.in_flight_prompts == 0).then_some(now + AGENT_PANE_TITLE_SETTLE_WINDOW);
+            continue;
+        }
+        match watch.first_adopted_title.as_deref() {
+            None => {
+                watch.first_adopted_title = row.title.clone();
+                watch.deadline = Some(now + AGENT_PANE_TITLE_SETTLE_WINDOW);
+            }
+            Some(first) if Some(first) != row.title.as_deref() => {
+                watches.remove(&row.session_id);
+            }
+            Some(_) => {
+                let deadline = *watch
+                    .deadline
+                    .get_or_insert(now + AGENT_PANE_TITLE_SETTLE_WINDOW);
+                if now >= deadline {
+                    watches.remove(&row.session_id);
+                }
+            }
+        }
+    }
+}
+
+async fn subject_needs_active_polling(
+    state: &MasterStateInner,
+    subject: &HistorySubject<'_>,
+    snapshot: &[crate::session_registry::SessionInfo],
+    prompted_sessions: &HashMap<acp::schema::v1::SessionId, PromptedTitleWatch>,
+) -> bool {
+    use crate::agent_sessions::{AgentStatus, SessionOrigin};
+    if subject
+        .history_refresh
+        .gate
+        .try_lock()
+        .map_or(true, |refresh| refresh.query.in_flight())
+    {
+        return true;
+    }
+    if state
+        .registry
+        .has_active_unbound_native_pane(
+            subject.resolved_agent_id,
+            &subject.source.session_location(),
+        )
+        .await
+        || state
+            .registry
+            .has_pending_native_inference(
+                subject.resolved_agent_id,
+                &subject.source.session_location(),
+            )
+            .await
+    {
+        return true;
+    }
+    if uses_custom_acp_catalog_for(subject.resolved_agent_id, subject.source)
+        && state
+            .custom_agent_commands
+            .lock()
+            .await
+            .bindings
+            .get(&subject.resolved_agent_id.to_ascii_lowercase())
+            .is_some_and(|binding| binding.needs_complete_inventory)
+    {
+        return true;
+    }
+    snapshot.iter().any(|row| {
+        if !row_belongs_to_subject(row, subject.resolved_agent_id, subject.source) {
+            return false;
+        }
+        if !matches!(
+            row.status,
+            Some(AgentStatus::Working | AgentStatus::Idle | AgentStatus::Attention)
+        ) {
+            return false;
+        }
+        if row.origin != Some(SessionOrigin::AgentPane) {
+            return true;
+        }
+        row.status == Some(AgentStatus::Working)
+            || prompted_sessions.get(&row.session_id).is_some_and(|watch| {
+                watch.in_flight_prompts > 0
+                    || crate::session_registry::title_is_synthetic(row)
+                    || watch.first_adopted_title.is_none()
+                    || (watch.first_adopted_title.as_deref() == row.title.as_deref()
+                        && watch
+                            .deadline
+                            .is_some_and(|deadline| tokio::time::Instant::now() < deadline))
+            })
+    })
+}
+
+async fn evict_idle_chat_agents(state: &MasterStateInner) {
+    let candidates: Vec<(AgentCmdKey, AgentCell, Arc<AgentCli>)> = {
+        let agents = state.agents.lock().await;
+        agents
+            .iter()
+            .filter(|(key, cell)| !key.starts_with("model:") && !agent_cell_is_retired(state, cell))
+            .filter_map(|(key, cell)| {
+                cell.get()
+                    .cloned()
+                    .map(|agent| (key.clone(), Arc::clone(cell), agent))
+            })
+            .collect()
+    };
+
+    for (key, cell, agent) in candidates {
+        let helpers_empty = agent.bound_helpers.lock().await.is_empty();
+        let has_live_route = !helpers_empty
+            || state
+                .session_to_helper
+                .lock()
+                .await
+                .iter_qualified()
+                .any(|(route_key, _)| route_key.agent_instance_id == agent.instance_id);
+        let has_orphans = has_live_route
+            || state
+                .orphaned_tabs
+                .lock()
+                .await
+                .values()
+                .any(|(orphan_key, _, _)| orphan_key == &key)
+            || state
+                .orphaned_sessions
+                .lock()
+                .await
+                .get(&key)
+                .is_some_and(|sessions| !sessions.is_empty());
+        if has_orphans {
+            state
+                .agent_unbound_since
+                .lock()
+                .await
+                .remove(&agent.instance_id);
+            continue;
+        }
+        let now = tokio::time::Instant::now();
+        let idle_elapsed = {
+            let mut unbound = state.agent_unbound_since.lock().await;
+            let since = *unbound.entry(agent.instance_id).or_insert(now);
+            now.saturating_duration_since(since)
+        };
+        if idle_elapsed < CHAT_AGENT_IDLE_TTL {
+            continue;
+        }
+        let evicted = {
+            let mut agents = state.agents.lock().await;
+            let matches_cell = agents
+                .get(&key)
+                .is_some_and(|current| Arc::ptr_eq(current, &cell))
+                && cell
+                    .get()
+                    .is_some_and(|current| current.instance_id == agent.instance_id);
+            if !matches_cell || !agent.bound_helpers.lock().await.is_empty() {
+                false
+            } else {
+                let orphaned_tabs = state.orphaned_tabs.lock().await;
+                let orphaned_sessions = state.orphaned_sessions.lock().await;
+                let still_has_orphans = orphaned_tabs
+                    .values()
+                    .any(|(orphan_key, _, _)| orphan_key == &key)
+                    || orphaned_sessions
+                        .get(&key)
+                        .is_some_and(|sessions| !sessions.is_empty());
+                drop(orphaned_sessions);
+                drop(orphaned_tabs);
+                let live_route_now = state
+                    .session_to_helper
+                    .lock()
+                    .await
+                    .iter_qualified()
+                    .any(|(route_key, _)| route_key.agent_instance_id == agent.instance_id);
+                let still_expired = state
+                    .agent_unbound_since
+                    .lock()
+                    .await
+                    .get(&agent.instance_id)
+                    .is_some_and(|since| {
+                        tokio::time::Instant::now().saturating_duration_since(*since)
+                            >= CHAT_AGENT_IDLE_TTL
+                    });
+                if still_has_orphans || live_route_now || !still_expired {
+                    false
+                } else {
+                    agents.remove(&key).is_some()
+                }
+            }
+        };
+        if evicted {
+            state
+                .agent_unbound_since
+                .lock()
+                .await
+                .remove(&agent.instance_id);
+            state
+                .agent_authentication
+                .lock()
+                .await
+                .remove(&agent.instance_id);
+            let mut transfer_source: Option<Arc<HistorySource>> = None;
+            if !key.starts_with("model:")
+                && agent
+                    .cached_init_resp
+                    .agent_capabilities
+                    .session_capabilities
+                    .list
+                    .is_some()
+            {
+                if let Some(target) = agent.history_refresh.target.get() {
+                    state
+                        .history_queries
+                        .lock()
+                        .await
+                        .entry(key.clone())
+                        .or_insert_with(|| Arc::clone(&agent.history_refresh.gate));
+                    let source = ensure_history_source_with_binding(
+                        state,
+                        &key,
+                        &agent.resolved_agent_id,
+                        &target.command,
+                        &agent.source,
+                        target.provider.clone(),
+                        target.command_intent,
+                    )
+                    .await;
+                    let seen = agent.listed_ever.lock().await.clone();
+                    source.listed_ever.lock().await.extend(seen);
+                    transfer_source = Some(source);
+                }
+            }
+            tracing::info!(
+                target: "master",
+                agent = %key,
+                idle_secs = CHAT_AGENT_IDLE_TTL.as_secs(),
+                "evicting idle unbound chat agent CLI"
+            );
+            agent.conn.shutdown();
+            let first_retirement = mark_history_refresh_retired(&agent.history_refresh).await;
+            if let Some(source) = transfer_source {
+                let mut transfer_deferred = false;
+                if let Ok(mut refresh) = source.history_refresh.gate.try_lock() {
+                    if refresh.owner == Some(agent.instance_id) {
+                        refresh.owner = Some(source.source_id);
+                    }
+                } else {
+                    transfer_deferred = true;
+                }
+                if transfer_deferred {
+                    let retired_owner = agent.instance_id;
+                    tokio::spawn(async move {
+                        let mut refresh = source.history_refresh.gate.lock().await;
+                        if refresh.owner == Some(retired_owner) {
+                            if source
+                                .history_refresh
+                                .retired
+                                .load(std::sync::atomic::Ordering::Acquire)
+                            {
+                                if let Err(error) = refresh.query.stop().await {
+                                    tracing::error!(
+                                        target: "master_history",
+                                        %error,
+                                        "retired history process cleanup failed; replacement remains gated"
+                                    );
+                                }
+                            } else {
+                                refresh.owner = Some(source.source_id);
+                            }
+                        }
+                    });
+                }
+            } else if first_retirement {
+                tokio::spawn(async move {
+                    let mut refresh = agent.history_refresh.gate.lock().await;
+                    if refresh.owner == Some(agent.instance_id) {
+                        if let Err(error) = refresh.query.stop().await {
+                            tracing::error!(
+                                target: "master_history",
+                                %error,
+                                "retired history process cleanup failed; replacement remains gated"
+                            );
+                        }
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -8311,7 +9356,16 @@ fn start_history_refresh_loop(state: &Arc<MasterStateInner>) {
         loop {
             ticks.tick().await;
             let Some(state) = weak.upgrade() else { break };
+            evict_idle_chat_agents(&state).await;
             retry_failed_host_history_discovery(&state).await;
+
+            let history_sources: Vec<_> = state
+                .history_sources
+                .lock()
+                .await
+                .values()
+                .cloned()
+                .collect();
             let agents: Vec<_> = state
                 .agents
                 .lock()
@@ -8320,8 +9374,196 @@ fn start_history_refresh_loop(state: &Arc<MasterStateInner>) {
                 .filter(|cell| !agent_cell_is_retired(&state, cell))
                 .filter_map(|cell| cell.get().cloned())
                 .collect();
+            let snapshot = state.registry.snapshot().await;
+            let prompted = state.prompted_agent_pane_sessions.lock().await.clone();
+
+            let mut source_keys = HashSet::new();
+            for source in history_sources {
+                source_keys.insert(source.cmd_key.clone());
+                let subject = source.history_subject();
+                if subject_needs_active_polling(&state, &subject, &snapshot, &prompted).await {
+                    start_history_source_worker(&state, &source);
+                } else if let Ok(mut refresh) = source.history_refresh.gate.try_lock() {
+                    if let Err(error) = refresh.query.evict_if_idle(HISTORY_PROCESS_IDLE_TTL).await
+                    {
+                        tracing::warn!(target: "master_history", %error, "idle history process cleanup failed");
+                    }
+                }
+            }
             for agent in agents {
-                start_agent_history_worker(&state, &agent);
+                if source_keys.contains(&agent.cmd_key) {
+                    continue;
+                }
+                let subject = agent.history_subject();
+                if subject_needs_active_polling(&state, &subject, &snapshot, &prompted).await {
+                    start_agent_history_worker(&state, &agent);
+                } else if let Ok(mut refresh) = agent.history_refresh.gate.try_lock() {
+                    if let Err(error) = refresh.query.evict_if_idle(HISTORY_PROCESS_IDLE_TTL).await
+                    {
+                        tracing::warn!(target: "master_history", %error, "idle history process cleanup failed");
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn request_history_source_refresh(state: &Arc<MasterStateInner>, source: &Arc<HistorySource>) {
+    source
+        .history_refresh
+        .refresh_requested
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    start_history_source_worker(state, source);
+}
+
+fn request_agent_history_refresh(state: &Arc<MasterStateInner>, agent: &Arc<AgentCli>) {
+    agent
+        .history_refresh
+        .refresh_requested
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    start_agent_history_worker(state, agent);
+}
+
+fn start_history_source_worker(state: &Arc<MasterStateInner>, source: &Arc<HistorySource>) {
+    use std::sync::atomic::Ordering;
+    if source.history_refresh.retired.load(Ordering::Acquire)
+        || !source.history_refresh.supports_list.load(Ordering::Acquire)
+        || source
+            .history_refresh
+            .worker_started
+            .swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    let state = Arc::downgrade(state);
+    let source = Arc::clone(source);
+    struct WorkerOwnership(Arc<HistorySource>, bool);
+    impl Drop for WorkerOwnership {
+        fn drop(&mut self) {
+            if !self.1 {
+                self.0
+                    .history_refresh
+                    .worker_started
+                    .store(false, Ordering::Release);
+            }
+        }
+    }
+    let ownership = WorkerOwnership(Arc::clone(&source), false);
+    tokio::spawn(async move {
+        let mut ownership = ownership;
+        let mut checked_initial = false;
+        let mut initial_discovery_worker = false;
+        loop {
+            let Some(state) = state.upgrade() else { break };
+            if uses_custom_acp_catalog_for(&source.resolved_agent_id, &source.source)
+                && state
+                    .custom_agent_commands
+                    .lock()
+                    .await
+                    .permit_for(
+                        &source.resolved_agent_id,
+                        &source.source,
+                        &source.cmd_key,
+                        &source.history_refresh,
+                        &state,
+                    )
+                    .is_none()
+            {
+                break;
+            }
+            if source.history_refresh.retired.load(Ordering::Acquire)
+                || !source.history_refresh.supports_list.load(Ordering::Acquire)
+            {
+                break;
+            }
+            if !checked_initial {
+                checked_initial = true;
+                initial_discovery_worker = source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .last_count
+                    .is_none();
+            }
+            let subject = source.history_subject();
+            refresh_history_subject(&state, &subject).await;
+            if source.history_refresh.retired.load(Ordering::Acquire)
+                || !source.history_refresh.supports_list.load(Ordering::Acquire)
+            {
+                break;
+            }
+            let snapshot = state.registry.snapshot().await;
+            let prompted = state.prompted_agent_pane_sessions.lock().await.clone();
+            let keep_polling =
+                subject_needs_active_polling(&state, &subject, &snapshot, &prompted).await;
+            if keep_polling {
+                initial_discovery_worker = false;
+            }
+            let (completed_cleanly, paused) = {
+                let mut refresh = source.history_refresh.gate.lock().await;
+                let paused = !refresh.query.in_flight() && refresh.query.recovery_paused();
+                if paused {
+                    source
+                        .history_refresh
+                        .refresh_requested
+                        .store(false, Ordering::Release);
+                }
+                let completed_cleanly = refresh.last_count.is_some() && !refresh.query.in_flight();
+                if (paused || (initial_discovery_worker && !keep_polling && completed_cleanly))
+                    && !source
+                        .history_refresh
+                        .refresh_requested
+                        .load(Ordering::Acquire)
+                    && refresh.query.has_real_child()
+                {
+                    if let Err(error) = refresh.query.stop_idle_process().await {
+                        tracing::warn!(
+                            target: "master_history",
+                            %error,
+                            "cold-start worker history process cleanup failed"
+                        );
+                    }
+                }
+                (completed_cleanly, paused)
+            };
+            drop(state);
+            if paused || (!keep_polling && completed_cleanly) {
+                if !source
+                    .history_refresh
+                    .refresh_requested
+                    .load(Ordering::SeqCst)
+                {
+                    ownership.1 = true;
+                    source
+                        .history_refresh
+                        .worker_started
+                        .store(false, Ordering::SeqCst);
+                    if !source
+                        .history_refresh
+                        .refresh_requested
+                        .load(Ordering::SeqCst)
+                        || source
+                            .history_refresh
+                            .worker_started
+                            .swap(true, Ordering::AcqRel)
+                    {
+                        break;
+                    }
+                    ownership.1 = false;
+                }
+            }
+            let next = source
+                .history_refresh
+                .gate
+                .lock()
+                .await
+                .next_refresh_at
+                .unwrap_or_else(tokio::time::Instant::now);
+            tokio::select! {
+                _ = source.history_refresh.cancelled.cancelled() => break,
+                _ = tokio::time::sleep_until(next) => {}
+                _ = source.history_refresh.retry_requested.notified() => {}
             }
         }
     });
@@ -8335,6 +9577,7 @@ fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCl
         .session_capabilities
         .list
         .is_none()
+        || !agent.history_refresh.supports_list.load(Ordering::Acquire)
         || agent.history_refresh.retired.load(Ordering::Acquire)
         || agent
             .history_refresh
@@ -8345,18 +9588,22 @@ fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCl
     }
     let state = Arc::downgrade(state);
     let agent = Arc::clone(agent);
-    struct WorkerOwnership(Arc<AgentCli>);
+    struct WorkerOwnership(Arc<AgentCli>, bool);
     impl Drop for WorkerOwnership {
         fn drop(&mut self) {
-            self.0
-                .history_refresh
-                .worker_started
-                .store(false, Ordering::Release);
+            if !self.1 {
+                self.0
+                    .history_refresh
+                    .worker_started
+                    .store(false, Ordering::Release);
+            }
         }
     }
-    let ownership = WorkerOwnership(Arc::clone(&agent));
+    let ownership = WorkerOwnership(Arc::clone(&agent), false);
     tokio::spawn(async move {
-        let _ownership = ownership;
+        let mut ownership = ownership;
+        let mut checked_initial = false;
+        let mut initial_discovery_worker = false;
         loop {
             let Some(state) = state.upgrade() else { break };
             if uses_custom_acp_catalog(&agent)
@@ -8369,11 +9616,83 @@ fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCl
             {
                 break;
             }
-            if agent.history_refresh.retired.load(Ordering::Acquire) {
+            if agent.history_refresh.retired.load(Ordering::Acquire)
+                || !agent.history_refresh.supports_list.load(Ordering::Acquire)
+            {
                 break;
             }
+            if !checked_initial {
+                checked_initial = true;
+                initial_discovery_worker =
+                    agent.history_refresh.gate.lock().await.last_count.is_none();
+            }
             refresh_agent_history(&state, &agent).await;
+            if agent.history_refresh.retired.load(Ordering::Acquire)
+                || !agent.history_refresh.supports_list.load(Ordering::Acquire)
+            {
+                break;
+            }
+            let subject = agent.history_subject();
+            let snapshot = state.registry.snapshot().await;
+            let prompted = state.prompted_agent_pane_sessions.lock().await.clone();
+            let keep_polling =
+                subject_needs_active_polling(&state, &subject, &snapshot, &prompted).await;
+            if keep_polling {
+                initial_discovery_worker = false;
+            }
+            let (completed_cleanly, paused) = {
+                let mut refresh = agent.history_refresh.gate.lock().await;
+                let paused = !refresh.query.in_flight() && refresh.query.recovery_paused();
+                if paused {
+                    agent
+                        .history_refresh
+                        .refresh_requested
+                        .store(false, Ordering::Release);
+                }
+                let completed_cleanly = refresh.last_count.is_some() && !refresh.query.in_flight();
+                if (paused || (initial_discovery_worker && !keep_polling && completed_cleanly))
+                    && !agent
+                        .history_refresh
+                        .refresh_requested
+                        .load(Ordering::Acquire)
+                    && refresh.query.has_real_child()
+                {
+                    if let Err(error) = refresh.query.stop_idle_process().await {
+                        tracing::warn!(
+                            target: "master_history",
+                            %error,
+                            "cold-start agent worker history process cleanup failed"
+                        );
+                    }
+                }
+                (completed_cleanly, paused)
+            };
             drop(state);
+            if paused || (!keep_polling && completed_cleanly) {
+                if !agent
+                    .history_refresh
+                    .refresh_requested
+                    .load(Ordering::SeqCst)
+                {
+                    ownership.1 = true;
+                    agent
+                        .history_refresh
+                        .worker_started
+                        .store(false, Ordering::SeqCst);
+                    if !agent
+                        .history_refresh
+                        .refresh_requested
+                        .load(Ordering::SeqCst)
+                        || agent
+                            .history_refresh
+                            .worker_started
+                            .swap(true, Ordering::AcqRel)
+                    {
+                        break;
+                    }
+                    ownership.1 = false;
+                }
+            }
             let next = agent
                 .history_refresh
                 .gate
@@ -8407,50 +9726,91 @@ fn host_history_agent_ids(
         .collect()
 }
 
-async fn refresh_host_history_agents(state: &Arc<MasterStateInner>, agent_ids: &[&str]) -> bool {
-    refresh_host_history_agents_with(state, agent_ids, |command, agent_id| {
-        let state = Arc::clone(state);
-        async move {
-            get_or_spawn_agent(
-                &state,
-                &command,
-                Some(&agent_id),
-                &crate::agent_source::AgentSource::Host,
-                CommandIntent::Literal,
-                ProviderBinding::Native,
-                Vec::new(),
-            )
-            .await
-        }
-    })
+async fn ensure_history_source(
+    state: &MasterStateInner,
+    key: &str,
+    agent_id: &str,
+    command: &str,
+    source: &crate::agent_source::AgentSource,
+) -> Arc<HistorySource> {
+    ensure_history_source_with_binding(
+        state,
+        key,
+        agent_id,
+        command,
+        source,
+        ProviderBinding::Native,
+        CommandIntent::Literal,
+    )
     .await
 }
 
-async fn host_history_agent_command(state: &MasterStateInner, agent_id: &str) -> String {
-    state
-        .custom_agent_commands
+async fn ensure_history_source_with_binding(
+    state: &MasterStateInner,
+    key: &str,
+    agent_id: &str,
+    command: &str,
+    source: &crate::agent_source::AgentSource,
+    provider: ProviderBinding,
+    command_intent: CommandIntent,
+) -> Arc<HistorySource> {
+    if let Some(existing) = state.history_sources.lock().await.get(key).cloned() {
+        if !existing
+            .history_refresh
+            .retired
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return existing;
+        }
+    }
+    let gate = state
+        .history_queries
         .lock()
         .await
-        .bindings
-        .get(agent_id)
-        .map(|binding| binding.command.clone())
-        .unwrap_or_else(|| crate::agent_registry::build_acp_command(agent_id, None))
+        .entry(key.to_string())
+        .or_default()
+        .clone();
+    let mut sources = state.history_sources.lock().await;
+    if let Some(existing) = sources.get(key).cloned() {
+        if !existing
+            .history_refresh
+            .retired
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return existing;
+        }
+    }
+    let created = Arc::new(HistorySource {
+        source_id: AgentInstanceId::new_v4(),
+        cmd_key: key.to_string(),
+        resolved_agent_id: agent_id.to_string(),
+        cli_source: crate::agent_sessions::CliSource::from_agent_id(agent_id),
+        source: source.clone(),
+        history_refresh: AgentHistoryRefresh {
+            gate,
+            ..Default::default()
+        },
+        listed_ever: Mutex::new(HashSet::new()),
+    });
+    let _ = created.history_refresh.target.set(history::HistoryTarget {
+        command: command.to_string(),
+        agent_id: agent_id.to_string(),
+        source: source.clone(),
+        provider,
+        command_intent,
+    });
+    sources.insert(key.to_string(), Arc::clone(&created));
+    created
 }
 
-async fn refresh_host_history_agents_with<F, Fut>(
-    state: &Arc<MasterStateInner>,
-    agent_ids: &[&str],
-    initialize: F,
-) -> bool
-where
-    F: Fn(String, String) -> Fut,
-    Fut: std::future::Future<Output = Result<Arc<AgentCli>>>,
-{
-    let initialize = &initialize;
-    let results = futures::future::join_all(agent_ids.iter().map(|&agent_id| async move {
+async fn refresh_host_history_agents(state: &Arc<MasterStateInner>, agent_ids: &[&str]) -> bool {
+    let mut all_succeeded = true;
+    for &agent_id in agent_ids {
         let (command, catalog_epoch) = if agent_id.starts_with("custom:") {
             let catalog = state.custom_agent_commands.lock().await;
-            let Some(binding) = catalog.bindings.get(agent_id) else { return true };
+            let Some(binding) = catalog.bindings.get(agent_id) else {
+                continue;
+            };
             (binding.command.clone(), Some(binding.epoch))
         } else {
             (host_history_agent_command(state, agent_id).await, None)
@@ -8468,110 +9828,437 @@ where
                     .is_some_and(|binding| binding.epoch == epoch)
             })
         };
-        let epoch = match state.startup_registry.retry_epoch(&key).await {
-            Ok(epoch) => epoch,
-            Err(error) => {
-                let catalog = state.custom_agent_commands.lock().await;
-                if !current_catalog_epoch(&catalog) {
-                    return true;
-                }
-                tracing::warn!(target: "master_history", agent_id, %error, "could not read startup retry epoch");
-                state.history_discovery_errors.lock().await.insert(key, HistoryRefreshFailure::Other);
-                return false;
-            }
-        };
         {
             let catalog = state.custom_agent_commands.lock().await;
             if !current_catalog_epoch(&catalog) {
-                return true;
+                continue;
             }
-            let retry_due = {
-                let mut retries = state.history_discovery_retries.lock().await;
-                if let Some(retry) = retries.get_mut(&key) {
-                    retry.observe_retry_epoch(epoch);
-                    retry.retry_due()
-                } else {
-                    true
-                }
-            };
-            if !retry_due {
+        }
+        let existing_source = state
+            .history_sources
+            .lock()
+            .await
+            .get(&key)
+            .cloned()
+            .filter(|source| {
+                !source
+                    .history_refresh
+                    .retired
+                    .load(std::sync::atomic::Ordering::Acquire)
+            });
+        let pooled_agent = if existing_source.is_none() {
+            let agents = state.agents.lock().await;
+            agents
+                .get(&key)
+                .filter(|cell| !agent_cell_is_retired(state, cell))
+                .and_then(|cell| cell.get().cloned())
+        } else {
+            None
+        };
+        if let Some(agent) = pooled_agent {
+            let catalog = state.custom_agent_commands.lock().await;
+            if !current_catalog_epoch(&catalog) {
+                continue;
+            }
+            if agent
+                .cached_init_resp
+                .agent_capabilities
+                .session_capabilities
+                .list
+                .is_none()
+            {
                 state
                     .history_discovery_errors
                     .lock()
                     .await
-                    .insert(key, HistoryRefreshFailure::Other);
-                return false;
+                    .remove(&agent.cmd_key);
+                state
+                    .history_discovery_retries
+                    .lock()
+                    .await
+                    .remove(&agent.cmd_key);
+                tracing::debug!(target: "master_history", agent_id, "agent does not support session/list");
+                continue;
             }
+            drop(catalog);
+            let gen_before = agent
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire);
+            let refreshed = refresh_agent_history(state, &agent).await;
+            let catalog = state.custom_agent_commands.lock().await;
+            if !current_catalog_epoch(&catalog) {
+                continue;
+            }
+            drop(catalog);
+            if refreshed.is_some()
+                && agent
+                    .history_refresh
+                    .generation
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    == gen_before
+            {
+                request_agent_history_refresh(state, &agent);
+            } else if refreshed.is_none() {
+                let failure = agent
+                    .history_refresh
+                    .failure
+                    .lock()
+                    .await
+                    .unwrap_or(HistoryRefreshFailure::Other);
+                state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .insert(agent.cmd_key.clone(), failure);
+                tracing::warn!(target: "master_history", agent_id, "could not load agent history");
+                all_succeeded = false;
+            }
+            continue;
         }
-        let initialized = initialize(command.clone(), agent_id.to_string()).await;
-        let agent = match initialized {
-            Ok(agent) => agent,
-            Err(error) => {
-                let lease = state.startup_registry.lock(&key).await;
-                let catalog = state.custom_agent_commands.lock().await;
-                if !current_catalog_epoch(&catalog) {
-                    return true;
+
+        let source = match existing_source {
+            Some(source) => source,
+            None => {
+                ensure_history_source(
+                    state,
+                    &key,
+                    agent_id,
+                    &command,
+                    &crate::agent_source::AgentSource::Host,
+                )
+                .await
+            }
+        };
+        if !source
+            .history_refresh
+            .supports_list
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            state.history_discovery_errors.lock().await.remove(&key);
+            state.history_discovery_retries.lock().await.remove(&key);
+            continue;
+        }
+        let gen_before = source
+            .history_refresh
+            .generation
+            .load(std::sync::atomic::Ordering::Acquire);
+        let state_bg = Arc::clone(state);
+        let source_bg = Arc::clone(&source);
+        let mut refresh_task = tokio::spawn(async move {
+            let subject = source_bg.history_subject();
+            refresh_history_subject(&state_bg, &subject).await
+        });
+        match tokio::time::timeout(SERIAL_DISCOVERY_STEP_BUDGET, &mut refresh_task).await {
+            Ok(Ok(refreshed)) => {
+                if !finalize_host_source_discovery_step(
+                    state,
+                    &source,
+                    &key,
+                    agent_id,
+                    catalog_epoch,
+                    gen_before,
+                    refreshed,
+                )
+                .await
+                {
+                    all_succeeded = false;
                 }
-                let lease = match lease {
-                    Ok(lease) => lease,
-                    Err(epoch_error) => {
-                        tracing::warn!(target: "master_history", agent_id, error = %epoch_error, "could not validate startup failure epoch");
-                        return false;
-                    }
-                };
-                let failure_epoch = error.downcast_ref::<crate::agent_lifecycle::StartupFailure>()
-                    .map_or(epoch, |failure| failure.retry_epoch);
-                let mut retries = state.history_discovery_retries.lock().await;
-                let retry = retries.entry(key.clone()).or_default();
-                retry.observe_retry_epoch(lease.retry_epoch());
-                if failure_epoch < retry.retry_epoch {
-                    return false;
-                }
-                retry.startup_exhausted =
-                    error.is::<crate::agent_lifecycle::StartupLimitReached>()
-                        || error.is::<crate::agent_lifecycle::StartupCleanupUnconfirmed>();
-                let delay = retry.record_failure();
-                retry.startup_exhausted |=
-                    retry.failures as usize >= crate::agent_lifecycle::MAX_STARTUP_ATTEMPTS;
-                retry.next_refresh_at = Some(tokio::time::Instant::now() + delay);
-                drop(retries);
-                state.history_discovery_errors.lock().await.insert(key, HistoryRefreshFailure::Other);
+            }
+            Ok(Err(join_error)) => {
                 tracing::warn!(
                     target: "master_history",
                     agent_id,
-                    error = %format!("{error:#}"),
-                    "could not initialize agent for sidebar history"
+                    %join_error,
+                    "history discovery task failed"
                 );
-                return false;
+                all_succeeded = false;
             }
-        };
-        {
-            let catalog = state.custom_agent_commands.lock().await;
-            if !current_catalog_epoch(&catalog) {
-                return true;
-            }
-            state.history_discovery_retries.lock().await.remove(&key);
-            if agent.cached_init_resp.agent_capabilities.session_capabilities.list.is_none() {
-                state.history_discovery_errors.lock().await.remove(&agent.cmd_key);
-                tracing::debug!(target: "master_history", agent_id, "agent does not support session/list");
-                return true;
+            Err(_) => {
+                let mut should_record_timeout = true;
+                let mut timed_out_during_work = true;
+                if let Ok(_refresh) = source.history_refresh.gate.try_lock() {
+                    let catalog = state.custom_agent_commands.lock().await;
+                    if !source_is_still_current(&catalog, &source, agent_id, catalog_epoch) {
+                        should_record_timeout = false;
+                        timed_out_during_work = false;
+                    } else {
+                        let completed_generation = source
+                            .history_refresh
+                            .generation
+                            .load(std::sync::atomic::Ordering::Acquire)
+                            != gen_before;
+                        let supports_list = source
+                            .history_refresh
+                            .supports_list
+                            .load(std::sync::atomic::Ordering::Acquire);
+                        if !supports_list {
+                            should_record_timeout = false;
+                            timed_out_during_work = false;
+                            state.history_discovery_errors.lock().await.remove(&key);
+                            state.history_discovery_retries.lock().await.remove(&key);
+                        } else if completed_generation {
+                            should_record_timeout = false;
+                            let failure = *source.history_refresh.failure.lock().await;
+                            if let Some(failure) = failure {
+                                state
+                                    .history_discovery_errors
+                                    .lock()
+                                    .await
+                                    .insert(key.clone(), failure);
+                            } else {
+                                timed_out_during_work = false;
+                            }
+                        }
+                    }
+                }
+                if should_record_timeout {
+                    let catalog = state.custom_agent_commands.lock().await;
+                    if source_is_still_current(&catalog, &source, agent_id, catalog_epoch) {
+                        let mut discovery_errors = state.history_discovery_errors.lock().await;
+                        let mut failure_guard = source.history_refresh.failure.lock().await;
+                        if failure_guard.is_none() {
+                            *failure_guard = Some(HistoryRefreshFailure::Timeout);
+                        }
+                        let failure = failure_guard.unwrap_or(HistoryRefreshFailure::Timeout);
+                        discovery_errors.insert(key.clone(), failure);
+                    } else {
+                        timed_out_during_work = false;
+                    }
+                }
+                if timed_out_during_work {
+                    all_succeeded = false;
+                }
+                state
+                    .history_discovery_pending_steps
+                    .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                let state_cont = Arc::clone(state);
+                let source_cont = Arc::clone(&source);
+                let key_cont = key.clone();
+                let agent_id_cont = agent_id.to_string();
+                tokio::spawn(async move {
+                    struct PendingDiscoveryStepGuard(Arc<MasterStateInner>);
+                    impl Drop for PendingDiscoveryStepGuard {
+                        fn drop(&mut self) {
+                            self.0
+                                .history_discovery_pending_steps
+                                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                        }
+                    }
+                    let _pending_guard = PendingDiscoveryStepGuard(Arc::clone(&state_cont));
+                    if let Ok(refreshed) = refresh_task.await {
+                        let _ = finalize_host_source_discovery_step(
+                            &state_cont,
+                            &source_cont,
+                            &key_cont,
+                            &agent_id_cont,
+                            catalog_epoch,
+                            gen_before,
+                            refreshed,
+                        )
+                        .await;
+                    }
+                    drop(_pending_guard);
+                    let publish = state_cont
+                        .history_discovery_state
+                        .load(std::sync::atomic::Ordering::Acquire)
+                        == 0
+                        && state_cont
+                            .history_discovery_pending_steps
+                            .load(std::sync::atomic::Ordering::Acquire)
+                            == 0
+                        && publish_history_sync_status(&state_cont).await;
+                    if publish {
+                        broadcast_ext_to_helpers(
+                            &state_cont,
+                            crate::session_registry::build_sessions_changed_notification(),
+                        )
+                        .await;
+                    }
+                });
             }
         }
-        let refreshed = refresh_agent_history(state, &agent).await;
+    }
+    all_succeeded
+}
+
+const SERIAL_DISCOVERY_STEP_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
+
+fn source_is_still_current(
+    catalog: &CustomAcpCatalog,
+    source: &HistorySource,
+    agent_id: &str,
+    catalog_epoch: Option<u64>,
+) -> bool {
+    !source
+        .history_refresh
+        .retired
+        .load(std::sync::atomic::Ordering::Acquire)
+        && catalog_epoch.is_none_or(|epoch| {
+            catalog
+                .bindings
+                .get(agent_id)
+                .is_some_and(|binding| binding.epoch == epoch)
+        })
+}
+
+async fn finalize_host_source_discovery_step(
+    state: &Arc<MasterStateInner>,
+    source: &Arc<HistorySource>,
+    key: &str,
+    agent_id: &str,
+    catalog_epoch: Option<u64>,
+    gen_before: u64,
+    refreshed: Option<usize>,
+) -> bool {
+    let subject = source.history_subject();
+    {
+        let snapshot = state.registry.snapshot().await;
+        let prompted = state.prompted_agent_pane_sessions.lock().await.clone();
+        if !subject_needs_active_polling(state, &subject, &snapshot, &prompted).await {
+            let mut refresh = source.history_refresh.gate.lock().await;
+            if refresh.query.has_real_child() {
+                if let Err(error) = refresh.query.stop_idle_process().await {
+                    tracing::warn!(target: "master_history", %error, "cold-start history process cleanup failed");
+                }
+            }
+        }
+    }
+    {
         let catalog = state.custom_agent_commands.lock().await;
-        if !current_catalog_epoch(&catalog) {
+        if !source_is_still_current(&catalog, source, agent_id, catalog_epoch) {
             return true;
         }
-        if refreshed.is_none() {
-            let failure = agent.history_refresh.failure.lock().await.unwrap_or(HistoryRefreshFailure::Other);
-            state.history_discovery_errors.lock().await.insert(agent.cmd_key.clone(), failure);
-            tracing::warn!(target: "master_history", agent_id, "could not load agent history");
-            return false;
+        if !source
+            .history_refresh
+            .supports_list
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            state.history_discovery_errors.lock().await.remove(key);
+            state.history_discovery_retries.lock().await.remove(key);
+            tracing::debug!(target: "master_history", agent_id, "agent does not support session/list");
+            return true;
+        }
+        if refreshed.is_some()
+            && source
+                .history_refresh
+                .generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                == gen_before
+        {
+            request_history_source_refresh(state, source);
+            return true;
+        }
+    }
+    if refreshed.is_none() {
+        let refresh = source.history_refresh.gate.lock().await;
+        let catalog = state.custom_agent_commands.lock().await;
+        if !source_is_still_current(&catalog, source, agent_id, catalog_epoch) {
+            return true;
+        }
+        let should_run_worker = refresh.query.in_flight() || !refresh.query.recovery_paused();
+        let mut discovery_errors = state.history_discovery_errors.lock().await;
+        let failure = source
+            .history_refresh
+            .failure
+            .lock()
+            .await
+            .unwrap_or(HistoryRefreshFailure::Other);
+        discovery_errors.insert(source.cmd_key.clone(), failure);
+        drop(discovery_errors);
+        drop(catalog);
+        drop(refresh);
+        if should_run_worker {
+            start_history_source_worker(state, source);
+        }
+        tracing::warn!(target: "master_history", agent_id, "could not load agent history");
+        false
+    } else {
+        if refreshed.is_some() {
+            let refresh = source.history_refresh.gate.lock().await;
+            let catalog = state.custom_agent_commands.lock().await;
+            if !source_is_still_current(&catalog, source, agent_id, catalog_epoch) {
+                return true;
+            }
+            if refresh.last_count.is_some() && !refresh.query.in_flight() {
+                let mut discovery_errors = state.history_discovery_errors.lock().await;
+                let mut failure_guard = source.history_refresh.failure.lock().await;
+                if *failure_guard == Some(HistoryRefreshFailure::Timeout) {
+                    *failure_guard = None;
+                    discovery_errors.remove(&source.cmd_key);
+                } else if discovery_errors.get(&source.cmd_key)
+                    == Some(&HistoryRefreshFailure::Timeout)
+                {
+                    discovery_errors.remove(&source.cmd_key);
+                }
+            }
         }
         true
-    }))
-    .await;
-    results.into_iter().all(|succeeded| succeeded)
+    }
+}
+
+async fn host_history_agent_command(state: &MasterStateInner, agent_id: &str) -> String {
+    state
+        .custom_agent_commands
+        .lock()
+        .await
+        .bindings
+        .get(agent_id)
+        .map(|binding| binding.command.clone())
+        .unwrap_or_else(|| crate::agent_registry::build_acp_command(agent_id, None))
+}
+
+async fn wake_history_for_active_native_panes(state: &Arc<MasterStateInner>) {
+    let sources: Vec<_> = state
+        .history_sources
+        .lock()
+        .await
+        .values()
+        .filter(|source| {
+            !source
+                .history_refresh
+                .retired
+                .load(std::sync::atomic::Ordering::Acquire)
+        })
+        .cloned()
+        .collect();
+    let mut covered_keys = HashSet::new();
+    for source in sources {
+        covered_keys.insert(source.cmd_key.clone());
+        if state
+            .registry
+            .has_active_unbound_native_pane(
+                &source.resolved_agent_id,
+                &source.source.session_location(),
+            )
+            .await
+        {
+            request_history_source_refresh(state, &source);
+        }
+    }
+    let agents: Vec<_> = state
+        .agents
+        .lock()
+        .await
+        .values()
+        .filter(|cell| !agent_cell_is_retired(state, cell))
+        .filter_map(|cell| cell.get().cloned())
+        .collect();
+    for agent in agents {
+        if covered_keys.contains(&agent.cmd_key) {
+            continue;
+        }
+        if state
+            .registry
+            .has_active_unbound_native_pane(
+                &agent.resolved_agent_id,
+                &agent.source.session_location(),
+            )
+            .await
+        {
+            request_agent_history_refresh(state, &agent);
+        }
+    }
 }
 
 fn request_host_history_refresh(state: &Arc<MasterStateInner>) {
@@ -8742,6 +10429,34 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
                 .await
                 .remove("custom-agent-catalog");
             drop(catalog);
+            let sources: Vec<_> = state
+                .history_sources
+                .lock()
+                .await
+                .values()
+                .filter(|source| {
+                    uses_custom_acp_catalog_for(&source.resolved_agent_id, &source.source)
+                })
+                .cloned()
+                .collect();
+            for source in sources {
+                let obsolete_epochs = obsolete_epochs.clone();
+                tokio::spawn(async move {
+                    let mut refresh = source.history_refresh.gate.lock().await;
+                    if refresh
+                        .catalog_epoch
+                        .is_some_and(|epoch| obsolete_epochs.contains(&epoch))
+                    {
+                        if let Err(error) = refresh.query.stop().await {
+                            tracing::warn!(target: "master_history", %error, "obsolete custom ACP history query cleanup failed");
+                        }
+                        refresh.cwd_baseline = None;
+                        refresh.next_refresh_at = None;
+                        drop(refresh);
+                        source.history_refresh.retry_requested.notify_one();
+                    }
+                });
+            }
             let agents: Vec<_> = state
                 .agents
                 .lock()
@@ -8799,30 +10514,170 @@ async fn retry_failed_host_history_discovery(state: &Arc<MasterStateInner>) {
         .map(|(key, _)| key.clone())
         .collect();
     for key in stopped {
-        match state.startup_registry.retry_epoch(&key).await {
-            Ok(epoch) => {
-                if let Some(retry) = state.history_discovery_retries.lock().await.get_mut(&key) {
-                    retry.observe_retry_epoch(epoch);
-                }
-            }
-            Err(error) => {
-                tracing::warn!(target: "master_history", %error, "could not observe explicit startup retry");
+        let epoch = state.startup_registry.current_retry_epoch(&key);
+        let mut reopened = false;
+        if let Some(retry) = state.history_discovery_retries.lock().await.get_mut(&key) {
+            let before = retry.retry_epoch;
+            retry.observe_retry_epoch(epoch);
+            reopened = retry.retry_epoch > before;
+        }
+        if reopened {
+            let source = state.history_sources.lock().await.get(&key).cloned();
+            if let Some(source) = source {
+                source
+                    .history_refresh
+                    .supports_list
+                    .store(true, Ordering::Release);
+                source
+                    .history_refresh
+                    .gate
+                    .lock()
+                    .await
+                    .retry_paused_history();
             }
         }
     }
-    if state.history_discovery_state.load(Ordering::Acquire) == 0
-        && state
+    if state.history_discovery_state.load(Ordering::Acquire) == 0 {
+        let due_keys: Vec<_> = state
             .history_discovery_retries
             .lock()
             .await
-            .values()
-            .any(HistoryRefreshState::retry_due)
-    {
-        request_host_history_discovery(state);
+            .iter()
+            .filter(|(_, retry)| retry.retry_due())
+            .map(|(key, _)| key.clone())
+            .collect();
+        if !due_keys.is_empty() {
+            let sources = state.history_sources.lock().await;
+            let has_idle_due = due_keys.into_iter().any(|key| {
+                sources.get(&key).is_none_or(|source| {
+                    source
+                        .history_refresh
+                        .gate
+                        .try_lock()
+                        .is_ok_and(|refresh| !refresh.query.in_flight())
+                })
+            });
+            drop(sources);
+            if has_idle_due {
+                start_host_history_discovery_worker(state);
+            }
+        }
     }
 }
 
+async fn take_ineligible_host_history_sources(
+    state: &MasterStateInner,
+    eligible_keys: &HashSet<AgentCmdKey>,
+    catalog: &CustomAcpCatalog,
+) -> Vec<Arc<HistorySource>> {
+    let pooled_keys: HashSet<AgentCmdKey> = {
+        let agents = state.agents.lock().await;
+        agents
+            .iter()
+            .filter(|(_, cell)| !agent_cell_is_retired(state, cell))
+            .filter_map(|(key, cell)| cell.get().map(|_| key.clone()))
+            .collect()
+    };
+    let mut sources = state.history_sources.lock().await;
+    let remove_keys: Vec<_> = sources
+        .iter()
+        .filter(|(key, source)| {
+            source.source == crate::agent_source::AgentSource::Host
+                && !eligible_keys.contains(*key)
+                && !pooled_keys.contains(*key)
+                && !matches!(
+                    source.resolved_agent_id.as_str(),
+                    crate::agent_registry::GEMINI_AGENT_ID
+                        | crate::agent_registry::ANTIGRAVITY_AGENT_ID
+                )
+                && catalog
+                    .permit_for(
+                        &source.resolved_agent_id,
+                        &source.source,
+                        key,
+                        &source.history_refresh,
+                        state,
+                    )
+                    .is_none()
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    remove_keys
+        .into_iter()
+        .filter_map(|key| sources.remove(&key))
+        .collect()
+}
+
+/// Retire removed sources AFTER releasing any `custom_agent_commands` guard so
+/// `sync_host_history_subject`'s `mutation_gate -> custom_agent_commands` lock order
+/// can never invert with retirement (`custom_agent_commands -> mutation_gate`).
+async fn retire_removed_host_history_sources(ineligible: Vec<Arc<HistorySource>>) {
+    // Keep `history_queries` entries across retirement so any unconfirmed
+    // `stop()` quarantine stays bound to the key if the provider returns.
+    for source in ineligible {
+        *source.history_refresh.failure.lock().await = None;
+        if mark_history_refresh_retired(&source.history_refresh).await {
+            tokio::spawn(async move {
+                retire_history_refresh_after_mark(&source.history_refresh, source.source_id).await;
+            });
+        }
+    }
+}
+
+async fn select_host_history_discovery_targets(
+    state: &MasterStateInner,
+    agent_ids: Vec<&str>,
+    custom_commands: &HashMap<String, String>,
+    full_discovery: bool,
+) -> Vec<String> {
+    if full_discovery {
+        return agent_ids.into_iter().map(str::to_string).collect();
+    }
+    let due_keys: HashSet<AgentCmdKey> = state
+        .history_discovery_retries
+        .lock()
+        .await
+        .iter()
+        .filter(|(_, retry)| retry.retry_due())
+        .map(|(key, _)| key.clone())
+        .collect();
+    if due_keys.is_empty() {
+        return Vec::new();
+    }
+    let sources = state.history_sources.lock().await;
+    let mut selected = Vec::new();
+    for id in agent_ids {
+        let key = agent_cmd_key(
+            &custom_commands
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| crate::agent_registry::build_acp_command(id, None)),
+            Some(id),
+            &crate::agent_source::AgentSource::Host,
+        );
+        if due_keys.contains(&key)
+            && sources.get(&key).is_none_or(|source| {
+                source
+                    .history_refresh
+                    .gate
+                    .try_lock()
+                    .is_ok_and(|refresh| !refresh.query.in_flight())
+            })
+        {
+            selected.push(id.to_string());
+        }
+    }
+    selected
+}
+
 fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
+    state
+        .history_discovery_full_requested
+        .store(true, std::sync::atomic::Ordering::Release);
+    start_host_history_discovery_worker(state);
+}
+
+fn start_host_history_discovery_worker(state: &Arc<MasterStateInner>) {
     use std::sync::atomic::Ordering;
     // Bit 0 owns the single worker; bit 1 requests another pass. Every
     // trigger honors startup-failure backoff. The worker's idle transition
@@ -8842,11 +10697,16 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
             state
                 .history_discovery_state
                 .fetch_and(!2, Ordering::AcqRel);
-            state
-                .history_discovery_errors
-                .lock()
-                .await
-                .retain(|key, _| key == "custom-agent-catalog");
+            let full_discovery = state
+                .history_discovery_full_requested
+                .swap(false, Ordering::AcqRel);
+            if full_discovery {
+                state
+                    .history_discovery_errors
+                    .lock()
+                    .await
+                    .retain(|key, _| key == "custom-agent-catalog");
+            }
             let allowed_ids = state.allowed_agent_ids.clone();
             let discovery = tokio::task::spawn_blocking(move || {
                 let npx_available = crate::agent_check::host_npx_available();
@@ -8880,8 +10740,30 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
                         .lock()
                         .await
                         .retain(|key, _| eligible_keys.contains(key));
+                    let ineligible =
+                        take_ineligible_host_history_sources(&state, &eligible_keys, &catalog)
+                            .await;
+                    state
+                        .history_discovery_errors
+                        .lock()
+                        .await
+                        .retain(|key, _| {
+                            key == "custom-agent-catalog" || eligible_keys.contains(key)
+                        });
+                    let target_ids = select_host_history_discovery_targets(
+                        &state,
+                        agent_ids,
+                        &custom_commands,
+                        full_discovery,
+                    )
+                    .await;
                     drop(catalog);
-                    refresh_host_history_agents(&state, &agent_ids).await;
+                    retire_removed_host_history_sources(ineligible).await;
+                    if !target_ids.is_empty() {
+                        let target_refs: Vec<&str> =
+                            target_ids.iter().map(String::as_str).collect();
+                        refresh_host_history_agents(&state, &target_refs).await;
+                    }
                 }
                 Err(error) => {
                     state
@@ -8906,10 +10788,15 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
                 .compare_exchange(1, 0, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
-                // A pooled refresh can complete while the discovery broadcast
-                // awaits subscribers. Reconcile it after relinquishing worker
-                // ownership so its suppressed status update is not lost.
-                if update_history_sync_status(&state).await {
+                // A slow step or pooled refresh can finish while discovery awaits
+                // subscribers or transitions `1 -> 0`. Reconcile after releasing
+                // worker ownership so a suppressed `Loading -> Ready` never drops.
+                if state
+                    .history_discovery_pending_steps
+                    .load(Ordering::Acquire)
+                    == 0
+                    && publish_history_sync_status(&state).await
+                {
                     broadcast_ext_to_helpers(
                         &state,
                         crate::session_registry::build_sessions_changed_notification(),
@@ -8949,12 +10836,31 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                 .filter_map(|cell| cell.get().cloned())
                 .collect(),
         };
+        let sources = if discover {
+            state
+                .history_sources
+                .lock()
+                .await
+                .values()
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut gates = Vec::new();
-        for gate in retained.into_iter().chain(
-            agents
-                .iter()
-                .map(|agent| Arc::clone(&agent.history_refresh.gate)),
-        ) {
+        for gate in retained
+            .into_iter()
+            .chain(
+                sources
+                    .iter()
+                    .map(|source| Arc::clone(&source.history_refresh.gate)),
+            )
+            .chain(
+                agents
+                    .iter()
+                    .map(|agent| Arc::clone(&agent.history_refresh.gate)),
+            )
+        {
             if !gates.iter().any(|known| Arc::ptr_eq(known, &gate)) {
                 gates.push(gate);
             }
@@ -8963,6 +10869,38 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
             let state = Arc::clone(&state);
             let bound = agent.clone();
             tokio::task::spawn_local(async move {
+                let ineligible_wsl_keys: HashSet<AgentCmdKey> = if bound.is_none() {
+                    let sources: Vec<_> = state
+                        .history_sources
+                        .lock()
+                        .await
+                        .values()
+                        .filter(|source| {
+                            !source.history_refresh.retired.load(Ordering::Acquire)
+                                && Arc::ptr_eq(&source.history_refresh.gate, &gate)
+                                && matches!(
+                                    source.source,
+                                    crate::agent_source::AgentSource::Wsl { .. }
+                                )
+                        })
+                        .cloned()
+                        .collect();
+                    if sources.is_empty() {
+                        HashSet::new()
+                    } else {
+                        let eligible = resolve_wsl_refresh_eligibility(&state, &sources).await;
+                        sources
+                            .into_iter()
+                            .filter(|source| !eligible.contains(&source.cmd_key))
+                            .map(|source| source.cmd_key.clone())
+                            .collect()
+                    }
+                } else {
+                    HashSet::new()
+                };
+                if bound.is_none() && !ineligible_wsl_keys.is_empty() {
+                    return;
+                }
                 let mut refresh = gate.lock().await;
                 if bound
                     .as_ref()
@@ -8972,6 +10910,42 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                 }
                 let reopened = refresh.retry_paused_history();
                 drop(refresh);
+                let matching_sources: Vec<Arc<HistorySource>> = match bound.as_ref() {
+                    Some(agent) => state
+                        .history_sources
+                        .lock()
+                        .await
+                        .get(&agent.cmd_key)
+                        .cloned()
+                        .into_iter()
+                        .collect(),
+                    None => state
+                        .history_sources
+                        .lock()
+                        .await
+                        .values()
+                        .filter(|source| Arc::ptr_eq(&source.history_refresh.gate, &gate))
+                        .cloned()
+                        .collect(),
+                };
+                let mut source_keys = HashSet::new();
+                for source in matching_sources {
+                    if source.history_refresh.retired.load(Ordering::Acquire) {
+                        continue;
+                    }
+                    source
+                        .history_refresh
+                        .supports_list
+                        .store(true, Ordering::Release);
+                    source_keys.insert(source.cmd_key.clone());
+                    if reopened {
+                        tracing::info!(target: "master_history",
+                            agent_id = %source.resolved_agent_id, agent_source = %source.source,
+                            "explicit history retry reopened automatic recovery");
+                        source.history_refresh.retry_requested.notify_one();
+                    }
+                    request_history_source_refresh(&state, &source);
+                }
                 let agents = match bound {
                     Some(agent) => vec![agent],
                     None => state
@@ -8985,7 +10959,9 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                         .collect(),
                 };
                 for agent in agents {
-                    if agent.history_refresh.retired.load(Ordering::Acquire) {
+                    if source_keys.contains(&agent.cmd_key)
+                        || agent.history_refresh.retired.load(Ordering::Acquire)
+                    {
                         continue;
                     }
                     if reopened {
@@ -8994,7 +10970,7 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                             "explicit history retry reopened automatic recovery");
                         agent.history_refresh.retry_requested.notify_one();
                     }
-                    start_agent_history_worker(&state, &agent);
+                    request_agent_history_refresh(&state, &agent);
                 }
             });
         }
@@ -9017,6 +10993,218 @@ async fn handle_sessions_list(
     .await
 }
 
+async fn resolve_wsl_refresh_eligibility(
+    state: &Arc<MasterStateInner>,
+    wsl_sources: &[Arc<HistorySource>],
+) -> HashSet<AgentCmdKey> {
+    use crate::agent_sessions::{AgentStatus, SessionLocation};
+    let live_distros: Vec<String> = {
+        let agents = state.agents.lock().await;
+        agents
+            .values()
+            .filter(|cell| !agent_cell_is_retired(state, cell))
+            .filter_map(|cell| cell.get())
+            .filter_map(|agent| agent.source.distro().map(str::to_string))
+            .collect()
+    };
+    let active_distros: Vec<String> = state
+        .registry
+        .snapshot()
+        .await
+        .into_iter()
+        .filter(|row| {
+            matches!(
+                row.status,
+                Some(AgentStatus::Working | AgentStatus::Idle | AgentStatus::Attention)
+            )
+        })
+        .filter_map(|row| match row.location {
+            SessionLocation::Wsl { distro } => Some(distro),
+            _ => None,
+        })
+        .collect();
+
+    let mut eligible = HashSet::new();
+    let mut idle_sources = Vec::new();
+    for source in wsl_sources {
+        let Some(distro) = source.source.distro() else {
+            continue;
+        };
+        let has_live_agent = live_distros
+            .iter()
+            .any(|live| live.eq_ignore_ascii_case(distro));
+        let has_active_session = active_distros
+            .iter()
+            .any(|active| active.eq_ignore_ascii_case(distro));
+        let has_native_pane = state
+            .registry
+            .has_active_unbound_native_pane(
+                &source.resolved_agent_id,
+                &source.source.session_location(),
+            )
+            .await;
+        if has_live_agent || has_active_session || has_native_pane {
+            eligible.insert(source.cmd_key.clone());
+        } else {
+            idle_sources.push(Arc::clone(source));
+        }
+    }
+    if idle_sources.is_empty() {
+        return eligible;
+    }
+
+    #[cfg(test)]
+    let snapshot = match state.wsl_distro_probe.lock().await.clone() {
+        Some(snapshot) => snapshot,
+        None => crate::agent_source::probe_wsl_distros().await,
+    };
+    #[cfg(not(test))]
+    let snapshot = crate::agent_source::probe_wsl_distros().await;
+
+    let mut unregistered = Vec::new();
+    for source in idle_sources {
+        let Some(distro) = source.source.distro() else {
+            continue;
+        };
+        let is_registered = snapshot
+            .registered
+            .as_ref()
+            .is_none_or(|list| list.iter().any(|name| name.eq_ignore_ascii_case(distro)));
+        if !is_registered {
+            unregistered.push(source);
+            continue;
+        }
+        if snapshot
+            .running
+            .iter()
+            .any(|running| running.eq_ignore_ascii_case(distro))
+        {
+            eligible.insert(source.cmd_key.clone());
+        }
+    }
+    if !unregistered.is_empty() {
+        let mut removed = Vec::with_capacity(unregistered.len());
+        let mut errors = state.history_discovery_errors.lock().await;
+        let mut retries = state.history_discovery_retries.lock().await;
+        let mut sources = state.history_sources.lock().await;
+        for source in unregistered {
+            errors.remove(&source.cmd_key);
+            retries.remove(&source.cmd_key);
+            if sources
+                .get(&source.cmd_key)
+                .is_some_and(|current| Arc::ptr_eq(current, &source))
+            {
+                if let Some(removed_source) = sources.remove(&source.cmd_key) {
+                    removed.push(removed_source);
+                }
+            } else {
+                removed.push(source);
+            }
+        }
+        drop(sources);
+        drop(retries);
+        drop(errors);
+        retire_removed_host_history_sources(removed).await;
+    }
+    eligible
+}
+
+async fn request_non_discovery_history_refresh(state: &Arc<MasterStateInner>) {
+    let sources: Vec<_> = state
+        .history_sources
+        .lock()
+        .await
+        .values()
+        .filter(|source| {
+            !source
+                .history_refresh
+                .retired
+                .load(std::sync::atomic::Ordering::Acquire)
+        })
+        .cloned()
+        .collect();
+    let agents: Vec<_> = state
+        .agents
+        .lock()
+        .await
+        .values()
+        .filter(|cell| !agent_cell_is_retired(state, cell))
+        .filter_map(|cell| cell.get().cloned())
+        .collect();
+    let is_non_discovery = |agent_id: &str,
+                            source: &crate::agent_source::AgentSource,
+                            cmd_key: &str,
+                            history_refresh: &AgentHistoryRefresh,
+                            catalog: &CustomAcpCatalog| {
+        *source != crate::agent_source::AgentSource::Host
+            || matches!(
+                agent_id,
+                crate::agent_registry::GEMINI_AGENT_ID
+                    | crate::agent_registry::ANTIGRAVITY_AGENT_ID
+            )
+            || (uses_custom_acp_catalog_for(agent_id, source)
+                && !catalog
+                    .discovery_commands
+                    .contains_key(&agent_id.to_ascii_lowercase())
+                && catalog
+                    .permit_for(agent_id, source, cmd_key, history_refresh, state)
+                    .is_some())
+    };
+    let (host_sources, wsl_sources, refresh_agents) = {
+        let catalog = state.custom_agent_commands.lock().await;
+        let mut covered_keys = HashSet::new();
+        let mut host_sources = Vec::new();
+        let mut wsl_sources = Vec::new();
+        for source in sources {
+            if !is_non_discovery(
+                &source.resolved_agent_id,
+                &source.source,
+                &source.cmd_key,
+                &source.history_refresh,
+                &catalog,
+            ) {
+                continue;
+            }
+            covered_keys.insert(source.cmd_key.clone());
+            match source.source {
+                crate::agent_source::AgentSource::Host => host_sources.push(source),
+                crate::agent_source::AgentSource::Wsl { .. } => wsl_sources.push(source),
+            }
+        }
+        let refresh_agents: Vec<_> = agents
+            .into_iter()
+            .filter(|agent| {
+                !covered_keys.contains(&agent.cmd_key)
+                    && is_non_discovery(
+                        &agent.resolved_agent_id,
+                        &agent.source,
+                        &agent.cmd_key,
+                        &agent.history_refresh,
+                        &catalog,
+                    )
+            })
+            .collect();
+        (host_sources, wsl_sources, refresh_agents)
+    };
+    for source in host_sources {
+        request_history_source_refresh(state, &source);
+    }
+    for agent in refresh_agents {
+        request_agent_history_refresh(state, &agent);
+    }
+    if !wsl_sources.is_empty() {
+        let state = Arc::clone(state);
+        tokio::spawn(async move {
+            let eligible = resolve_wsl_refresh_eligibility(&state, &wsl_sources).await;
+            for source in wsl_sources {
+                if eligible.contains(&source.cmd_key) {
+                    request_history_source_refresh(&state, &source);
+                }
+            }
+        });
+    }
+}
+
 async fn handle_sessions_list_with_probe<F, Fut>(
     state: &std::sync::Arc<MasterStateInner>,
     agent: Option<&Arc<AgentCli>>,
@@ -9036,9 +11224,26 @@ where
         } else if let Some(agent) = agent {
             // F5 shares the bound source's worker, but the helper's ACP
             // dispatch must never wait behind a slow history request.
-            start_agent_history_worker(state, agent);
+            let shared_source = state
+                .history_sources
+                .lock()
+                .await
+                .get(&agent.cmd_key)
+                .cloned()
+                .filter(|source| {
+                    !source
+                        .history_refresh
+                        .retired
+                        .load(std::sync::atomic::Ordering::Acquire)
+                });
+            if let Some(source) = shared_source {
+                request_history_source_refresh(state, &source);
+            } else {
+                request_agent_history_refresh(state, agent);
+            }
         } else {
             request_host_history_refresh(state);
+            request_non_discovery_history_refresh(state).await;
         }
     }
 
@@ -9291,7 +11496,8 @@ impl PendingSidebarResume<'_> {
     }
 
     fn track_close(&self) {
-        if let Some(entry) = self.reservations
+        if let Some(entry) = self
+            .reservations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get_mut(&self.identity)
@@ -9306,7 +11512,8 @@ impl PendingSidebarResume<'_> {
 
     fn acknowledge_resume_content(&self, content: Option<u64>) {
         let content = content.filter(|id| *id != 0);
-        let mut reservations = self.reservations
+        let mut reservations = self
+            .reservations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(entry) = reservations
@@ -9448,7 +11655,10 @@ async fn release_pending_sidebar_resume_for_binding(
                 .pending_sidebar_resumes
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if reservations.get(&identity).is_some_and(|entry| entry.token == token) {
+            if reservations
+                .get(&identity)
+                .is_some_and(|entry| entry.token == token)
+            {
                 reservations.remove(&identity);
             }
         }
@@ -9786,7 +11996,10 @@ async fn execute_session_activation(
                     return respond!(
                         "resume_cli",
                         false,
-                        Some("The selected WSL session has no valid distro or working directory.".to_string())
+                        Some(
+                            "The selected WSL session has no valid distro or working directory."
+                                .to_string()
+                        )
                     );
                 }
             }
@@ -9827,7 +12040,8 @@ async fn execute_session_activation(
                             "resume_cli",
                             anyhow::anyhow!(
                                 "the native {} CLI is not installed in WSL distro '{distro}'",
-                                crate::agent_registry::lookup_profile_by_id(&provider_id).display_name
+                                crate::agent_registry::lookup_profile_by_id(&provider_id)
+                                    .display_name
                             ),
                         );
                     }
@@ -10034,7 +12248,10 @@ async fn execute_session_activation(
                         return respond!(
                             "resume_cli",
                             false,
-                            Some("The resume pane changed before creation was confirmed.".to_string()),
+                            Some(
+                                "The resume pane changed before creation was confirmed."
+                                    .to_string()
+                            ),
                             Unknown
                         );
                     }
@@ -10175,14 +12392,12 @@ async fn handle_session_hook(
         context,
     } = &event
     {
-        let applied = reconcile_master_shell_prompt(
-            state,
-            pane_session_id,
-            context.as_ref(),
-            Some(key),
-        )
-        .await;
-        return Ok(crate::session_registry::build_session_hook_response(applied));
+        let applied =
+            reconcile_master_shell_prompt(state, pane_session_id, context.as_ref(), Some(key))
+                .await;
+        return Ok(crate::session_registry::build_session_hook_response(
+            applied,
+        ));
     }
     handle_session_event(
         state,
@@ -10259,13 +12474,19 @@ async fn apply_master_session_event(
     birth_location: crate::agent_sessions::SessionLocation,
 ) -> (bool, Option<String>) {
     let resume_binding = match &event {
-        crate::agent_sessions::SessionEvent::SessionStarted { key, pane_session_id, .. }
-        | crate::agent_sessions::SessionEvent::ResumePaneAssigned { key, pane_session_id } => {
-            Some((key.clone(), pane_session_id.clone()))
+        crate::agent_sessions::SessionEvent::SessionStarted {
+            key,
+            pane_session_id,
+            ..
         }
+        | crate::agent_sessions::SessionEvent::ResumePaneAssigned {
+            key,
+            pane_session_id,
+        } => Some((key.clone(), pane_session_id.clone())),
         _ => None,
     };
-    let result = apply_master_session_event_inner(state, event, is_born_bound, birth_location).await;
+    let result =
+        apply_master_session_event_inner(state, event, is_born_bound, birth_location).await;
     if let Some((session_id, pane_session_id)) = resume_binding {
         release_pending_sidebar_resume_for_binding(state, &session_id, &pane_session_id).await;
     }
@@ -13013,10 +15234,7 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
         // instance. Control content retains its ID across moves and connection
         // restarts. SendEvent cannot emit this envelope (caller-supplied
         // broadcasts become agent_event).
-        if native_observation_matches_receiver(
-            state,
-            params["receiver_generation"].as_u64(),
-        ) {
+        if native_observation_matches_receiver(state, params["receiver_generation"].as_u64()) {
             observe_sidebar_resume_disposal(state, &params);
         }
         return;
@@ -13152,6 +15370,7 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
                 .refine_native_launch_source(pane, provider, location)
                 .await
             {
+                wake_history_for_active_native_panes(state).await;
                 broadcast_session_status_change(state, None).await;
             }
         }
@@ -13186,6 +15405,12 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
                     }
                     return;
                 }
+                let is_unbound_admission = matches!(
+                    event.event,
+                    crate::session_registry::NativeObservationKind::Reset {
+                        tracking_enabled: false
+                    }
+                );
                 let program_status = matches!(
                     event.event,
                     crate::session_registry::NativeObservationKind::ProgramStatus { .. }
@@ -13245,6 +15470,9 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
                 } else {
                     state.registry.apply_native_observation(event).await
                 };
+                if is_unbound_admission && applied {
+                    wake_history_for_active_native_panes(state).await;
+                }
                 if applied {
                     broadcast_session_status_change(state, None).await;
                 } else if badge_candidate {
@@ -13266,7 +15494,74 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
             .and_then(serde_json::Value::as_bool)
             == Some(true)
         {
+            let sources: Vec<_> = state
+                .history_sources
+                .lock()
+                .await
+                .values()
+                .filter(|source| source.source == crate::agent_source::AgentSource::Host)
+                .cloned()
+                .collect();
+            let retained_host_gates: Vec<_> = state
+                .history_queries
+                .lock()
+                .await
+                .iter()
+                .filter(|(key, _)| {
+                    key.starts_with("warm:(Host,") || key.starts_with("model:(Host,")
+                })
+                .map(|(_, gate)| Arc::clone(gate))
+                .collect();
+            let mut gates = Vec::new();
+            for source in &sources {
+                source
+                    .history_refresh
+                    .supports_list
+                    .store(true, std::sync::atomic::Ordering::Release);
+                if !gates
+                    .iter()
+                    .any(|known| Arc::ptr_eq(known, &source.history_refresh.gate))
+                {
+                    gates.push(Arc::clone(&source.history_refresh.gate));
+                }
+            }
+            for gate in retained_host_gates {
+                if !gates.iter().any(|known| Arc::ptr_eq(known, &gate)) {
+                    gates.push(gate);
+                }
+            }
+            let mut contended_gates = Vec::new();
+            for gate in gates {
+                let try_reopen = gate.try_lock();
+                if let Ok(mut refresh) = try_reopen {
+                    refresh.retry_paused_history();
+                } else {
+                    drop(try_reopen);
+                    contended_gates.push(gate);
+                }
+            }
             request_host_history_refresh(state);
+            if !contended_gates.is_empty() {
+                let state = Arc::clone(state);
+                tokio::task::spawn_local(async move {
+                    for gate in contended_gates {
+                        gate.lock().await.retry_paused_history();
+                    }
+                    for source in sources {
+                        if !source
+                            .history_refresh
+                            .retired
+                            .load(std::sync::atomic::Ordering::Acquire)
+                        {
+                            source
+                                .history_refresh
+                                .supports_list
+                                .store(true, std::sync::atomic::Ordering::Release);
+                        }
+                    }
+                    request_host_history_refresh(&state);
+                });
+            }
         }
         return;
     }
@@ -13609,6 +15904,40 @@ async fn agent_for_row(
     })
 }
 
+async fn history_source_for_row(
+    state: &MasterStateInner,
+    cli: Option<&crate::agent_sessions::CliSource>,
+    location: &crate::agent_sessions::SessionLocation,
+    provider_id: Option<&str>,
+) -> Option<Arc<HistorySource>> {
+    let want = stamped_cli(cli);
+    let sources: Vec<_> = state
+        .history_sources
+        .lock()
+        .await
+        .values()
+        .cloned()
+        .collect();
+    let catalog = state.custom_agent_commands.lock().await;
+    sources.into_iter().find(|source| {
+        (!uses_custom_acp_catalog_for(&source.resolved_agent_id, &source.source)
+            || catalog
+                .permit_for(
+                    &source.resolved_agent_id,
+                    &source.source,
+                    &source.cmd_key,
+                    &source.history_refresh,
+                    state,
+                )
+                .is_some())
+            && provider_id.map_or_else(
+                || stamped_cli(source.cli_source.as_ref()) == want,
+                |provider| source.resolved_agent_id.eq_ignore_ascii_case(provider),
+            )
+            && &source.source.session_location() == location
+    })
+}
+
 /// ACP replacement for the former on-disk single-session title refresh. Cheap
 /// early-out: only fetch the agent's session/list when this row is synthetic.
 /// The shared refresh owns history/title notifications; callers publish only
@@ -13623,11 +15952,21 @@ async fn try_refresh_title_via_acp(
     if !crate::session_registry::title_is_synthetic(&info) {
         return;
     }
-    // Ask the agent that owns this row's provider AND source. Hooks and the
-    // file watcher report machine-wide across CLIs and distros, so the
-    // responder is chosen per row, not per master. No pooled agent for that
-    // pair means nobody can title the row right now; a later poll retries once
-    // one is up.
+    if let Some(source) = history_source_for_row(
+        state,
+        info.cli_source.as_ref(),
+        &info.location,
+        info.provider_id.as_deref(),
+    )
+    .await
+    {
+        if row_belongs_to_subject(&info, &source.resolved_agent_id, &source.source) {
+            request_history_source_refresh(state, &source);
+            return;
+        }
+    }
+    // Fall back to pooled agents (e.g. model-scoped / test-injected agents
+    // without a standalone `HistorySource`).
     let Some(agent) = agent_for_row(
         state,
         info.cli_source.as_ref(),
@@ -13643,7 +15982,7 @@ async fn try_refresh_title_via_acp(
     }
     // The per-agent worker owns one coalesced refresh stream. Never hold a
     // hook/ACP dispatch handler behind a slow history request.
-    start_agent_history_worker(state, &agent);
+    request_agent_history_refresh(state, &agent);
 }
 
 /// Pure async handler for the `intellterm.wta/focus_session` ExtRequest.

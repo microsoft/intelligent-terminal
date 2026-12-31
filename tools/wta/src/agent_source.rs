@@ -8,6 +8,74 @@
 use std::fmt;
 use std::time::Duration;
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WslDistroSnapshot {
+    /// `Some(...)` when `wsl.exe -l -q` succeeded; `None` if unavailable/timed out.
+    pub registered: Option<Vec<String>>,
+    /// Distros reported by `wsl.exe -l --running -q`.
+    pub running: Vec<String>,
+}
+
+pub(crate) fn parse_wsl_distro_list_bytes(raw: &[u8]) -> Vec<String> {
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    let decoded = if raw.starts_with(&[0xFF, 0xFE])
+        || (raw.len() >= 2 && raw.len() % 2 == 0 && raw.iter().skip(1).step_by(2).any(|&b| b == 0))
+    {
+        let units: Vec<u16> = raw
+            .chunks_exact(2)
+            .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(raw).into_owned()
+    };
+    let mut out = Vec::new();
+    for line in decoded.split(['\r', '\n']) {
+        let trimmed = line
+            .trim_matches(|ch: char| ch == '\u{feff}' || ch == '\0' || ch.is_whitespace())
+            .trim_start_matches('*')
+            .trim();
+        if is_safe_wsl_distro_name(trimmed)
+            && !out
+                .iter()
+                .any(|existing: &String| existing.eq_ignore_ascii_case(trimmed))
+        {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+pub(crate) async fn probe_wsl_distros() -> WslDistroSnapshot {
+    async fn run_wsl_list(args: &[&str]) -> Option<Vec<String>> {
+        let mut cmd = tokio::process::Command::new("wsl.exe");
+        cmd.args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        let output = tokio::time::timeout(Duration::from_secs(2), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| parse_wsl_distro_list_bytes(&output.stdout))
+    }
+    let (registered, running) = tokio::join!(
+        run_wsl_list(&["-l", "-q"]),
+        run_wsl_list(&["-l", "--running", "-q"])
+    );
+    WslDistroSnapshot {
+        registered,
+        running: running.unwrap_or_default(),
+    }
+}
+
 pub(crate) fn is_safe_wsl_distro_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 256
@@ -314,5 +382,19 @@ mod tests {
         assert_eq!(normalize_wsl_relative_cwd(r".\foo"), "foo");
         assert_eq!(normalize_wsl_relative_cwd("./foo"), "foo");
         assert_eq!(normalize_wsl_relative_cwd("../foo"), "../foo");
+    }
+
+    #[test]
+    fn parse_wsl_distro_list_handles_utf16le_bom_default_marker_crlf_and_empty() {
+        assert!(parse_wsl_distro_list_bytes(b"").is_empty());
+        let sample = "\u{feff}* Ubuntu-24.04\r\nDebian\r\nubuntu-24.04\r\n\0\r\n";
+        let mut utf16le = Vec::with_capacity(sample.len() * 2);
+        for unit in sample.encode_utf16() {
+            utf16le.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(
+            parse_wsl_distro_list_bytes(&utf16le),
+            vec!["Ubuntu-24.04".to_string(), "Debian".to_string()]
+        );
     }
 }

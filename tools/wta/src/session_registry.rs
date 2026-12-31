@@ -2195,6 +2195,14 @@ pub trait SessionRegistry: Send + Sync {
         false
     }
 
+    async fn has_active_unbound_native_pane(
+        &self,
+        _provider: &str,
+        _location: &SessionLocation,
+    ) -> bool {
+        false
+    }
+
     /// Read effective pane metadata and its legacy native diagnostic view under
     /// the same registry lock, so OFF precedence cannot race a mode transition.
     async fn pane_status_snapshot(&self) -> (Vec<PaneAgentStatus>, Vec<NativePaneObservation>);
@@ -2485,6 +2493,7 @@ struct RegistryState {
     next_cwd_revision: u64,
     known_raw_ids: HashSet<String>,
     native_listing_completed_at: HashMap<(String, SessionLocation), u64>,
+    native_idle_baseline_pending: HashSet<(String, SessionLocation)>,
     native_listing_evidence: HashMap<HistoryRowKey, NativeListingEvidence>,
 }
 
@@ -2582,9 +2591,9 @@ pub(crate) fn title_is_displayable(cli: Option<&CliSource>, title: &str) -> bool
 impl SessionRegistry for InMemoryRegistry {
     async fn invalidate_native_listing(&self, provider: &str, location: &SessionLocation) {
         let mut state = self.inner.lock().await;
-        state
-            .native_listing_completed_at
-            .remove(&(provider.to_ascii_lowercase(), location.clone()));
+        let key = (provider.to_ascii_lowercase(), location.clone());
+        state.native_listing_completed_at.remove(&key);
+        state.native_idle_baseline_pending.remove(&key);
         state.native_listing_evidence.retain(|key, _| {
             !key.provider_id.eq_ignore_ascii_case(provider) || &key.location != location
         });
@@ -2607,6 +2616,20 @@ impl SessionRegistry for InMemoryRegistry {
                 && row
                     .pane_created_at_ms
                     .is_some_and(|birth| now.saturating_sub(birth) <= 5 * 60 * 1000)
+        })
+    }
+
+    async fn has_active_unbound_native_pane(
+        &self,
+        provider: &str,
+        location: &SessionLocation,
+    ) -> bool {
+        let state = self.inner.lock().await;
+        state.native_panes.values().any(|pane| {
+            let row = &pane.observation;
+            row.provider_id.eq_ignore_ascii_case(provider)
+                && row.location.as_ref() == Some(location)
+                && pane.bound_identity.is_none()
         })
     }
 
@@ -2651,14 +2674,13 @@ impl SessionRegistry for InMemoryRegistry {
         // Bound query start and provider activity, not delivery of a retained
         // slow response. SDK updated_at is activity, not session birth.
         const STARTUP_WINDOW_MS: u64 = 5 * 60 * 1000;
+        const IDLE_BASELINE_MAX_AGE_MS: u64 = 15 * 1000;
         let mut state = self.inner.lock().await;
         let scope = (provider.to_ascii_lowercase(), location.clone());
+        let prior_completed_at = state.native_listing_completed_at.get(&scope).copied();
         if !location.is_actionable()
             || completed_at_ms < started_at_ms
-            || state
-                .native_listing_completed_at
-                .get(&scope)
-                .is_some_and(|last| started_at_ms <= *last)
+            || prior_completed_at.is_some_and(|last| started_at_ms <= last)
         {
             return false;
         }
@@ -2688,6 +2710,72 @@ impl SessionRegistry for InMemoryRegistry {
             .collect();
         panes.sort();
         let first_birth = panes.first().map(|p| p.0);
+        let latest_birth = panes.last().map(|p| p.0);
+        if prior_completed_at.is_some_and(|last| {
+            started_at_ms.saturating_sub(last) > IDLE_BASELINE_MAX_AGE_MS
+                || latest_birth
+                    .is_some_and(|birth| birth.saturating_sub(last) > IDLE_BASELINE_MAX_AGE_MS)
+        }) {
+            state.native_idle_baseline_pending.insert(scope.clone());
+        }
+        if state.native_idle_baseline_pending.contains(&scope) {
+            // Polling was idle for >15s (`IDLE_BASELINE_MAX_AGE_MS`) before this
+            // listing started (or before pane creation), so any external session
+            // active during the gap can report `updated_at` at or after a
+            // pane's birth—even when the pane opened while this listing was in
+            // flight. Baseline all visible rows into `known_raw_ids`; if this
+            // listing includes an unseen non-AgentPane row at or after an
+            // unbound pane's birth (or without a valid timestamp), mark that
+            // pane `inference_blocked` so it neither hijacks an external session
+            // nor stalls/steals from later panes.
+            let blocking_panes: Vec<_> = state
+                .native_panes
+                .iter()
+                .filter_map(|(id, pane)| {
+                    let row = &pane.observation;
+                    let birth = row.pane_created_at_ms?;
+                    (row.provider_id == scope.0
+                        && row.location.as_ref() == Some(location)
+                        && row.agent_session_id.is_none()
+                        && pane.bound_identity.is_none()
+                        && row.inferred_agent_session_id.is_none()
+                        && !pane.inference_blocked
+                        && birth <= completed_at_ms
+                        && started_at_ms.saturating_sub(birth) <= STARTUP_WINDOW_MS)
+                        .then(|| (birth, id.clone()))
+                })
+                .collect();
+            for (pane_birth, pane_id) in &blocking_panes {
+                let has_unknown_post_birth_row = rows.iter().any(|row| {
+                    let id = row.session_id.to_string();
+                    if state.known_raw_ids.contains(&id)
+                        || previously_listed.contains(&id)
+                        || row.origin == Some(SessionOrigin::AgentPane)
+                        || row.pane_session_id.is_some()
+                    {
+                        return false;
+                    }
+                    let activity = row
+                        .history_row_key()
+                        .and_then(|key| state.native_listing_evidence.get(&key))
+                        .and_then(|evidence| evidence.provider_activity_at_ms)
+                        .or(row.last_activity_at_ms);
+                    activity.is_none_or(|ts| ts == 0 || ts >= *pane_birth)
+                });
+                if has_unknown_post_birth_row {
+                    if let Some(native) = state.native_panes.get_mut(pane_id) {
+                        native.inference_blocked = true;
+                    }
+                }
+            }
+            state
+                .known_raw_ids
+                .extend(rows.iter().map(|row| row.session_id.to_string()));
+            if listing_complete {
+                state.native_idle_baseline_pending.remove(&scope);
+            }
+            return false;
+        }
         let mut candidates = Vec::new();
         let mut ambiguous = false;
         for row in rows {
@@ -8036,6 +8124,463 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn native_list_inference_after_idle_gap_baselines_first_complete_listing_and_correlates_subsequent_sessions(
+    ) {
+        let listed_in_cwd = |id: &str, activity: u64, location: SessionLocation, cwd: &str| {
+            let mut row = SessionInfo::new(id.to_string().into(), PathBuf::from(cwd));
+            row.provider_id = Some("copilot".into());
+            row.location = location;
+            row.last_activity_at_ms = Some(activity);
+            row.status = Some(AgentStatus::Historical);
+            row
+        };
+
+        // Case A: Pre-birth external session after >15s idle gap is baselined on Poll #1 even
+        // when it updates later, then the pane's own session correlates on Poll #2.
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        let birth = 1_020_000;
+        pending_native(&registry, NATIVE_PANE, birth, 42).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("external-pre-birth", birth - 5_000)],
+                    &HashSet::new(),
+                    birth + 500,
+                    birth + 700,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.native_pane_observations().await[0]
+            .inferred_agent_session_id
+            .is_none());
+        assert!(
+            registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-pre-birth", birth + 3_000),
+                        listed_native("own-pane-session", birth + 5_500),
+                    ],
+                    &HashSet::new(),
+                    birth + 6_000,
+                    birth + 6_200,
+                    true,
+                )
+                .await
+        );
+        assert_eq!(
+            registry.native_pane_observations().await[0]
+                .inferred_agent_session_id
+                .as_deref(),
+            Some("own-pane-session")
+        );
+
+        // Case B (P1 regression): An unseen post-birth row in the first post-gap listing
+        // (whether an active external session or the pane's own early-saved session) baselines
+        // Poll #1 AND sets `inference_blocked = true`, so a subsequent unrelated session never
+        // attaches to that pane.
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        pending_native(&registry, NATIVE_PANE, birth, 42).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_in_cwd(
+                        "poll1-post-birth",
+                        birth + 200,
+                        SessionLocation::Host,
+                        r"C:\repo",
+                    )],
+                    &HashSet::new(),
+                    birth + 500,
+                    birth + 700,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.native_pane_observations().await[0]
+            .inferred_agent_session_id
+            .is_none());
+        assert!(registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_in_cwd(
+                            "poll1-post-birth",
+                            birth + 1_200,
+                            SessionLocation::Host,
+                            r"C:\repo",
+                        ),
+                        listed_in_cwd(
+                            "later-unrelated-session",
+                            birth + 5_400,
+                            SessionLocation::Host,
+                            r"D:\other",
+                        ),
+                    ],
+                    &HashSet::from(["poll1-post-birth".to_string()]),
+                    birth + 5_500,
+                    birth + 5_700,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.native_pane_observations().await[0]
+            .inferred_agent_session_id
+            .is_none());
+
+        // Case C: Partial first post-gap poll retains `native_idle_baseline_pending` until the
+        // first complete inventory finishes; when all Poll #1 rows precede `birth`, even if a
+        // page-2 pre-birth row updates later, `inference_blocked` remains false so the pane's
+        // later session correlates cleanly.
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        pending_native(&registry, NATIVE_PANE, birth, 42).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("external-page1", birth - 2_000)],
+                    &HashSet::new(),
+                    birth + 400,
+                    birth + 500,
+                    false,
+                )
+                .await
+        );
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-page1", birth - 2_000),
+                        listed_native("external-page2-pre-birth", birth - 1_000),
+                    ],
+                    &HashSet::from(["external-page1".to_string()]),
+                    birth + 700,
+                    birth + 900,
+                    true,
+                )
+                .await
+        );
+        assert!(!registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        assert!(
+            registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-page1", birth + 5_000),
+                        listed_native("external-page2-pre-birth", birth + 5_100),
+                        listed_native("own-after-partial", birth + 5_400),
+                    ],
+                    &HashSet::from([
+                        "external-page1".to_string(),
+                        "external-page2-pre-birth".to_string(),
+                    ]),
+                    birth + 5_500,
+                    birth + 5_700,
+                    true,
+                )
+                .await
+        );
+        assert_eq!(
+            registry.native_pane_observations().await[0]
+                .inferred_agent_session_id
+                .as_deref(),
+            Some("own-after-partial")
+        );
+
+        // Case D (P1 regression): Pane A's early-saved session in Poll #1 blocks Pane A from
+        // the pending group so a second pane B opened afterward correlates immediately on Poll #2
+        // without stalling or having Pane A steal B's session.
+        let pane_b = "11223344-5566-7788-99aa-bbccddeeff00";
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        pending_native(&registry, NATIVE_PANE, birth, 1).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("pane-a-own", birth + 200)],
+                    &HashSet::new(),
+                    birth + 500,
+                    birth + 700,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        let birth_b = birth + 1_000;
+        pending_native(&registry, pane_b, birth_b, 2).await;
+        assert!(
+            registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("pane-a-own", birth + 1_200),
+                        listed_native("pane-b-own", birth_b + 300),
+                    ],
+                    &HashSet::from(["pane-a-own".to_string()]),
+                    birth + 5_500,
+                    birth + 5_700,
+                    true,
+                )
+                .await
+        );
+        let observations = registry.native_pane_observations().await;
+        let obs_a = observations
+            .iter()
+            .find(|obs| obs.pane_id == NATIVE_PANE)
+            .unwrap();
+        let obs_b = observations
+            .iter()
+            .find(|obs| obs.pane_id == pane_b)
+            .unwrap();
+        assert!(obs_a.inferred_agent_session_id.is_none());
+        assert_eq!(
+            obs_b.inferred_agent_session_id.as_deref(),
+            Some("pane-b-own")
+        );
+
+        // Case E: Older pre-gap pending pane (`1_005_000`) plus newer post-gap pending pane
+        // (`1_030_000`) checks `latest_birth` against `prior_completed_at`; Poll #1 row
+        // `1_025_000` is `>= pane1` (blocking `pane1`) and `< pane2` (leaving `pane2` free to
+        // correlate its own session on Poll #2).
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        pending_native(&registry, NATIVE_PANE, 1_005_000, 1).await;
+        pending_native(&registry, pane_b, 1_030_000, 2).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("external-between-panes", 1_025_000)],
+                    &HashSet::new(),
+                    1_030_500,
+                    1_030_700,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        assert!(!registry.inner.lock().await.native_panes[pane_b].inference_blocked);
+        assert!(
+            registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-between-panes", 1_031_000),
+                        listed_native("pane2-own", 1_032_000),
+                    ],
+                    &HashSet::from(["external-between-panes".to_string()]),
+                    1_035_500,
+                    1_035_700,
+                    true,
+                )
+                .await
+        );
+        let observations = registry.native_pane_observations().await;
+        let obs_b = observations
+            .iter()
+            .find(|obs| obs.pane_id == pane_b)
+            .unwrap();
+        assert_eq!(
+            obs_b.inferred_agent_session_id.as_deref(),
+            Some("pane2-own")
+        );
+        let obs_a = observations
+            .iter()
+            .find(|obs| obs.pane_id == NATIVE_PANE)
+            .unwrap();
+        assert!(obs_a.inferred_agent_session_id.is_none());
+
+        // Case F (P1 regression): Refresh starts after >15s idle gap (`1_020_000`), native
+        // pane opens while that listing is in flight (`birth = 1_021_000`), and the listing
+        // finishes (`1_026_000`) with active external session X (`1_023_000 >= birth`). X must
+        // be baselined without creating matching evidence and the pane marked blocked so X is
+        // never assigned on the next poll—while a pre-birth-only external row leaves the pane
+        // free to correlate its own subsequent session.
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        let in_flight_birth = 1_021_000;
+        pending_native(&registry, NATIVE_PANE, in_flight_birth, 1).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("external-x", in_flight_birth + 2_000)],
+                    &HashSet::new(),
+                    1_020_000,
+                    1_026_000,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-x", 1_027_000),
+                        listed_native("later-session", 1_028_000),
+                    ],
+                    &HashSet::from(["external-x".to_string()]),
+                    1_031_000,
+                    1_031_200,
+                    true,
+                )
+                .await
+        );
+        assert!(registry.native_pane_observations().await[0]
+            .inferred_agent_session_id
+            .is_none());
+
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[],
+                    &HashSet::new(),
+                    1_000_000,
+                    1_000_100,
+                    false,
+                )
+                .await
+        );
+        pending_native(&registry, NATIVE_PANE, in_flight_birth, 1).await;
+        assert!(
+            !registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[listed_native("external-pre-birth", in_flight_birth - 2_000)],
+                    &HashSet::new(),
+                    1_020_000,
+                    1_026_000,
+                    true,
+                )
+                .await
+        );
+        assert!(!registry.inner.lock().await.native_panes[NATIVE_PANE].inference_blocked);
+        assert!(
+            registry
+                .enrich_native_from_listing(
+                    "copilot",
+                    &SessionLocation::Host,
+                    &[
+                        listed_native("external-pre-birth", 1_027_000),
+                        listed_native("own-post-listing", 1_028_000),
+                    ],
+                    &HashSet::from(["external-pre-birth".to_string()]),
+                    1_031_000,
+                    1_031_200,
+                    true,
+                )
+                .await
+        );
+        assert_eq!(
+            registry.native_pane_observations().await[0]
+                .inferred_agent_session_id
+                .as_deref(),
+            Some("own-post-listing")
+        );
+    }
+
+    #[tokio::test]
     async fn native_pending_inventory_request_is_limited_to_eligible_pane_lifetime() {
         let registry = InMemoryRegistry::new();
         pending_native(&registry, NATIVE_PANE, now_ms() - 180_000, 42).await;
@@ -10111,12 +10656,14 @@ mod tests {
     #[tokio::test]
     async fn wsl_osc_owner_does_not_suppress_host_watcher_with_same_id() {
         let (registry, host_identity) = native_bound_registry().await;
-        assert!(registry
-            .apply_native_observation(native_event(
-                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
-                1,
-            ))
-            .await);
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                    1,
+                ))
+                .await
+        );
 
         let wsl_pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
         let location = SessionLocation::Wsl {
@@ -10162,11 +10709,19 @@ mod tests {
             Some(true)
         );
         assert_eq!(
-            registry.lookup_identity(&host_identity).await.unwrap().status,
+            registry
+                .lookup_identity(&host_identity)
+                .await
+                .unwrap()
+                .status,
             Some(AgentStatus::Attention)
         );
         assert_eq!(
-            registry.lookup_identity(&wsl_identity).await.unwrap().status,
+            registry
+                .lookup_identity(&wsl_identity)
+                .await
+                .unwrap()
+                .status,
             Some(AgentStatus::Working)
         );
     }

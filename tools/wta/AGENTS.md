@@ -8,13 +8,16 @@ Do not duplicate those facts here.
 
 WTA is a Rust binary with three launch modes:
 
-- **Master** (`--master <pipe>`): owns a pool of agent CLI subprocesses
-  and their ACP stdio connections, accepts helper named-pipe connections, and
-  routes each ACP SessionId to its owning helper. Helpers with the same
-  master-derived agent key share a process. Installed, policy-allowed native
-  host agents other than Gemini and Antigravity initialize in the background at
-  startup and remain resident. Gemini and Antigravity are excluded from automatic
-  sidebar discovery; explicit selections initialize on demand.
+- **Master** (`--master <pipe>`): owns a pool of interactive chat agent CLI
+  subprocesses and their ACP stdio connections, accepts helper named-pipe
+  connections, and routes each ACP SessionId to its owning helper. Helpers with
+  the same master-derived agent key share a process, which is spawned on demand
+  and evicted after 60s idle (with no bound helpers, routes, or orphans). Sidebar
+  history discovery for installed, policy-allowed native host agents other than
+  Gemini and Antigravity runs serially through disposable `wta-history` ACP
+  processes that stop when idle (30s) and poll every 5s only while active work
+  requires it. Gemini and Antigravity are excluded from automatic sidebar
+  discovery; explicit selections initialize on demand.
   Implementation: `src/master/mod.rs`.
 - **Helper** (`--connect-master <pipe>`): one ratatui UI per agent pane. It is
   an ACP client of master and owns pane-local UI state and `ShellManager`.

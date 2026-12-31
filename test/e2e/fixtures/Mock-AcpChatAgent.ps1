@@ -27,7 +27,9 @@ function Write-FixtureLog {
 function Test-HistoryHeld {
     if (-not $HistoryControlPath -or -not (Test-Path -LiteralPath $HistoryControlPath)) { return $false }
     $control = Get-Content -LiteralPath $HistoryControlPath -Raw | ConvertFrom-Json -AsHashtable
-    return $control.mode -eq 'hold' -and [int]$control.pid -eq $PID
+    return $control.mode -eq 'hold' -and (
+        [int]$control.pid -eq $PID -or ([int]$control.pid -eq -1 -and $script:isHistoryClient)
+    )
 }
 
 function Complete-HistoryRequest {
@@ -54,6 +56,7 @@ if ($StartupControlPath) {
 
 $pendingPrompt = $null
 $pendingHistory = $null
+$isHistoryClient = $false
 if ($ReleasePromptPath -or $HistoryControlPath) {
     $reader = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
     $readTask = $reader.ReadLineAsync()
@@ -98,6 +101,7 @@ while ($true) {
     if ($StartupControlPath) { Write-FixtureLog -Message "method|$($request.method)" }
     switch ($request.method) {
         'initialize' {
+            $script:isHistoryClient = ($request.params.clientInfo.name -eq 'wta-history')
             if ($HistoryPath -or $StartupControlPath) {
                 Write-FixtureLog -Message "initialize|$([DateTimeOffset]::UtcNow.ToString('o'))"
             }

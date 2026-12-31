@@ -182,8 +182,7 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
                 $sidebarReads.Count | Should -BeGreaterOrEqual 1
                 $sidebarReads.Count | Should -BeLessOrEqual 2
             } else { $sidebarReads.Count | Should -Be 0 -Because "$Label must not poll through Sidebar" }
-            $fixtureReads.Count | Should -BeGreaterOrEqual 11 -Because 'master keeps its five-second cadence independently of visible views'
-            $fixtureReads.Count | Should -BeLessOrEqual 15 -Because 'frontend reads must not multiply upstream queries'
+            $fixtureReads.Count | Should -Be 0 -Because 'master stops background upstream polling when no active sessions require it'
         }
 
         Set-FixtureHistory -Title 'Refresh fixture initial'
@@ -287,19 +286,18 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
     It 'Master refreshes history without an open session view' {
         Stop-AgentPane -App $script:app | Out-Null
         Set-FixtureHistory -Title 'Refresh fixture background'
-        Wait-Until -TimeoutSec 20 -Because 'closed views still receive newly synchronized history' -Condition {
+        $null = Invoke-Wta -App $script:app -Arguments @('sessions', 'refresh', '--master', $script:pipe, '--json')
+        Wait-Until -TimeoutSec 20 -Because 'explicit refresh populates history even while session views are closed' -Condition {
             @((Read-MasterSnapshot).sessions | Where-Object {
                 $_.session_id -eq $script:historyId -and $_.title -eq 'Refresh fixture background'
             }).Count -eq 1
         } | Out-Null
         $before = @(Get-FixtureCalls).Count
-        $watch = [Diagnostics.Stopwatch]::StartNew()
         foreach ($i in 1..12) {
             @((Read-MasterSnapshot).sessions | Where-Object session_id -eq $script:historyId).Count | Should -Be 1
         }
-        $watch.Stop()
-        (@(Get-FixtureCalls).Count - $before) | Should -BeLessOrEqual ([math]::Ceiling($watch.Elapsed.TotalSeconds / 5) + 1)
-        @(Get-FixtureCalls -Method initialize).Count | Should -Be 2 -Because 'one chat process and one history-only process are reused'
+        (@(Get-FixtureCalls).Count - $before) | Should -Be 0 -Because 'snapshot reads do not re-poll upstream agents'
+        @(Get-FixtureCalls -Method initialize | Where-Object Pid -eq $script:chatPid).Count | Should -Be 1 -Because 'chat connection is initialized once and reused'
     }
 
     It 'Session fallback follows vertical and horizontal layouts' {
@@ -317,7 +315,7 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
         Set-TestLayout vertical
         Open-TestSidebar
         Measure-QuietFallback -Label vertical-return -Sidebar $true -Helper $false
-        @(Get-FixtureCalls -Method initialize).Count | Should -Be 2 -Because 'layout switches reuse both isolated ACP connections'
+        @(Get-FixtureCalls -Method initialize | Where-Object Pid -eq $script:chatPid).Count | Should -Be 1 -Because 'layout switches reuse the chat ACP connection'
     }
 
     It 'Closed session views suppress fallback reads' {
@@ -348,19 +346,21 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
         $removed.ExitCode | Should -Be 2
         $removed.StdErr | Should -Match 'unexpected argument'
         (Get-AgentPaneSession -App $script:app).AcpSessionId | Should -Be $script:pane.AcpSessionId
-        @(Get-FixtureCalls -Method initialize).Count | Should -Be 2
+        @(Get-FixtureCalls -Method initialize | Where-Object Pid -eq $script:chatPid).Count | Should -Be 1
     }
 
     It 'Slow history queries retain one request without blocking chat' -Tag 'HistoryRecovery' {
         Set-TestLayout horizontal
         $since = [DateTimeOffset]::UtcNow
-        $historyPid = Get-HistoryProcessId
-        Set-HistoryHold -ProcessId $historyPid
+        Set-HistoryHold -ProcessId -1
+        $null = Invoke-Wta -App $script:app -Arguments @('sessions', 'refresh', '--master', $script:pipe, '--json')
         try {
             $held = Wait-Until -TimeoutSec 15 -Because 'the real history process has received its held request' -Condition {
-                Get-FixtureCalls -Method history-held | Where-Object { $_.Pid -eq $historyPid -and $_.At -ge $since } |
+                Get-FixtureCalls -Method history-held | Where-Object { $_.At -ge $since } |
                     Select-Object -First 1
             }
+            $historyPid = $held.Pid
+            Set-HistoryHold -ProcessId $historyPid
             $requestStart = @(Get-FixtureCalls | Where-Object {
                 $_.Pid -eq $historyPid -and $_.RequestId -eq $held.RequestId
             })
@@ -390,7 +390,7 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
             } | Out-Null
             Open-SessionList -App $script:app | Out-Null
             Assert-AgentPaneText -App $script:app -Pattern 'Refresh fixture late response' -TimeoutSec 15
-            @(Get-FixtureCalls -Method initialize).Count | Should -Be 2
+            @(Get-FixtureCalls -Method initialize | Where-Object Pid -eq $script:chatPid).Count | Should -Be 1
             @(Get-FixtureCalls -Method duplicate-list).Count | Should -Be 0
         }
         finally { Set-HistoryHold }
@@ -399,13 +399,15 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
     It 'Stuck history processes recover after the hard deadline without restarting chat' -Tag 'HistoryRecovery' {
         Set-TestLayout horizontal
         $since = [DateTimeOffset]::UtcNow
-        $historyPid = Get-HistoryProcessId
-        Set-HistoryHold -ProcessId $historyPid
+        Set-HistoryHold -ProcessId -1
+        $null = Invoke-Wta -App $script:app -Arguments @('sessions', 'refresh', '--master', $script:pipe, '--json')
         try {
             $held = Wait-Until -TimeoutSec 15 -Because 'the old query process holds an unresolved request' -Condition {
-                Get-FixtureCalls -Method history-held | Where-Object { $_.Pid -eq $historyPid -and $_.At -ge $since } |
+                Get-FixtureCalls -Method history-held | Where-Object { $_.At -ge $since } |
                     Select-Object -First 1
             }
+            $historyPid = $held.Pid
+            Set-HistoryHold -ProcessId $historyPid
             $requestStart = @(Get-FixtureCalls | Where-Object {
                 $_.Pid -eq $historyPid -and $_.RequestId -eq $held.RequestId
             })
@@ -413,6 +415,7 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
             $requestAt = $requestStart[0].At
             $oldProcess = Get-Process -Id $historyPid -ErrorAction Stop
             $null = $oldProcess.Handle
+            $initCountBeforeRecovery = @(Get-FixtureCalls -Method initialize).Count
             Set-FixtureHistory -Title 'Refresh fixture hard recovery'
             Assert-FixtureChat
             $newPid = Wait-Until -TimeoutSec 340 -IntervalSec 1 -Because 'the real 300-second watchdog rebuilds only the query process' -Condition {
@@ -423,7 +426,8 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
             $oldProcess.HasExited | Should -BeTrue -Because 'old process exit is confirmed before replacement'
             Get-Process -Id $script:chatPid -ErrorAction Stop | Should -Not -BeNullOrEmpty
             @(Get-FixtureCalls | Where-Object { $_.Pid -eq $historyPid -and $_.At -ge $requestAt }).Count | Should -Be 1
-            @(Get-FixtureCalls -Method initialize).Count | Should -Be 3
+            @(Get-FixtureCalls -Method initialize).Count | Should -BeGreaterOrEqual ($initCountBeforeRecovery + 1)
+            @(Get-FixtureCalls -Method initialize | Where-Object Pid -eq $script:chatPid).Count | Should -Be 1
             (Get-MasterTrace) | Should -Match 'history request reached 300s hard deadline; recycling query process'
             Wait-Until -TimeoutSec 20 -Because 'replacement history response reaches the registry and UI' -Condition {
                 @((Read-MasterSnapshot).sessions | Where-Object {
