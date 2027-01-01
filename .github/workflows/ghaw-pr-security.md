@@ -169,7 +169,8 @@ jobs:
         if: steps.admit.outputs.admitted == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: security-admission-${{ github.run_attempt }}
+          name: security-admission-${{ github.run_id }}
+          overwrite: true
           path: ${{ runner.temp }}/security-admission.json
           if-no-files-found: error
 
@@ -334,7 +335,7 @@ safe-outputs:
         - name: Load trusted Security publication admission
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            name: security-admission-${{ github.run_attempt }}
+            name: security-admission-${{ github.run_id }}
             path: ${{ runner.temp }}/security-admission
         - name: Validate and publish Security review
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

@@ -64,6 +64,9 @@ export async function publishLocalizationReview(github, context, core, env = pro
     });
     if (body === null) throw new Error('PR changed before Localization checkpoint publication.');
 
+    const { data: freshPr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
+    verifySnapshot(freshPr, expected, context.payload.repository);
+
     if (existing) {
         await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
     } else {

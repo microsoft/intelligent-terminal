@@ -36,6 +36,7 @@ imports:
 
 checkout:
   ref: ${{ github.workflow_sha }}
+  fetch-depth: 0
   pull-request: false
 
 network:
@@ -172,7 +173,8 @@ jobs:
         if: steps.admit.outputs.admitted == 'true' && steps.admit.outputs.mode != 'skip'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: accessibility-admission-${{ github.run_attempt }}
+          name: accessibility-admission-${{ github.run_id }}
+          overwrite: true
           path: ${{ runner.temp }}/accessibility-admission.json
           if-no-files-found: error
 
@@ -263,7 +265,7 @@ pre-agent-steps:
       [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
       export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1
       git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-        fetch --depth=1 --no-tags --no-recurse-submodules origin "$BASE_SHA" "$HEAD_SHA"
+        fetch --no-tags --no-recurse-submodules origin "$BASE_SHA" "$HEAD_SHA"
       evidence="$RUNNER_TEMP/accessibility-review"
       mkdir -p "$evidence/base" "$evidence/head"
       git show "$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md" > "$evidence/SKILL.md"
@@ -331,7 +333,7 @@ safe-outputs:
         - name: Load trusted Accessibility publication admission
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            name: accessibility-admission-${{ github.run_attempt }}
+            name: accessibility-admission-${{ github.run_id }}
             path: ${{ runner.temp }}/accessibility-admission
         - name: Validate and publish Accessibility review
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

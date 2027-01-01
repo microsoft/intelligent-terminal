@@ -88,10 +88,44 @@ test('publishAccessibilityReview enforces CI Axe citation when native Axe eviden
             native_checks_markdown: '# Native checks: Axe.Windows\n\nReviewed CI run 987654.',
         }],
     }));
-    await publishAccessibilityReview(f.github, f.context, f.core, f.env);
+    await publishAccessibilityReview(f.github, f.context, f.core, f.env, { verifyCi: async () => {} });
     assert.equal(f.comments.length, 1);
     assert.match(f.comments[0].body, /<!-- ghaw-pr-accessibility -->/);
     assert.match(f.comments[0].body, /Axe\.Windows/);
+});
+
+test('publishAccessibilityReview rejects mismatched source_sha and stale CI', async t => {
+    const f = makeFixture(t, { nativeArtifactId: '' });
+    writeFileSync(f.outputFile, JSON.stringify({
+        errors: [],
+        items: [{
+            type: 'publish_accessibility_review',
+            findings_json: JSON.stringify({
+                version: 1, source_sha: 'c'.repeat(40), runtime_checks: [], findings: [], patch_files: [],
+            }),
+            summary_markdown: '## Outcome\nNo findings.',
+            native_checks_markdown: '# Native checks: None\n\nNo CI Axe.',
+        }],
+    }));
+    await assert.rejects(
+        () => publishAccessibilityReview(f.github, f.context, f.core, f.env, { verifyCi: async () => {} }),
+        /source_sha/,
+    );
+    writeFileSync(f.outputFile, JSON.stringify({
+        errors: [],
+        items: [{
+            type: 'publish_accessibility_review',
+            findings_json: f.findingsJson,
+            summary_markdown: '## Outcome\nNo findings.',
+            native_checks_markdown: '# Native checks: None\n\nNo CI Axe.',
+        }],
+    }));
+    await assert.rejects(
+        () => publishAccessibilityReview(f.github, f.context, f.core, f.env, {
+            verifyCi: async () => { throw new Error('CI superseded'); },
+        }),
+        /CI superseded/,
+    );
 });
 
 test('publishAccessibilityReview rejects Axe.Windows claim when CI Axe evidence is absent', async t => {

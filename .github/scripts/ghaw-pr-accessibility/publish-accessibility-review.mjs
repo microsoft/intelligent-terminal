@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { verifySnapshot } from '../shared/review-snapshot.mjs';
+import { admitSourceReview } from '../shared/pr-review-admission.mjs';
 import { selectReviewComment } from '../shared/incremental-review.mjs';
 import { splitReviewReport, publishReviewThreads } from '../shared/review-threads.mjs';
+import { verifyCiSecurity } from '../../skills/pr-security/scripts/security-review.mjs';
 
 function validateNativeChecks(text, { hasAxe }) {
     if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text, 'utf8') > 16384) {
@@ -18,7 +20,7 @@ function validateNativeChecks(text, { hasAxe }) {
     return match[1];
 }
 
-function validateSummaryAndFindings(findingsJson, summaryMarkdown, { hasAxe, ciRunId }) {
+function validateSummaryAndFindings(findingsJson, summaryMarkdown, { hasAxe, ciRunId, head }) {
     if (typeof findingsJson !== 'string' || !findingsJson.trim() || Buffer.byteLength(findingsJson, 'utf8') > 1048576) {
         throw new Error('Invalid findings_json.');
     }
@@ -29,6 +31,9 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, { hasAxe, ciR
     const required = ['version', 'source_sha', 'runtime_checks', 'findings', 'patch_files'];
     if (!report || typeof report !== 'object' || !required.every(k => k in report)) {
         throw new Error('Incomplete structured accessibility output.');
+    }
+    if (report.version !== 1 || report.source_sha !== head || !Array.isArray(report.runtime_checks)) {
+        throw new Error('Accessibility findings JSON version, source_sha, or runtime_checks mismatch.');
     }
     if (!Array.isArray(report.patch_files) || report.patch_files.length !== 0 || !Array.isArray(report.findings) ||
         report.findings.some(f => !f || typeof f !== 'object' || f.disposition === 'fixed' || 'repair_recipe' in f)) {
@@ -58,7 +63,35 @@ function sourceOutcome(reviewed, mode) {
     return `Review findings and next steps: ${counts}${mode === 'delta' ? ' in this delta' : ''}.`;
 }
 
-export async function publishAccessibilityReview(github, context, core, env = process.env) {
+export async function publishAccessibilityReview(github, context, core, env = process.env, deps = {}) {
+    const verifyCi = deps.verifyCi ?? (async ({ expected, ciRunId, ciRunAttempt, nativeArtifactId }) => {
+        const source = {
+            id: Number(ciRunId), run_attempt: Number(ciRunAttempt),
+            head_sha: expected.head.sha, head_branch: expected.head.ref,
+        };
+        const trustedSha = env.GITHUB_SHA || context.sha;
+        const admitted = await admitSourceReview(github, context, trustedSha, { pull: expected, source });
+        if (!admitted) throw new Error('Accessibility requires current exact-head PR CI to publish.');
+        if (nativeArtifactId) {
+            const verified = verifyCiSecurity({
+                environment: {
+                    ...env,
+                    CI_RUN_ID: String(ciRunId),
+                    CI_RUN_ATTEMPT: String(ciRunAttempt),
+                    EXPECTED_HEAD_SHA: expected.head.sha,
+                    EXPECTED_BASE_SHA: expected.base.sha,
+                    HEAD_REF: expected.head.ref,
+                    PR_NUMBER: String(expected.number),
+                    EXPECTED_WORKFLOW_SHA: trustedSha,
+                },
+                producerJob: 'native / Native accessibility / Native Axe.Windows smoke',
+                artifactNames: (ciRun, producer) => [`ci-accessibility-native-${ciRun.id}-${producer.run_attempt}`],
+            });
+            if (String(verified.artifacts[0].id) !== String(nativeArtifactId)) {
+                throw new Error('Accessibility CI Axe artifact changed before publication.');
+            }
+        }
+    });
     if (env.AGENT_RESULT !== 'success' || env.DETECTION_SUCCESS !== 'true') {
         throw new Error('Accessibility review cannot publish without successful agent and detection.');
     }
@@ -71,13 +104,16 @@ export async function publishAccessibilityReview(github, context, core, env = pr
     }
     const item = output.items[0];
     const admission = JSON.parse(readFileSync(env.ADMISSION_FILE, 'utf8'));
-    const { pull: expected, comparisonBase, reviewMode: mode, ciRunId, nativeArtifactId } = admission;
+    const { pull: expected, comparisonBase, reviewMode: mode, ciRunId, ciRunAttempt, nativeArtifactId } = admission;
     if (!/^[0-9a-f]{40}$/.test(comparisonBase ?? '') || !['full', 'delta'].includes(mode)) {
         throw new Error('Invalid Accessibility admission metadata.');
     }
     const hasAxe = Boolean(nativeArtifactId);
     validateNativeChecks(item.native_checks_markdown, { hasAxe });
-    const parsed = validateSummaryAndFindings(item.findings_json, item.summary_markdown, { hasAxe, ciRunId });
+    const parsed = validateSummaryAndFindings(item.findings_json, item.summary_markdown, {
+        hasAxe, ciRunId, head: expected.head.sha,
+    });
+    await verifyCi({ expected, ciRunId, ciRunAttempt, nativeArtifactId });
 
     const { summary: report, findings } = splitReviewReport(item.summary_markdown.trim());
     if (!report) throw new Error('Empty Accessibility summary.');

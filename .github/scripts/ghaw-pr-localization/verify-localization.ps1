@@ -201,6 +201,29 @@ foreach ($path in $paths) {
     if (-not $location.Authority) { $sources[$path] = $location }
 }
 
+if ($OutputJson) {
+    # When English source files change without their tracked counterpart files
+    # changing, include affected tracked counterparts so pre-staged JSON covers
+    # key, placeholder, lock, and pseudo-locale parity checks.
+    $changedSet = [Collections.Generic.HashSet[string]]::new([string[]]$paths, [StringComparer]::Ordinal)
+    $invDir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("l10n-inv-" + [guid]::NewGuid()))
+    try {
+        $inv = Get-Inventory $changed $invDir.FullName
+        foreach ($family in $inv.families) {
+            if (-not ($family.changedKeys.Count -or $family.deletedKeys.Count)) { continue }
+            foreach ($counterpart in $family.targets) {
+                if ($counterpart.head -and $changedSet.Add($counterpart.path)) {
+                    $paths += $counterpart.path
+                    $loc = Get-ResourceLocation $counterpart.path
+                    if ($loc -and -not $loc.Authority) { $sources[$counterpart.path] = $loc }
+                }
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $invDir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 $root = New-Item -ItemType Directory -Path $SnapshotDirectory
 $baseline = Join-Path $root.FullName 'base'
 $head = Join-Path $root.FullName 'head'

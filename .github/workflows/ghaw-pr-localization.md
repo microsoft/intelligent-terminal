@@ -94,7 +94,7 @@ jobs:
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/`);
             const { admitSourceReview } = await import(new URL('shared/pr-review-admission.mjs', root));
-            const { immutableChangedPaths, planReview } = await import(new URL('shared/incremental-review.mjs', root));
+            const { immutableChangedPaths, selectReviewComment, decideReview } = await import(new URL('shared/incremental-review.mjs', root));
             const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
             if (!admission) return;
             const { pr, run } = admission;
@@ -114,9 +114,15 @@ jobs:
               await core.summary.addRaw('## Localization · Admission\n\n**Unrelated scope: no customer-facing resource files changed.**').write();
               return;
             }
-            const plan = await planReview(github, context, core, {
-              workflow: 'ensure-localization', number: pr.number, base, head: pr.head.sha, inScope: isResource,
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { ...context.repo, issue_number: pr.number, per_page: 100 });
+            const existing = selectReviewComment(comments, 'ensure-localization', `${context.repo.owner}/${context.repo.repo}`);
+            const fifthLine = existing?.body?.split(/\r?\n/, 5)[4] ?? '';
+            const eligibleComment = /^<!-- gh-aw-review-run: [1-9][0-9]*:[1-9][0-9]* -->$/.test(fifthLine) ? existing : undefined;
+            const plan = decideReview({
+              workflow: 'ensure-localization', comment: eligibleComment, base, head: pr.head.sha, inScope: isResource,
             });
+            for (const [key, value] of Object.entries(plan)) core.setOutput(key, value);
             const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
             const pull = { number: pr.number, state: pr.state, draft: pr.draft,
               head: snapshot(pr.head), base: snapshot(pr.base) };
@@ -136,7 +142,8 @@ jobs:
         if: steps.gate.outputs.admitted == 'true' && steps.gate.outputs.mode != 'skip'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: localization-admission-${{ github.run_attempt }}
+          name: localization-admission-${{ github.run_id }}
+          overwrite: true
           path: ${{ runner.temp }}/localization-admission.json
           if-no-files-found: error
 
@@ -283,7 +290,7 @@ safe-outputs:
         - name: Load trusted Localization publication admission
           uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
-            name: localization-admission-${{ github.run_attempt }}
+            name: localization-admission-${{ github.run_id }}
             path: ${{ runner.temp }}/localization-admission
         - name: Publish Localization review threads and checkpoint
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
