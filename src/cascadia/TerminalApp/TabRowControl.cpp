@@ -3,7 +3,6 @@
 
 #include "pch.h"
 #include "TabRowControl.h"
-#include "TabStrip.h"
 
 #include "TabRowControl.g.cpp"
 
@@ -59,7 +58,6 @@ namespace winrt::TerminalApp::implementation
     {
         InitializeComponent();
         _ensureVerticalChrome();
-        _applyLayoutVisibility();
     }
 
     void TabRowControl::ShowElevationShield(const bool value)
@@ -87,18 +85,8 @@ namespace winrt::TerminalApp::implementation
         {
             _attachChromeToHorizontal();
         }
-        _applyLayoutVisibility();
-        PropertyChanged.raise(*this, WUX::Data::PropertyChangedEventArgs{ L"IsVerticalLayout" });
-    }
-
-    void TabRowControl::_applyLayoutVisibility()
-    {
-        // PROTOTYPE — the horizontal TabView and vertical TabStrip both live
-        // in the XAML tree. TerminalPage owns the live vertical strip so it
-        // remains in the client XAML island while TabRow can live in the
-        // non-client titlebar.
         TabView().Visibility(_isVerticalLayout ? WUX::Visibility::Collapsed : WUX::Visibility::Visible);
-        TabStrip().Visibility(WUX::Visibility::Collapsed);
+        PropertyChanged.raise(*this, WUX::Data::PropertyChangedEventArgs{ L"IsVerticalLayout" });
     }
 
     void TabRowControl::_ensureVerticalChrome()

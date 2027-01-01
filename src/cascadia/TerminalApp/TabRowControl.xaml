@@ -6,7 +6,6 @@
                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-                  xmlns:local="using:TerminalApp"
                   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                   xmlns:mtu="using:Microsoft.Terminal.UI"
                   xmlns:mux="using:Microsoft.UI.Xaml.Controls"
@@ -92,12 +91,6 @@
         tab row.
     -->
 
-    <!--
-        PROTOTYPE — see investigation-vertical-tabs.md. TabView (horizontal) and
-        TabStrip (vertical) coexist; only one is visible at a time, driven by
-        TabRowControl.IsVerticalLayout. Wrapping in a Grid preserves TabView's
-        VerticalAlignment="Bottom" behavior.
-    -->
     <Grid>
 
     <mux:TabView x:Name="TabView"
@@ -254,16 +247,6 @@
                 Height="1"
                 AutomationProperties.AccessibilityView="Raw" />
     </Canvas>
-
-    <!--
-        PROTOTYPE — visibility flipped by TabRowControl.IsVerticalLayout. The
-        complete vertical chrome uses the titlebar when available, with
-        TabStrip.TopChromeContent as its no-titlebar fallback.
-    -->
-    <local:TabStrip x:Name="TabStrip"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    Visibility="Collapsed" />
 
     </Grid>
 
