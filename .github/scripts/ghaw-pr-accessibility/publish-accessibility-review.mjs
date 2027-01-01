@@ -51,11 +51,32 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
         }
     }
     if (preparedSignals.length) {
-        const covered = new Set([
-            ...report.findings.map(f => f?.stable_id),
-            ...(Array.isArray(report.dismissed_signals) ? report.dismissed_signals.map(d => d?.stable_id) : []),
-        ].filter(Boolean));
-        const missing = preparedSignals.filter(id => !covered.has(id));
+        const preparedSet = new Set(preparedSignals);
+        const reportedIds = new Set();
+        for (const f of report.findings) {
+            if (!f?.stable_id) continue;
+            if (reportedIds.has(f.stable_id)) {
+                throw new Error(`Accessibility report contains duplicate finding stable_id '${f.stable_id}'.`);
+            }
+            reportedIds.add(f.stable_id);
+        }
+        const dismissedIds = new Set();
+        for (const d of Array.isArray(report.dismissed_signals) ? report.dismissed_signals : []) {
+            if (!d || typeof d.stable_id !== 'string' || !d.stable_id.trim()) {
+                throw new Error('Accessibility dismissed_signals entry missing stable_id.');
+            }
+            if (!preparedSet.has(d.stable_id)) {
+                throw new Error(`Accessibility dismissed_signals references unknown stable_id '${d.stable_id}'.`);
+            }
+            if (dismissedIds.has(d.stable_id) || reportedIds.has(d.stable_id)) {
+                throw new Error(`Accessibility stable_id '${d.stable_id}' is duplicated or both reported and dismissed.`);
+            }
+            if (typeof d.reason !== 'string' || !d.reason.trim() || typeof d.evidence !== 'string' || !d.evidence.trim()) {
+                throw new Error(`Accessibility dismissal for '${d.stable_id}' requires non-empty reason and evidence.`);
+            }
+            dismissedIds.add(d.stable_id);
+        }
+        const missing = preparedSignals.filter(id => !reportedIds.has(id) && !dismissedIds.has(id));
         if (missing.length) {
             throw new Error(`Accessibility report omitted prepared signal(s): ${missing.join(', ')}.`);
         }

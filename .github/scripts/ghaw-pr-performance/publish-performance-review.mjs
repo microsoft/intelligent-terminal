@@ -54,6 +54,22 @@ export async function publishPerformanceReview(github, context, core, env = proc
     const runMarker = `<!-- ghaw-pr-performance-run:${context.runId}:${runAttempt} -->`;
     const target = { ...context.repo, issue_number: prNumber };
     const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
+    const reportVersion = comment => {
+        if (comment?.user?.login !== 'github-actions[bot]') return null;
+        const lines = (comment.body ?? '').split(/\r?\n/, 5);
+        if (lines[0] !== marker && lines[0] !== '<!-- ghaw-pr-performance-report -->') return null;
+        const runLine = lines[0] === marker ? lines[4] : lines[1];
+        const recorded = /^<!-- ghaw-pr-performance-run:([1-9][0-9]*):([1-9][0-9]*) -->$/.exec(runLine);
+        return recorded ? [BigInt(recorded[1]), BigInt(recorded[2])] : [0n, 0n];
+    };
+    const isNewer = version => version && (
+        version[0] > BigInt(context.runId) ||
+        (version[0] === BigInt(context.runId) && version[1] > BigInt(runAttempt))
+    );
+    if (comments.some(comment => isNewer(reportVersion(comment)))) {
+        core.warning('Older Performance run skipped: a newer run already owns the Conversation report.');
+        return;
+    }
     const existing = selectReviewComment(comments, workflow, repoFull);
 
     const { data: currentPr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });

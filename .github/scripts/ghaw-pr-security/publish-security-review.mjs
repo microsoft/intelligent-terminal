@@ -9,7 +9,7 @@ import { splitReviewReport, publishReviewThreads } from '../shared/review-thread
 import { validateHostedReport } from './hosted-security-report.mjs';
 import { validateCiWarningProposals, verifyCiSecurity } from './security-review.mjs';
 
-function verifyWarningIdCoverage(dispositionsJson, verified, repoFull, env) {
+export function verifyWarningIdCoverage(dispositionsJson, verified, repoFull, env, loadFindings) {
     const parsed = JSON.parse(dispositionsJson);
     const submittedIds = new Set(
         (Array.isArray(parsed?.findings) ? parsed.findings : [])
@@ -17,14 +17,17 @@ function verifyWarningIdCoverage(dispositionsJson, verified, repoFull, env) {
             .filter(id => typeof id === 'string' && id.trim()),
     );
     const expectedIds = new Set();
+    const readCiFindings = loadFindings ?? ((artifact, dir) => {
+        execFileSync('gh', ['run', 'download', String(verified.identity.runId), '--repo', repoFull,
+            '--name', artifact.name, '--dir', dir], { stdio: 'pipe', env, timeout: 30000 });
+        return JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
+    });
     const root = mkdtempSync(join(tmpdir(), 'sec-ci-verify-'));
     try {
         for (const artifact of verified.artifacts ?? []) {
             const dir = join(root, artifact.language);
             mkdirSync(dir, { recursive: true });
-            execFileSync('gh', ['run', 'download', String(verified.identity.runId), '--repo', repoFull,
-                '--name', artifact.name, '--dir', dir], { stdio: 'pipe', env, timeout: 30000 });
-            const ciFindings = JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
+            const ciFindings = readCiFindings(artifact, dir);
             for (const item of Array.isArray(ciFindings?.findings) ? ciFindings.findings : []) {
                 const level = String(item?.priority ?? item?.severity ?? '').toLowerCase();
                 if (item && ['high', 'medium'].includes(level) &&
@@ -90,7 +93,7 @@ export async function publishSecurityReview(github, context, core, env = process
     validateCiWarningProposals(dispositionsBytes, report, scope, ciEnv);
     const checkCoverage = deps.verifyWarningCoverage ?? verifyWarningIdCoverage;
     if (verifiedCi?.artifacts) {
-        checkCoverage(dispositionsBytes, verifiedCi, context.payload.repository.full_name, ciEnv);
+        checkCoverage(dispositionsBytes, verifiedCi, context.payload.repository.full_name, ciEnv, deps.loadCiFindings);
     }
 
     const { summary: cleanSummary, findings: rawNominations } = splitReviewReport(summary);
