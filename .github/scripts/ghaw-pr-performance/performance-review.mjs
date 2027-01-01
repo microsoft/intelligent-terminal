@@ -86,7 +86,7 @@ export function verifyPullRequest(pr, expected) {
         fail('live PR metadata does not match immutable review inputs');
 }
 
-function validateReviewSummary(summary) {
+export function validateReviewSummary(summary) {
     if (typeof summary !== 'string' || !summary.trim())
         fail('review summary must contain non-whitespace text');
     if (Buffer.byteLength(summary) > MAX_SUMMARY_BYTES)

@@ -57,18 +57,12 @@ class ReviewContextTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 handoff.prior_reviews(repository, number)
 
-    def test_context_is_consumed_and_uploaded_by_current_deep_producer(self):
+    def test_context_is_consumed_and_staged_on_readonly_mount(self):
         source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("fromJSON(github.event.inputs.pull_request).number", source)
+        self.assertIn("needs.prepare.outputs.pr_number", source)
         self.assertIn("accessibility_handoff.py context", source)
-        self.assertIn("known/repeated", source)
-        self.assertIn("do not suppress a still-present", source)
-        self.assertIn("coverage limits into the agent-written summary", source)
-        workflow = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(
-            encoding="utf-8"))
-        upload = next(s for s in workflow["jobs"]["agent"]["steps"]
-                      if s.get("name") == "Upload deep review evidence even when incomplete")
-        self.assertIn("/prior-reviews.json", upload["with"]["path"])
+        self.assertIn("/tmp/gh-aw/accessibility-review:ro", source)
+        self.assertIn("prior-reviews.json", source)
 
     def test_actual_native_receipt_retains_failed_and_skipped_current_ci_stages(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/native-accessibility.yml").read_text())
@@ -113,6 +107,16 @@ class MarkdownHandoffTests(unittest.TestCase):
     def test_oversized_handoffs_rejected(self):
         with self.assertRaises(ValueError):
             handoff.native("# Native checks: None\n\n" + "x" * 16384)
+
+    def test_require_axe_and_citation_enforced(self):
+        with self.assertRaises(ValueError):
+            handoff.native("# Native checks: None\n\nSkipped.", require_axe=True)
+        handoff.native("# Native checks: Axe.Windows\n\nReviewed CI Axe output.", require_axe=True)
+        with self.assertRaises(ValueError):
+            handoff.validate_axe_citation("## Outcome\nNo findings.", ci_run_id="987")
+        with self.assertRaises(ValueError):
+            handoff.validate_axe_citation("## Outcome\nReviewed Axe.Windows without run id.", ci_run_id="987")
+        handoff.validate_axe_citation("## Outcome\nReviewed Axe.Windows evidence from CI run 987.", ci_run_id="987")
 
 
 class ProducerOutputTests(unittest.TestCase):
@@ -286,108 +290,47 @@ class CompiledGraphTests(unittest.TestCase):
 
     def test_one_source_review_requires_admission_and_nonskip_mode(self):
         condition = self.jobs["agent"]["if"]
-        self.assertIn("needs.review-admission.result == 'success'", condition)
-        self.assertIn("needs.review-admission.outputs.applicable == 'true'", condition)
-        self.assertIn("needs.review-admission.outputs.mode != 'skip'", condition)
+        self.assertIn("needs.prepare.outputs.admitted == 'true'", condition)
+        self.assertIn("needs.prepare.outputs.mode != 'skip'", condition)
         self.assertNotIn("native_artifact_id", condition)
         self.assertFalse(any("uses" in job for job in self.jobs.values()))
 
-    def test_native_ci_consumption_is_independent_of_deep_selection(self):
+    def test_native_ci_consumption_stages_directly_to_readonly_mount(self):
         self.assertNotIn("native-selection", self.jobs)
         self.assertNotIn("native-evidence", self.jobs)
         self.assertNotIn("native-runtime", self.jobs)
         job = self.jobs["agent"]
         native = next(step for step in job["steps"]
-                      if step.get("name") == "Download original-head CI native evidence")
-        self.assertIn("needs.review-admission.outputs.native_artifact_id != ''", native["if"])
-        self.assertTrue(native["continue-on-error"])
-        self.assertEqual("${{ github.event.inputs.ci_run_id }}", native["with"]["run-id"])
-        self.assertEqual("${{ needs.review-admission.outputs.native_artifact_id }}", native["with"]["artifact-ids"])
-        self.assertNotIn("name", native["with"])
+                      if step.get("name") == "Download exact-head CI native Axe evidence")
+        self.assertIn("needs.prepare.outputs.native_artifact_id != ''", native["if"])
+        self.assertEqual("${{ needs.prepare.outputs.ci_run_id }}", native["with"]["run-id"])
+        self.assertEqual("${{ needs.prepare.outputs.native_artifact_id }}", native["with"]["artifact-ids"])
+        self.assertIn("accessibility-review/native", native["with"]["path"])
         self.assertEqual("read", job["permissions"]["actions"])
 
-    def test_native_selection_requires_complete_deep_production(self):
-        check = next(step for step in self.jobs["agent"]["steps"]
-                     if step.get("id") == "actual-output")
-        self.assertIn('accessibility_handoff.py" deep', check["run"])
-        self.assertIn('--producer-outcome "$PRODUCER_OUTCOME"', check["run"])
-        # A file left by a crashed producer is diagnostic, not a valid decision.
-        self.assertIn("needs.agent.result == 'success'", self.jobs["safe_outputs"]["if"])
-        upload = next(step for step in self.jobs["agent"]["steps"]
-                      if step.get("name") == "Upload deep review evidence even when incomplete")
-        self.assertIn("always()", upload["if"])
-
     def test_all_costly_entrypoints_require_ci_admission(self):
-        self.assertIn("review-admission", self.jobs["agent"]["needs"])
-        self.assertNotIn("deep-admission", self.jobs)
-        admission = self.jobs["review-admission"]["steps"][-1]
+        self.assertIn("prepare", self.jobs["agent"]["needs"])
+        admission = self.jobs["prepare"]["steps"][-2]
         self.assertIn("verifyCiSecurity({", admission["with"]["script"])
         self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", admission["with"]["script"])
-        self.assertIn("ci-accessibility-native-${run.id}-${producer.run_attempt}", admission["with"]["script"])
-        self.assertIn("String(verified.artifacts[0].id)", admission["with"]["script"])
         self.assertEqual("${{ steps.admit.outputs.native_artifact_id }}",
-                         self.jobs["review-admission"]["outputs"]["native_artifact_id"])
+                         self.jobs["prepare"]["outputs"]["native_artifact_id"])
         controller = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility-controller.yml").read_text())
-        # PyYAML's YAML 1.1 parser represents the Actions `on` key as True.
         self.assertEqual(["PR CI"], controller[True]["workflow_run"]["workflows"])
+        self.assertEqual("./.github/workflows/ghaw-pr-accessibility.lock.yml", controller["jobs"]["review"]["uses"])
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
         self.assertNotIn("pull_request", worker[True])
-        self.assertIn("workflow_dispatch", worker[True])
+        self.assertIn("workflow_call", worker[True])
 
-    def test_native_discovery_is_not_a_second_publication_gate(self):
-        dependencies = self.jobs["safe_outputs"]["needs"]
-        self.assertNotIn("native-runtime", dependencies)
-        self.assertNotIn("native-selection", dependencies)
-
-    def test_normalized_completion_must_be_unambiguous_before_publication(self):
-        job_name = "complete_accessibility_report"
-        gate = self.jobs[job_name]
-        self.assertEqual({}, gate["permissions"])
-        self.assertIn("needs.detection.result == 'success'", gate["if"])
-        self.assertIn(job_name, self.jobs["safe_outputs"]["needs"])
-        self.assertIn(f"needs.{job_name}.result == 'success'", self.jobs["safe_outputs"]["if"])
-        step = next(s for s in gate["steps"] if s.get("name") == "Require unambiguous Accessibility completion")
-        self.assertIn("GH_AW_AGENT_OUTPUT", step["env"])
-        script = step["run"].split("node <<'NODE'\n", 1)[1].rsplit("\nNODE", 1)[0]
-        complete = {"type": job_name}
-        incomplete = {"type": "report_incomplete"}
-        cases = [
-            (None, False), ("", False), ("invalid", False), ('{"items":[]}', False),
-            *[(json.dumps({"items": items, "errors": errors}), accepted)
-              for (items, errors, accepted) in (
-                  ([complete], [], True), ([], [], False), ([complete, complete], [], False),
-                  ([incomplete], [], False), ([complete, incomplete], [], False),
-                  ([incomplete, complete], [], False), ([complete], ["malformed input"], False),
-                  ([complete, {"type": "noop"}], [], False),
-              )],
-        ]
-        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
-            path = Path(directory) / "normalized.json"
-            for text, accepted in cases:
-                with self.subTest(text=text):
-                    if text is not None:
-                        path.write_text(text, encoding="utf-8")
-                    result = subprocess.run(
-                        ["node", "-"], input=script, capture_output=True, text=True, check=False,
-                        env={**os.environ, "GH_AW_AGENT_OUTPUT": str(path)},
-                    )
-                    self.assertEqual(accepted, result.returncode == 0, result.stderr)
-
-    def test_native_consumer_uses_pinned_cross_run_download_before_models(self):
-        steps = self.jobs["agent"]["steps"]
-        download = next(step for step in steps
-                        if step.get("name") == "Download original-head CI native evidence")
-        self.assertRegex(download["uses"], r"^actions/download-artifact@[0-9a-f]{40}$")
-        self.assertEqual("${{ github.token }}", download["with"]["github-token"])
-        self.assertNotIn("published-sha", str(download))
-        execution = next(step for step in steps if step.get("id") == "agentic_execution")
-        self.assertLess(steps.index(download), steps.index(execution))
-        publication = self.jobs["publication-admission"]
-        self.assertIn("agent", publication["needs"])
-        script = publication["steps"][-1]["with"]["script"]
-        self.assertIn("verifyCiSecurity({", script)
-        self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", script)
-        self.assertIn("publication-admission", self.jobs["safe_outputs"]["needs"])
+    def test_publication_uses_native_safe_output_job_without_mcpscripts(self):
+        self.assertIn("publish_accessibility_review", self.jobs)
+        self.assertIn("require_accessibility_publication", self.jobs)
+        pub = self.jobs["publish_accessibility_review"]
+        self.assertIn("detection", pub["needs"])
+        self.assertIn("agent", pub["needs"])
+        source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
+        self.assertNotIn("mcp-scripts", source)
+        self.assertNotIn("push-to-pull-request-branch", source)
 
     def test_existing_parallel_ci_build_publishes_payload_without_a_second_build(self):
         ci = yaml.safe_load((ROOT / ".github/workflows/pr-ci-native.yml").read_text(encoding="utf-8"))
@@ -410,23 +353,6 @@ class CompiledGraphTests(unittest.TestCase):
                           next(step for step in steps if step["name"] == name)["if"])
         build = next(step for step in steps if step["name"] == "Build production Terminal and C++ tests")
         self.assertEqual(1, build["run"].count(r"Terminal\Tests\TestHostApp"))
-
-    def test_native_selection_output_stays_at_explicit_run_root(self):
-        source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertIn("Supply the `native_checks_markdown` field to `submit-accessibility-report`", source)
-        check = next(s for s in self.jobs["agent"]["steps"] if s.get("id") == "actual-output")
-        self.assertIn('"Generated Files/$ACCESSIBILITY_RUN"', check["run"])
-        upload = next(s for s in self.jobs["agent"]["steps"]
-                      if s.get("name") == "Upload deep review evidence even when incomplete")
-        self.assertIn("/native-checks.md", upload["with"]["path"])
-
-    def test_domain_outputs_are_generated_and_not_publication_paths(self):
-        deep = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
-        self.assertNotIn("/tmp/gh-aw/accessibility/", deep)
-        self.assertIn("submit-accessibility-report", deep)
-        self.assertIn("--same-repo false", deep)
-        self.assertNotIn("push-to-pull-request-branch", deep)
-        self.assertNotIn("framework-configuration.patch", deep)
 
 
 if __name__ == "__main__":

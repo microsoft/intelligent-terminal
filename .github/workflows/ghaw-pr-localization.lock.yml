@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"5ecc330f3079606c1a65f6770b2093b546b163f5a037397c13b12de11105bf20","body_hash":"74c903ab902caf5439980a40291e3f83dfec51300201b86d1b782f6e7f682e2e","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.115"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23","digest":"sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23","digest":"sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23","digest":"sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"mcpscripts","tools":["check-localization","submit-localization-report"]},{"name":"safeoutputs","tools":["deliver_localization_report","noop","report_incomplete"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"20c9b1dde76f17a497c4":{"name":"Architecture and Design","tools":["read","search","execute"]},"4675e862f0b21f061f43":{"name":"Performance","tools":["read","edit","search","execute"]},"7839432133b49117ec09":{"name":"Localization","tools":["read","edit","search","execute","agent"]},"9e3d8e453f2355f28119":{"name":"Globalization","tools":["read","search","execute"]},"ab4cedf4dc9511511fda":{"name":"Security","tools":["read","skill"]},"af3e0ab727f06244fb19":{"name":"Coach","tools":["read","search","session_store_sql","read_agent"]},"c6bad3eaf71302c7853f":{"name":"PR Delivery","tools":["read","search","edit","execute","agent"]},"eb0044084b6d2c7ad289":{"name":"GitHub Agentic Workflows Recursive Self-Improvement"},"f9c737cee41569a70027":{"name":"Accessibility"}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"23f59903d854f704730236fec6a2968ff478660fafd40a105a4cc50b542d6278","body_hash":"d809a947deb8192eaba9dc588b9f017fc532e6b68a2283dc1b533d68f75170bd","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.115"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/router:0.29.23@sha256:a606beb60fca03f05594911f3ada916f7ca4fd0342707c192b94710383dd5b66"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"safeoutputs","tools":["noop","publish_localization_review","report_incomplete"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"20c9b1dde76f17a497c4":{"name":"Architecture and Design","tools":["read","search","execute"]},"4675e862f0b21f061f43":{"name":"Performance","tools":["read","edit","search","execute"]},"7839432133b49117ec09":{"name":"Localization","tools":["read","edit","search","execute","agent"]},"9e3d8e453f2355f28119":{"name":"Globalization","tools":["read","search","execute"]},"ab4cedf4dc9511511fda":{"name":"Security","tools":["read","skill"]},"af3e0ab727f06244fb19":{"name":"Coach","tools":["read","search","session_store_sql","read_agent"]},"c6bad3eaf71302c7853f":{"name":"PR Delivery","tools":["read","search","edit","execute","agent"]},"eb0044084b6d2c7ad289":{"name":"GitHub Agentic Workflows Recursive Self-Improvement"},"f9c737cee41569a70027":{"name":"Accessibility"}}}
 # This file was automatically generated by gh-aw (v1.4.8). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,9 +23,7 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# Detached same-repo worker for full or delta localization review. Dispatched by ghaw-pr-localization-controller.yml.
-#
-# Intent: Use the shared ensure-localization procedure to report localization findings at the exact admitted PR head without editing resources.
+# Read-only full or delta localization review on committed resource snapshots using pre-staged deterministic checks.
 #
 # Resolved workflow manifest:
 #   Imports:
@@ -48,93 +46,47 @@
 #   - github/gh-aw-actions/setup@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
 #
 # Container images used:
-#   - ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709
-#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347
-#   - ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2
 #   - ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343
 #   - ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
+#   - ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709
+#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347
+#   - ghcr.io/github/gh-aw-firewall/router:0.29.23@sha256:a606beb60fca03f05594911f3ada916f7ca4fd0342707c192b94710383dd5b66
+#   - ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2
 
-name: "gh-aw PR review: Localization (worker)"
+name: "gh-aw PR review: Localization"
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       aw_context:
         default: ""
         description: "Agent caller context (Reserved for Agentic Workflows)."
         required: false
         type: string
-      base_ref:
-        description: Pull request base branch
-        required: true
-        type: string
-      ci_run_attempt:
-        description: Successful PR CI attempt
-        required: true
-        type: string
-      ci_run_id:
-        description: Authoritative PR CI run ID
-        required: true
-        type: string
-      comparison_base_sha:
-        description: Controller-resolved merge base for the full PR diff
-        required: true
-        type: string
-      dispatch_id:
-        description: Controller correlation identifier
-        required: true
-        type: string
-      expected_base_sha:
-        description: Observed pull request base tip for metadata only
-        required: true
-        type: string
-      expected_head_sha:
-        description: Immutable pull request head reviewed by the controller
-        required: true
-        type: string
-      head_ref:
-        description: Pull request head branch
-        required: true
-        type: string
-      head_repo:
-        description: Pull request head repository
-        required: true
-        type: string
-      pr_number:
-        description: Pull request number
-        required: true
-        type: string
-      prior_comment_id:
-        description: Numeric prior checkpoint comment ID, for delta only
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT:
         required: false
-        type: string
-      repo:
-        description: Target owner/repository
-        required: true
-        type: string
-      review_base_sha:
-        description: Immutable starting revision for the AI review
-        required: true
-        type: string
-      review_mode:
-        description: Controller-planned full or delta AI review
-        required: true
-        type: string
+      GH_AW_DEFAULT_OTLP_HEADERS:
+        required: false
+      GH_AW_GITHUB_MCP_SERVER_TOKEN:
+        required: false
+      GH_AW_GITHUB_TOKEN:
+        required: false
 
 # Jobs receive only their explicitly declared permissions.
 permissions: {}
 
 concurrency:
-  cancel-in-progress: true
-  group: localization-expert-${{ github.event.inputs.pr_number }}
+  group: "gh-aw-ghaw-pr-localization-${{ github.run_id }}"
+  queue: max
 
-run-name: Ensure Localization ${{ github.event.inputs.dispatch_id }}
+run-name: Localization Review
 
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}
   OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
   GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
   OTEL_SERVICE_NAME: gh-aw.ghaw-pr-localization
-  OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=gh-aw%20PR%20review%3A%20Localization%20%28worker%29,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot'
+  OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=gh-aw%20PR%20review%3A%20Localization,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot'
   OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
   GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}
   GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}
@@ -144,6 +96,14 @@ env:
 jobs:
   activation:
     name: activation
+    needs:
+      - pre_activation
+      - prepare
+    if: >
+      (needs.pre_activation.outputs.activated == 'true' && (github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-localization-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id)) &&
+      (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -151,9 +111,10 @@ jobs:
       contents: read
       id-token: write # Request an OIDC token for authenticated services.
     env:
-      GH_AW_MAX_DAILY_AI_CREDITS: "5000"
+      GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
+      artifact_prefix: ${{ steps.artifact-prefix.outputs.prefix }}
       aw_context: ${{ steps.generate_aw_info.outputs.aw_context }}
       comment_id: ""
       comment_repo: ""
@@ -166,11 +127,16 @@ jobs:
       engine_id: ${{ steps.generate_aw_info.outputs.engine_id }}
       lockdown_check_failed: ${{ steps.generate_aw_info.outputs.lockdown_check_failed == 'true' }}
       model: ${{ steps.generate_aw_info.outputs.model }}
+      model-routing: ${{ steps.resolve-model-routing.outputs.model-routing }}
       oauth_token_check_failed: ${{ steps.check-oauth-tokens.outputs.oauth_token_check_failed == 'true' }}
       setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
       stale_lock_file_failed: ${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}
+      target_checkout_ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}
+      target_ref: ${{ steps.resolve-host-repo.outputs.target_ref }}
+      target_repo: ${{ steps.resolve-host-repo.outputs.target_repo }}
+      target_repo_name: ${{ steps.resolve-host-repo.outputs.target_repo_name }}
     steps:
       - name: Setup Scripts
         id: setup
@@ -178,9 +144,11 @@ jobs:
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
+          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
           safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-localization.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -188,6 +156,38 @@ jobs:
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
+      - name: Resolve host repo for activation checkout
+        id: resolve-host-repo
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          JOB_WORKFLOW_REF: ${{ job.workflow_ref }}
+          JOB_WORKFLOW_FILE_PATH: ${{ job.workflow_file_path }}
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'resolve_host_repo.cjs'));
+            await main();
+      - name: Compute artifact prefix
+        id: artifact-prefix
+        env:
+          GH_AW_ACTIVATION_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/compute_artifact_prefix.sh"
+      - name: Resolve model routing
+        id: resolve-model-routing
+        env:
+          GH_AW_MODEL_ROUTING: ${{ vars.GH_AW_MODEL_AGENT_COPILOT == '' && vars.GH_AW_DEFAULT_MODEL_COPILOT == '' }}
+          GH_AW_MODEL_AGENT_OVERRIDE: ${{ vars.GH_AW_MODEL_AGENT_COPILOT != '' }}
+          GH_AW_DEFAULT_MODEL_OVERRIDE: ${{ vars.GH_AW_DEFAULT_MODEL_COPILOT != '' }}
+          GH_AW_MODEL_AGENT_VARIABLE: GH_AW_MODEL_AGENT_COPILOT
+          GH_AW_DEFAULT_MODEL_VARIABLE: GH_AW_DEFAULT_MODEL_COPILOT
+          GH_AW_MODEL_ROUTING_GOAL: cost
+          GH_AW_MODEL_ROUTING_MODE: auto
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
       - name: Generate agentic run info
         id: generate_aw_info
         env:
@@ -197,7 +197,7 @@ jobs:
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AGENT_VERSION: "1.0.115"
           GH_AW_INFO_CLI_VERSION: "v1.4.8"
-          GH_AW_INFO_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_INFO_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}
           GH_AW_INFO_EXPERIMENTAL: "false"
@@ -210,9 +210,11 @@ jobs:
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
           GH_AW_INFO_ENGINE_HARNESS: "copilot-cli"
-          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"frontmatter"}'
-          GH_AW_INFO_MAX_AI_CREDITS: "1000"
+          GH_AW_INFO_MODEL_CONFIG: '${{ steps.resolve-model-routing.outputs.model-routing == ''true'' && ''{"routing":{"enabled":true,"goal":"cost","mode":"auto"},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"frontmatter"}'' || ''{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"frontmatter"}'' }}'
+          GH_AW_INFO_MAX_AI_CREDITS: "500"
           GH_AW_COMPILED_STRICT: "true"
+          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}
+          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -243,15 +245,15 @@ jobs:
         if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_WORKFLOW_ID: "ghaw-pr-localization"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT: ${{ github.event.inputs.aw_context || '' }}
           GH_AW_HAS_SLASH_COMMAND: "false"
           GH_AW_HAS_LABEL_COMMAND: "false"
           GH_AW_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_MAX_DAILY_AI_CREDITS: "5000"
-          GH_AW_MAX_AI_CREDITS: "1000"
+          GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
+          GH_AW_MAX_AI_CREDITS: "500"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -277,10 +279,19 @@ jobs:
         env:
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+      - name: Print cross-repo setup guidance
+        if: failure() && steps.resolve-host-repo.outputs.target_repo != github.repository
+        run: |
+          echo "::error::COPILOT_GITHUB_TOKEN must be configured in the CALLER repository's secrets."
+          echo "::error::For cross-repo workflow_call, secrets must be set in the repository that triggers the workflow."
+          echo "::error::See: https://github.github.com/gh-aw/patterns/central-repo-ops/#cross-repo-setup"
       - name: Checkout .github and .agents folders
+        if: steps.resolve-host-repo.outputs.target_repo == github.repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ steps.resolve-host-repo.outputs.target_repo }}
+          ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}
           sparse-checkout: |
             .github
             .agents
@@ -312,7 +323,7 @@ jobs:
           GH_AW_COMPILED_VERSION: "v1.4.8"
           GH_AW_HAS_SAFE_OUTPUTS: "true"
           GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: "false"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
         with:
           script: |
             const path = require('path');
@@ -335,26 +346,25 @@ jobs:
             await main(core);
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA: ${{ github.event.inputs.review_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE: ${{ github.event.inputs.review_mode }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE: __GH_AW_DEFERRED_010E89B1401F3DBC__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"author_file\":\".github/workflows/ghaw-pr-localization.md\"}],\"system_item_count\":9,\"author_expressions\":{\"github.event.inputs.comparison_base_sha\":\"GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA\",\"github.event.inputs.expected_base_sha\":\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA\",\"github.event.inputs.expected_head_sha\":\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA\",\"github.event.inputs.pr_number\":\"GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER\",\"github.event.inputs.review_base_sha\":\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA\",\"github.event.inputs.review_mode\":\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"github.run_id\":\"GH_AW_GITHUB_RUN_ID\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"author_file\":\".github/workflows/ghaw-pr-localization.md\"}],\"system_item_count\":9,\"author_expressions\":{\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"github.run_id\":\"GH_AW_GITHUB_RUN_ID\",\"needs.prepare.outputs.comparison_base\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE__\",\"needs.prepare.outputs.head\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD__\",\"needs.prepare.outputs.mode\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_MODE__\",\"needs.prepare.outputs.pr_number\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER__\",\"needs.prepare.outputs.review_base_sha\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA__\"}}"
           GH_AW_PROMPT_CONTENT_0000: |
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: report_incomplete, noop(max:2), deliver_localization_report
+            Tools: report_incomplete, noop(max:2), publish_localization_review
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |
@@ -363,7 +373,7 @@ jobs:
             {{#runtime-import .github/workflows/shared/localization-summary.md}}
           GH_AW_PROMPT_CONTENT_0005: |
             {{#runtime-import .github/workflows/shared/review-evidence.md}}
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_SAFE_OUTPUTS\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_SAFE_OUTPUTS\"]"
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
@@ -378,25 +388,25 @@ jobs:
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.event.inputs.comparison_base_sha":"GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA","github.event.inputs.expected_base_sha":"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA","github.event.inputs.expected_head_sha":"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA","github.event.inputs.pr_number":"GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER","github.event.inputs.review_base_sha":"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA","github.event.inputs.review_mode":"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE","github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID"} });
+            await main({ deferredBindings: {"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE":"__GH_AW_DEFERRED_010E89B1401F3DBC__","GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD":"__GH_AW_DEFERRED_84EF5451EE748036__","GH_AW_NEEDS_PREPARE_OUTPUTS_MODE":"__GH_AW_DEFERRED_0451CBB59CE21B68__","GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER":"__GH_AW_DEFERRED_E3B096180C462119__","GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA":"__GH_AW_DEFERRED_A068C1AE078F8018__"}, authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.prepare.outputs.comparison_base":"__GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE__","needs.prepare.outputs.head":"__GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD__","needs.prepare.outputs.mode":"__GH_AW_NEEDS_PREPARE_OUTPUTS_MODE__","needs.prepare.outputs.pr_number":"__GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER__","needs.prepare.outputs.review_base_sha":"__GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA__"} });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ENGINE_ID: copilot
-          GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA: ${{ github.event.inputs.review_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE: ${{ github.event.inputs.review_mode }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE: __GH_AW_DEFERRED_010E89B1401F3DBC__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\"]"
           GH_AW_SKILL_DIR: .github/skills
           GH_AW_SKILL_EXT: /SKILL.md
           GH_AW_SUB_AGENT_DIR: .github/agents
@@ -419,43 +429,44 @@ jobs:
             // Call the substitution function
             return await substitutePlaceholders({
               file: process.env.GH_AW_PROMPT,
+              deferredBindings: {"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE":"__GH_AW_DEFERRED_010E89B1401F3DBC__","GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD":"__GH_AW_DEFERRED_84EF5451EE748036__","GH_AW_NEEDS_PREPARE_OUTPUTS_MODE":"__GH_AW_DEFERRED_0451CBB59CE21B68__","GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER":"__GH_AW_DEFERRED_E3B096180C462119__","GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA":"__GH_AW_DEFERRED_A068C1AE078F8018__"},
               substitutions: {
-                GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA: process.env.GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA,
-                GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA: process.env.GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA,
-                GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA: process.env.GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA,
-                GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER: process.env.GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER,
-                GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA: process.env.GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA,
-                GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE: process.env.GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE,
                 GH_AW_GITHUB_REPOSITORY: process.env.GH_AW_GITHUB_REPOSITORY,
-                GH_AW_GITHUB_RUN_ID: process.env.GH_AW_GITHUB_RUN_ID
+                GH_AW_GITHUB_RUN_ID: process.env.GH_AW_GITHUB_RUN_ID,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_MODE,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA,
+                GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
               }
             });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA: ${{ github.event.inputs.review_base_sha }}
-          GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE: ${{ github.event.inputs.review_mode }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE: __GH_AW_DEFERRED_010E89B1401F3DBC__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_GITHUB_EVENT_INPUTS_COMPARISON_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_EXPECTED_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_PR_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_BASE_SHA\",\"GH_AW_GITHUB_EVENT_INPUTS_REVIEW_MODE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_PROMPT\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_PROMPT\"]"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
       - name: Validate prompt placeholders
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
         env:
+          GH_AW_DEFERRED_PLACEHOLDERS: __GH_AW_DEFERRED_010E89B1401F3DBC__ __GH_AW_DEFERRED_0451CBB59CE21B68__ __GH_AW_DEFERRED_84EF5451EE748036__ __GH_AW_DEFERRED_A068C1AE078F8018__ __GH_AW_DEFERRED_E3B096180C462119__
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
@@ -499,7 +510,7 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: info
+          name: ${{ steps.artifact-prefix.outputs.prefix }}info
           path: /tmp/gh-aw/aw_info.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
@@ -511,7 +522,7 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: activation
+          name: ${{ steps.artifact-prefix.outputs.prefix }}activation
           include-hidden-files: true
           path: |
             /tmp/gh-aw/aw_info.json
@@ -536,7 +547,8 @@ jobs:
       - activation
       - prepare
     if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+      (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') &&
+      (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -545,7 +557,10 @@ jobs:
       copilot-requests: write # Authenticate requests to the Copilot engine.
       pull-requests: read # Read pull requests and review comments for workflow context.
     cache-mode: read
-    timeout-minutes: 60
+    concurrency:
+      group: "gh-aw-copilot-ghaw-pr-localization"
+      queue: max
+    timeout-minutes: 35
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -570,6 +585,7 @@ jobs:
       ai_credits_rate_limit_error: ${{ steps.parse-mcp-gateway.outputs.ai_credits_rate_limit_error || 'false' }}
       aic: ${{ steps.parse-token-usage.outputs.aic }}
       ambient_context: ${{ steps.parse-token-usage.outputs.ambient_context }}
+      artifact_prefix: ${{ needs.activation.outputs.artifact_prefix }}
       has_patch: ${{ steps.collect_output.outputs.has_patch }}
       http_400_response_error: ${{ steps.detect-agent-errors.outputs.http_400_response_error || 'false' }}
       inference_access_error: ${{ steps.detect-agent-errors.outputs.inference_access_error || 'false' }}
@@ -578,9 +594,11 @@ jobs:
       mcp_policy_error: ${{ steps.detect-agent-errors.outputs.mcp_policy_error || 'false' }}
       missing_model_pricing_error: ${{ steps.detect-agent-errors.outputs.missing_model_pricing_error || 'false' }}
       missing_model_pricing_model_name: ${{ steps.detect-agent-errors.outputs.missing_model_pricing_model_name || '' }}
-      model: ${{ needs.activation.outputs.model }}
+      model: ${{ steps.parse-token-usage.outputs.model || needs.activation.outputs.model }}
+      model_effort: ${{ steps.parse-token-usage.outputs.model_effort }}
       model_endpoint_mismatch_error: ${{ steps.detect-agent-errors.outputs.model_endpoint_mismatch_error || 'false' }}
       model_not_supported_error: ${{ steps.detect-agent-errors.outputs.model_not_supported_error || 'false' }}
+      model_routing_status: ${{ steps.parse-token-usage.outputs.model_routing_status }}
       output: ${{ steps.collect_output.outputs.output }}
       output_types: ${{ steps.collect_output.outputs.output_types }}
       setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
@@ -598,7 +616,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-localization.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -626,18 +644,12 @@ jobs:
         with:
           persist-credentials: false
           ref: "${{ github.workflow_sha }}"
-          fetch-depth: 0
       - name: Initialize agent execution evidence
         run: |
           mkdir -p "/tmp/gh-aw"
           evidence_tmp="/tmp/gh-aw/agent_execution.json.tmp"
           printf '{"version":1,"component":"agent","run_id":%s,"run_attempt":%s,"state":"not_started"}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$evidence_tmp"
           mv "$evidence_tmp" "/tmp/gh-aw/agent_execution.json"
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -647,8 +659,39 @@ jobs:
       - name: Download activation artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: activation
+          name: ${{ needs.activation.outputs.artifact_prefix }}activation
           path: /tmp/gh-aw
+      - name: Resolve deferred prompt expressions
+        id: resolve_deferred_prompt
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
+          GH_AW_DEFERRED_010E89B1401F3DBC: ${{ needs.prepare.outputs.comparison_base }}
+          GH_AW_DEFERRED_0451CBB59CE21B68: ${{ needs.prepare.outputs.mode }}
+          GH_AW_DEFERRED_84EF5451EE748036: ${{ needs.prepare.outputs.head }}
+          GH_AW_DEFERRED_A068C1AE078F8018: ${{ needs.prepare.outputs.review_base_sha }}
+          GH_AW_DEFERRED_E3B096180C462119: ${{ needs.prepare.outputs.pr_number }}
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+
+            const substitutePlaceholders = require(path.join(actionsDir, 'substitute_placeholders.cjs'));
+
+            // Call the substitution function
+            return await substitutePlaceholders({
+              file: process.env.GH_AW_PROMPT,
+              inlineArtifacts: [{"directory":".github/agents","extension":".agent.md"},{"directory":".github/skills","extension":"/SKILL.md"}],
+              substitutions: {
+                GH_AW_DEFERRED_010E89B1401F3DBC: process.env.GH_AW_DEFERRED_010E89B1401F3DBC,
+                GH_AW_DEFERRED_0451CBB59CE21B68: process.env.GH_AW_DEFERRED_0451CBB59CE21B68,
+                GH_AW_DEFERRED_84EF5451EE748036: process.env.GH_AW_DEFERRED_84EF5451EE748036,
+                GH_AW_DEFERRED_A068C1AE078F8018: process.env.GH_AW_DEFERRED_A068C1AE078F8018,
+                GH_AW_DEFERRED_E3B096180C462119: process.env.GH_AW_DEFERRED_E3B096180C462119
+              }
+            });
       - name: Configure Git credentials
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
@@ -672,49 +715,28 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
-      - name: Prepare localization report directory
-        run: |
-          $ErrorActionPreference = 'Stop'
-          [IO.Directory]::CreateDirectory('/tmp/gh-aw/agent') | Out-Null
-        shell: pwsh
-      - name: Check out CI admission policy separately from candidate resources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: .localization-ci-${{ github.run_id }}-${{ github.run_attempt }}
-          persist-credentials: false
-          ref: ${{ github.workflow_sha }}
-          sparse-checkout: |
-            .github/skills/pr-security/scripts
-            .github/scripts/shared
       - env:
+          COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
+          EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
           GH_TOKEN: ${{ github.token }}
-        name: Revalidate the CI attempt before allowing inference
+        name: Recheck admitted CI attempt and stage CI scope receipt
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          script: "const { pathToFileURL } = require('node:url');\nconst { rmSync } = require('node:fs');\nconst policy = `${process.env.GITHUB_WORKSPACE}/.localization-ci-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;\nconst { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/scripts/shared/pr-review-admission.mjs`));\nconst input = context.payload.inputs;\nconst pull = { number: Number(input.pr_number),\n  head: { sha: input.expected_head_sha, ref: input.head_ref }, base: { sha: input.expected_base_sha } };\nconst source = { id: Number(input.ci_run_id), run_attempt: Number(input.ci_run_attempt),\n  head_sha: input.expected_head_sha, head_branch: input.head_ref };\nconst admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA, { pull, source });\nif (!admitted)\n  throw Error('Localization requires successful PR CI for the live PR head and admitted attempt.');\nconst aw = JSON.parse(input.aw_context || '{}');\nconst repo = `${context.repo.owner}/${context.repo.repo}`;\nif (input.repo !== repo || input.head_repo !== repo || input.base_ref !== admitted.pr.base.ref ||\n    aw.item_type !== 'pull_request' || aw.item_number !== pull.number || aw.repo !== repo ||\n    aw.head_sha !== pull.head.sha || aw.base_sha !== pull.base.sha ||\n    aw.comparison_base_sha !== input.comparison_base_sha)\n  throw Error('Localization dispatch context differs from the admitted PR.');\nconst { stageSourceReviewEvidence } = await import(pathToFileURL(\n  `${policy}/.github/scripts/shared/source-review-evidence.mjs`));\nawait stageSourceReviewEvidence(github, context.repo, admitted, input.comparison_base_sha,\n  'localization', `${process.env.RUNNER_TEMP}/localization-review/ci-scope.json`);\nrmSync(policy, { recursive: true, force: true });\n"
+          script: "const { pathToFileURL } = require('node:url');\nconst shared = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/`);\nconst { admitSourceReview } = await import(new URL('pr-review-admission.mjs', shared));\nconst admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,\n  { pull: JSON.parse(process.env.EXPECTED_PULL) });\nif (!admitted)\n  throw Error('Localization requires successful PR CI for the live PR head and admitted attempt.');\nconst { stageSourceReviewEvidence } = await import(new URL('source-review-evidence.mjs', shared));\nawait stageSourceReviewEvidence(github, context.repo, admitted, process.env.COMPARISON_BASE,\n  'localization', `${process.env.RUNNER_TEMP}/localization-review/ci-scope.json`);\n"
       - env:
-          COMPARISON_BASE: ${{ github.event.inputs.comparison_base_sha }}
+          COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          REVIEW_BASE: ${{ github.event.inputs.review_base_sha }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head }}
+          PRIOR_COMMENT_ID: ${{ needs.prepare.outputs.prior_comment_id }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
+          REVIEW_BASE: ${{ needs.prepare.outputs.review_base_sha }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
-        name: Bind trusted Localization reviewer and original patches
-        run: "set -euo pipefail\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1\nfor sha in \"$WORKFLOW_SHA\" \"$REVIEW_BASE\" \"$COMPARISON_BASE\" \"$HEAD_SHA\"; do\n  [[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\ndone\n[[ \"$(git rev-parse HEAD)\" == \"$WORKFLOW_SHA\" ]]\n[[ \"$PR_NUMBER\" =~ ^[1-9][0-9]*$ ]]\n\n# Fetch objects only. An updated PR must not substitute a different head.\ngit -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\\n  fetch --no-tags --no-recurse-submodules --refmap= origin \"refs/pull/$PR_NUMBER/head\"\nfetched_head=\"$(git rev-parse --verify 'FETCH_HEAD^{commit}')\"\nif [[ \"$fetched_head\" != \"$HEAD_SHA\" ]]; then\n  echo 'The fetched PR head no longer matches the admitted localization revision.' >&2\n  exit 1\nfi\nfor base in \"$REVIEW_BASE\" \"$COMPARISON_BASE\"; do\n  [[ \"$(git rev-parse --verify \"$base^{commit}\")\" == \"$base\" ]]\n  git merge-base --is-ancestor \"$base\" \"$HEAD_SHA\"\ndone\n\n# Use the reusable role as trusted prompt text, not as a registered\n# agent with standalone repair or delegation capabilities.\n[[ ! -e .agents/agents && ! -L .agents/agents ]]\n[[ -d .github && ! -L .github ]]\nrm -rf -- .github/agents\nmkdir -- .github/agents\n\nevidence=\"$RUNNER_TEMP/localization-review\"\nmkdir -p \"$evidence\"\ngit show \"$WORKFLOW_SHA:.github/agents/localization.agent.md\" > \"$evidence/ROLE.md\"\ngit show \"$WORKFLOW_SHA:.github/skills/ensure-localization/SKILL.md\" > \"$evidence/SKILL.md\"\ngit show \"$WORKFLOW_SHA:.github/skills/ensure-localization/scripts/localization_checks.ps1\" > \"$evidence/localization_checks.ps1\"\ngit show \"$WORKFLOW_SHA:.github/scripts/ghaw-pr-localization/Invoke-LocalizationReviewChecks.ps1\" > \"$evidence/Invoke-LocalizationReviewChecks.ps1\"\nresources=(':(glob)src/cascadia/**/Resources/**/*.resw' ':(glob)tools/wta/locales/**/*.yml' ':(glob)tools/wta/locales/**/*.yaml')\ngit --no-pager diff --no-ext-diff --no-textconv --no-color --unified=3 \\\n  \"$REVIEW_BASE\" \"$HEAD_SHA\" -- \"${resources[@]}\" > \"$evidence/review.patch\"\ngit --no-pager diff --no-ext-diff --no-textconv --no-color --unified=3 \\\n  \"$COMPARISON_BASE\" \"$HEAD_SHA\" -- \"${resources[@]}\" > \"$evidence/comparison.patch\"\n"
+        name: Stage trusted Localization role, skill, patches, and deterministic checks
+        run: "set -euo pipefail\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1\nfor sha in \"$WORKFLOW_SHA\" \"$REVIEW_BASE\" \"$COMPARISON_BASE\" \"$HEAD_SHA\"; do\n  [[ \"$sha\" =~ ^[0-9a-f]{40}$ ]]\ndone\n[[ \"$(git rev-parse HEAD)\" == \"$WORKFLOW_SHA\" ]]\ngit -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\\n  fetch --no-tags --no-recurse-submodules origin \"$REVIEW_BASE\" \"$COMPARISON_BASE\" \"$HEAD_SHA\"\n\n# Use the reusable role as trusted prompt text, not as a callable repair profile.\n[[ ! -e .agents/agents && ! -L .agents/agents ]]\n[[ -d .github && ! -L .github ]]\nrm -rf -- .github/agents\nmkdir -- .github/agents\n\nevidence=\"$RUNNER_TEMP/localization-review\"\nmkdir -p \"$evidence/base\" \"$evidence/head\"\ngit show \"$WORKFLOW_SHA:.github/agents/localization.agent.md\" > \"$evidence/ROLE.md\"\ngit show \"$WORKFLOW_SHA:.github/skills/ensure-localization/SKILL.md\" > \"$evidence/SKILL.md\"\nresources=(':(glob)src/cascadia/**/Resources/**/*.resw' ':(glob)tools/wta/locales/**/*.yml' ':(glob)tools/wta/locales/**/*.yaml')\ngit --no-pager diff --no-ext-diff --no-textconv --no-color --unified=3 \\\n  \"$REVIEW_BASE\" \"$HEAD_SHA\" -- \"${resources[@]}\" > \"$evidence/review.patch\"\ngit --no-pager diff --no-ext-diff --no-textconv --no-color --unified=3 \\\n  \"$COMPARISON_BASE\" \"$HEAD_SHA\" -- \"${resources[@]}\" > \"$evidence/comparison.patch\"\nif [[ \"${PRIOR_COMMENT_ID:-}\" =~ ^[1-9][0-9]*$ ]]; then\n  gh api \"repos/$GITHUB_REPOSITORY/issues/comments/$PRIOR_COMMENT_ID\" --jq .body > \"$evidence/prior-review.md\"\nfi\n\n# Run deterministic localization_checks.ps1 checks on committed snapshots and write JSON into the read-only mount.\npwsh -NoProfile -NonInteractive -File .github/scripts/ghaw-pr-localization/verify-localization.ps1 \\\n  -ComparisonBase \"$COMPARISON_BASE\" -ExpectedHead \"$HEAD_SHA\" \\\n  -SnapshotDirectory \"$RUNNER_TEMP/localization-snapshots\" \\\n  -OutputJson \"$evidence/deterministic-checks.json\"\n\n# Materialize base and head resource snapshots without checking out candidate code.\nexport GIT_INDEX_FILE=\"$RUNNER_TEMP/localization-review.index\"\nfor revision in base head; do\n  sha=\"$COMPARISON_BASE\"\n  if [[ \"$revision\" == head ]]; then sha=\"$HEAD_SHA\"; fi\n  git read-tree \"$sha\"\n  git -c core.symlinks=false checkout-index --all --prefix=\"$evidence/$revision/\"\ndone\n"
         shell: bash
-      - env:
-          COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
-          PRIOR_COMMENT_ID: ${{ github.event.inputs.prior_comment_id }}
-          PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          REVIEW_BASE_SHA: ${{ github.event.inputs.review_base_sha }}
-        if: github.event.inputs.review_mode == 'delta'
-        name: Fetch prior localization review as evidence
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: "const fs = require('node:fs');\nconst id = Number(process.env.PRIOR_COMMENT_ID);\nif (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid prior localization comment ID.');\nconst comment = (await github.rest.issues.getComment({ ...context.repo, comment_id: id })).data;\nconst expectedIssue = `${process.env.GITHUB_API_URL}/repos/${context.repo.owner}/${context.repo.repo}/issues/${process.env.PR_NUMBER}`;\nconst header = [\n  '<!-- ensure-localization -->',\n  `<!-- reviewed-head: ${process.env.REVIEW_BASE_SHA} -->`,\n  `<!-- comparison-base: ${process.env.COMPARISON_BASE_SHA} -->`,\n  '<!-- review-state: complete -->'\n].join('\\n');\nconst lines = typeof comment.body === 'string' ? comment.body.split(/\\r?\\n/, 5) : [];\nif (comment.issue_url !== expectedIssue || comment.user?.login !== 'github-actions[bot]' ||\n    lines.slice(0, 4).join('\\n') !== header ||\n    !/^<!-- gh-aw-review-run: [1-9][0-9]*:[1-9][0-9]* -->$/.test(lines[4] ?? '')) {\n  throw new Error('Prior localization checkpoint changed or does not belong to this PR.');\n}\nfs.mkdirSync('/tmp/gh-aw/agent', { recursive: true });\nfs.writeFileSync('/tmp/gh-aw/agent/localization-prior-review.md', comment.body, { flag: 'wx' });"
 
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347 ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2 ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347 ghcr.io/github/gh-aw-firewall/router:0.29.23@sha256:a606beb60fca03f05594911f3ada916f7ca4fd0342707c192b94710383dd5b66 ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
@@ -725,7 +747,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"deliver-localization-report\":{\"description\":\"Deliver one completed localization Markdown report to the controller, whether clean or actionable. Does not publish to the PR.\",\"inputs\":{\"markdown\":{\"default\":null,\"description\":\"Completed Markdown review at the exact PR head.\",\"required\":true,\"type\":\"string\"}},\"supports_dependencies\":false},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"publish_localization_review\":{\"description\":\"Deliver one completed Localization Markdown report, whether clean or actionable.\",\"inputs\":{\"markdown\":{\"default\":null,\"description\":\"Completed Markdown review at the exact PR head.\",\"required\":true,\"type\":\"string\"}},\"supports_dependencies\":false},\"report_incomplete\":{\"max\":1}}"
         with:
           script: |
             const path = require('path');
@@ -742,7 +764,7 @@ jobs:
               "repo_params": {},
               "dynamic_tools": [
                 {
-                  "description": "Deliver one completed localization Markdown report to the controller, whether clean or actionable. Does not publish to the PR.",
+                  "description": "Deliver one completed Localization Markdown report, whether clean or actionable.",
                   "inputSchema": {
                     "additionalProperties": false,
                     "properties": {
@@ -756,7 +778,7 @@ jobs:
                     ],
                     "type": "object"
                   },
-                  "name": "deliver_localization_report"
+                  "name": "publish_localization_review"
                 }
               ]
             }
@@ -799,160 +821,10 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'generate_safe_outputs_tools.cjs'));
             await main();
-      - name: Write MCP Scripts Config
-        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.
-        run: |
-          mkdir -p "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs"
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/tools.json" << 'GH_AW_MCP_SCRIPTS_TOOLS_5e7d8474dbb5cc76_EOF'
-          {
-            "serverName": "mcpscripts",
-            "version": "1.0.0",
-            "logDir": "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs",
-            "tools": [
-              {
-                "name": "check-localization",
-                "description": "Run a bounded batch of checks or read selected resource keys from immutable PR snapshots.",
-                "inputSchema": {
-                  "properties": {
-                    "requests_json": {
-                      "description": "",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "requests_json"
-                  ],
-                  "type": "object"
-                },
-                "handler": "check-localization.cjs",
-                "env": {
-                  "LOCALIZATION_COMPARISON_BASE": "GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_COMPARISON_BASE",
-                  "LOCALIZATION_HEAD": "GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_HEAD",
-                  "LOCALIZATION_REVIEW_BASE": "GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_REVIEW_BASE"
-                },
-                "timeout": 60
-              },
-              {
-                "name": "submit-localization-report",
-                "description": "Write the bounded localization Markdown report, not any source or resource file.",
-                "inputSchema": {
-                  "properties": {
-                    "markdown": {
-                      "description": "",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "markdown"
-                  ],
-                  "type": "object"
-                },
-                "handler": "submit-localization-report.cjs",
-                "timeout": 60
-              }
-            ]
-          }
-          GH_AW_MCP_SCRIPTS_TOOLS_5e7d8474dbb5cc76_EOF
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs" << 'GH_AW_MCP_SCRIPTS_SERVER_7f1d774b71e7cfe7_EOF'
-            const path = require("path");
-            const { startHttpServer } = require("./mcp_scripts_mcp_server_http.cjs");
-            const configPath = path.join(__dirname, "tools.json");
-            const port = parseInt(process.env.GH_AW_MCP_SCRIPTS_PORT || "3000", 10);
-            const apiKey = process.env.GH_AW_MCP_SCRIPTS_API_KEY;
-            startHttpServer(configPath, {
-              port: port,
-              apiKey: apiKey,
-              stateless: true,
-              logDir: "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs"
-            }).catch(error => {
-              console.error("Failed to start mcp-scripts HTTP server:", error);
-              process.exit(1);
-            });
-          GH_AW_MCP_SCRIPTS_SERVER_7f1d774b71e7cfe7_EOF
-          chmod +x "${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs"
-
-      - name: Write MCP Scripts Tool Files
-        run: |
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/check-localization.cjs" << 'GH_AW_MCP_SCRIPTS_JS_CHECK-LOCALIZATION_f2b81ca71e58e61e_EOF'
-            async function execute(inputs) {
-              const { requests_json } = inputs || {};
-              const { execFileSync } = await import('node:child_process');
-              if (typeof requests_json !== 'string' || Buffer.byteLength(requests_json) > 65536) {
-                throw Error('Expected a bounded JSON batch.');
-              }
-              const root = `${process.env.RUNNER_TEMP}/localization-review`;
-              const output = execFileSync('pwsh', [
-                '-NoProfile', '-NonInteractive', '-File', `${root}/Invoke-LocalizationReviewChecks.ps1`
-              ], {
-                input: requests_json, encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024,
-                env: {
-                  ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_NO_REPLACE_OBJECTS: '1'
-                }
-              });
-              return JSON.parse(output);
-            }
-            module.exports = { execute };
-            if (require.main === module) {
-              require("./mcp-scripts-runner.cjs")(execute);
-            }
-          GH_AW_MCP_SCRIPTS_JS_CHECK-LOCALIZATION_f2b81ca71e58e61e_EOF
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/submit-localization-report.cjs" << 'GH_AW_MCP_SCRIPTS_JS_SUBMIT-LOCALIZATION-REPORT_535523c4f845083e_EOF'
-            async function execute(inputs) {
-              const { markdown } = inputs || {};
-              const { writeFileSync } = await import('node:fs');
-              if (!markdown?.trim() || Buffer.byteLength(markdown) > 65536) {
-                throw Error('Expected non-empty localization Markdown at most 64 KiB.');
-              }
-              writeFileSync('/tmp/gh-aw/agent/localization-summary.md', markdown, { flag: 'wx' });
-              return 'Localization report written.';
-            }
-            module.exports = { execute };
-            if (require.main === module) {
-              require("./mcp-scripts-runner.cjs")(execute);
-            }
-          GH_AW_MCP_SCRIPTS_JS_SUBMIT-LOCALIZATION-REPORT_535523c4f845083e_EOF
-
-      - name: Generate MCP Scripts Server Config
-        id: mcp-scripts-config
-        run: |
-          # Generate a secure random API key (360 bits of entropy, 40+ chars)
-          # Mask immediately to prevent timing vulnerabilities
-          API_KEY=$(openssl rand -base64 45 | tr -d '/+=')
-          echo "::add-mask::${API_KEY}"
-
-          PORT=3000
-
-          # Set outputs for next steps
-          {
-            echo "mcp_scripts_api_key=${API_KEY}"
-            echo "mcp_scripts_port=${PORT}"
-          } >> "$GITHUB_OUTPUT"
-
-          echo "MCP Scripts server will run on port ${PORT}"
-
-      - name: Start MCP Scripts HTTP Server
-        id: mcp-scripts-start
-        env:
-          DEBUG: ${{ env.DEBUG || runner.debug == '1' && '*' || '' }}
-          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}
-          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_api_key }}
-          GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_COMPARISON_BASE: ${{ github.event.inputs.comparison_base_sha }}
-          GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_HEAD: ${{ github.event.inputs.expected_head_sha }}
-          GH_AW_MCP_SCRIPTS_ENV_18_CHECK_LOCALIZATION_LOCALIZATION_REVIEW_BASE: ${{ github.event.inputs.review_base_sha }}
-        run: |
-          # Environment variables are set above to prevent template injection
-          export DEBUG
-          export GH_AW_MCP_SCRIPTS_PORT
-          export GH_AW_MCP_SCRIPTS_API_KEY
-
-          bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
-
       - name: Start MCP Gateway
         id: start-mcp-gateway
         env:
           DEBUG: ${{ env.DEBUG || runner.debug == '1' && '*' || '' }}
-          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-start.outputs.api_key }}
-          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-start.outputs.port }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
           GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
@@ -993,20 +865,13 @@ jobs:
           MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')
           MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')
           source "${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh"
-          export MCP_GATEWAY_DOCKER_COMMAND='docker run -i --rm --network bridge -p 127.0.0.1:'"${MCP_GATEWAY_PORT}"':'"${MCP_GATEWAY_PORT}"' --name awmg-mcpg --add-host host.docker.internal:host-gateway --user '"${MCP_GATEWAY_UID}"':'"${MCP_GATEWAY_GID}"' --group-add '"${DOCKER_SOCK_GID}"' -v '"${DOCKER_SOCK_PATH}"':/var/run/docker.sock -e MCP_GATEWAY_PORT -e MCP_GATEWAY_DOMAIN -e MCP_GATEWAY_AGENT_ID -e MCP_GATEWAY_PAYLOAD_DIR -e MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD -e DOCKER_HOST=unix:///var/run/docker.sock -e DEBUG -e MCP_GATEWAY_LOG_DIR -e GH_AW_MCP_LOG_DIR -e GH_AW_SAFE_OUTPUTS -e GH_AW_SAFE_OUTPUTS_CONFIG_PATH -e GH_AW_SAFE_OUTPUTS_TOOLS_PATH -e GH_AW_TARGET_REPO_SLUG -e GH_AW_PR_HEAD_BASE_BRANCH -e GH_AW_PR_HEAD_BASE_SHA -e GH_AW_PR_HEAD_BASE_REPO -e GH_AW_PR_HEAD_BASE_PR_NUMBER -e GH_AW_PR_HEAD_BASE_REF -e GH_AW_PR_HEAD_REPO -e GH_AW_POLICY_ALLOW_CREATE_PULL_REQUEST -e GH_AW_OBJECT_PACK_MAX_BYTES -e GH_AW_OBJECT_PACK_MAX_OBJECTS -e GH_AW_OBJECT_PACK_TIMEOUT_MS -e GH_AW_OBJECT_PACK_FETCH_DEPTHS -e GH_AW_ASSETS_BRANCH -e GH_AW_ASSETS_MAX_SIZE_KB -e GH_AW_ASSETS_ALLOWED_EXTS -e DEFAULT_BRANCH -e GITHUB_MCP_SERVER_TOKEN -e GITHUB_MCP_GUARD_MIN_INTEGRITY -e GITHUB_MCP_GUARD_REPOS -e GH_AW_SINK_VISIBILITY -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL -e GITHUB_SHA -e GITHUB_WORKSPACE -e GITHUB_TOKEN -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER -e GITHUB_RUN_ATTEMPT -e GITHUB_JOB -e GITHUB_ACTION -e GITHUB_EVENT_NAME -e GITHUB_EVENT_PATH -e GITHUB_ACTOR -e GITHUB_ACTOR_ID -e GITHUB_TRIGGERING_ACTOR -e GITHUB_WORKFLOW -e GITHUB_WORKFLOW_REF -e GITHUB_WORKFLOW_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e GITHUB_REF_TYPE -e GITHUB_HEAD_REF -e GITHUB_BASE_REF -e RUNNER_TEMP -e RUNNER_TOOL_CACHE -e MCP_GATEWAY_ALLOWED_MOUNT_ROOTS -e GH_AW_MCP_SCRIPTS_PORT -e GH_AW_MCP_SCRIPTS_API_KEY -e GITHUB_AW_OTEL_TRACE_ID -e GITHUB_AW_OTEL_PARENT_SPAN_ID -e OTEL_EXPORTER_OTLP_HEADERS -v /tmp/gh-aw/mcp-payloads:/tmp/gh-aw/mcp-payloads:rw -v /opt:/opt:ro -v /tmp:/tmp:rw -v '"${GITHUB_WORKSPACE}"':'"${GITHUB_WORKSPACE}"':rw -v '"${RUNNER_TEMP}"'/gh-aw/safeoutputs:'"${RUNNER_TEMP}"'/gh-aw/safeoutputs:rw ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343'
+          export MCP_GATEWAY_DOCKER_COMMAND='docker run -i --rm --network bridge -p 127.0.0.1:'"${MCP_GATEWAY_PORT}"':'"${MCP_GATEWAY_PORT}"' --name awmg-mcpg --add-host host.docker.internal:host-gateway --user '"${MCP_GATEWAY_UID}"':'"${MCP_GATEWAY_GID}"' --group-add '"${DOCKER_SOCK_GID}"' -v '"${DOCKER_SOCK_PATH}"':/var/run/docker.sock -e MCP_GATEWAY_PORT -e MCP_GATEWAY_DOMAIN -e MCP_GATEWAY_AGENT_ID -e MCP_GATEWAY_PAYLOAD_DIR -e MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD -e DOCKER_HOST=unix:///var/run/docker.sock -e DEBUG -e MCP_GATEWAY_LOG_DIR -e GH_AW_MCP_LOG_DIR -e GH_AW_SAFE_OUTPUTS -e GH_AW_SAFE_OUTPUTS_CONFIG_PATH -e GH_AW_SAFE_OUTPUTS_TOOLS_PATH -e GH_AW_TARGET_REPO_SLUG -e GH_AW_PR_HEAD_BASE_BRANCH -e GH_AW_PR_HEAD_BASE_SHA -e GH_AW_PR_HEAD_BASE_REPO -e GH_AW_PR_HEAD_BASE_PR_NUMBER -e GH_AW_PR_HEAD_BASE_REF -e GH_AW_PR_HEAD_REPO -e GH_AW_POLICY_ALLOW_CREATE_PULL_REQUEST -e GH_AW_OBJECT_PACK_MAX_BYTES -e GH_AW_OBJECT_PACK_MAX_OBJECTS -e GH_AW_OBJECT_PACK_TIMEOUT_MS -e GH_AW_OBJECT_PACK_FETCH_DEPTHS -e GH_AW_ASSETS_BRANCH -e GH_AW_ASSETS_MAX_SIZE_KB -e GH_AW_ASSETS_ALLOWED_EXTS -e DEFAULT_BRANCH -e GITHUB_MCP_SERVER_TOKEN -e GITHUB_MCP_GUARD_MIN_INTEGRITY -e GITHUB_MCP_GUARD_REPOS -e GH_AW_SINK_VISIBILITY -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL -e GITHUB_SHA -e GITHUB_WORKSPACE -e GITHUB_TOKEN -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER -e GITHUB_RUN_ATTEMPT -e GITHUB_JOB -e GITHUB_ACTION -e GITHUB_EVENT_NAME -e GITHUB_EVENT_PATH -e GITHUB_ACTOR -e GITHUB_ACTOR_ID -e GITHUB_TRIGGERING_ACTOR -e GITHUB_WORKFLOW -e GITHUB_WORKFLOW_REF -e GITHUB_WORKFLOW_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e GITHUB_REF_TYPE -e GITHUB_HEAD_REF -e GITHUB_BASE_REF -e RUNNER_TEMP -e RUNNER_TOOL_CACHE -e MCP_GATEWAY_ALLOWED_MOUNT_ROOTS -e GITHUB_AW_OTEL_TRACE_ID -e GITHUB_AW_OTEL_PARENT_SPAN_ID -e OTEL_EXPORTER_OTLP_HEADERS -v /tmp/gh-aw/mcp-payloads:/tmp/gh-aw/mcp-payloads:rw -v /opt:/opt:ro -v /tmp:/tmp:rw -v '"${GITHUB_WORKSPACE}"':'"${GITHUB_WORKSPACE}"':rw -v '"${RUNNER_TEMP}"'/gh-aw/safeoutputs:'"${RUNNER_TEMP}"'/gh-aw/safeoutputs:rw ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343'
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_6ddd4a1ff2e66753_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_a22b723aecd0b973_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
-              "mcpscripts": {
-                "type": "http",
-                "url": "http://host.docker.internal:$GH_AW_MCP_SCRIPTS_PORT",
-                "headers": {
-                  "Authorization": "\${GH_AW_MCP_SCRIPTS_API_KEY}"
-                }
-              },
               "safeoutputs": {
                 "type": "stdio",
                 "container": "ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f",
@@ -1059,7 +924,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_6ddd4a1ff2e66753_EOF
+          GH_AW_MCP_CONFIG_a22b723aecd0b973_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
@@ -1084,12 +949,18 @@ jobs:
         id: pre_agent_audit
         continue-on-error: true
         run: bash "${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh"
+      - name: Prepare model-routing conversation
+        if: needs.activation.outputs.model-routing == 'true'
+        env:
+          GH_AW_ROUTING_PROMPT: /tmp/gh-aw/aw-prompts/user.txt
+          GH_AW_ROUTING_PROMPT_FALLBACK: /tmp/gh-aw/aw-prompts/prompt.txt
+          GH_AW_ROUTING_CONVERSATION_FILE: /tmp/gh-aw/routing-conversation.json
+        run: node -e "const fs=require('node:fs'); const path=require('node:path'); const readPrompt=file=>{try{return fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')return '';throw error;}}; let prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT); if (!prompt.trim()) prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT_FALLBACK); if (!prompt.trim()) throw new Error('Rendered workflow prompt is empty; cannot route this task'); const destination=process.env.GH_AW_ROUTING_CONVERSATION_FILE; fs.mkdirSync(path.dirname(destination),{recursive:true,mode:0o700}); fs.writeFileSync(destination,JSON.stringify([{role:'user',parts:[{text:prompt}]}]),{mode:0o600});"
       - name: Execute GitHub Copilot CLI
         id: agentic_execution
         # Copilot CLI tool arguments (sorted):
-        # --allow-tool mcpscripts
         # --allow-tool safeoutputs
-        timeout-minutes: 45
+        timeout-minutes: 30
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt
@@ -1116,9 +987,9 @@ jobs:
           export GH_AW_NODE_BIN
           export COPILOT_API_KEY="$COPILOT_DUMMY_BYOK"
           (umask 177 && touch /tmp/gh-aw/agent-stdio.log)
-          GH_AW_MAX_AI_CREDITS="1000"
+          GH_AW_MAX_AI_CREDITS="500"
           if [[ ! "$GH_AW_MAX_AI_CREDITS" =~ ^(-1|[0-9]+)$ ]]; then
-            GH_AW_MAX_AI_CREDITS="1000"
+            GH_AW_MAX_AI_CREDITS="500"
           fi
           if [[ "${GH_AW_ADMISSION_RESULT:-}" == "admitted" && -z "${GH_AW_ADMISSION_MAX_AI_CREDITS:-}" ]]; then
             echo "ERR_ADMISSION: Missing required runtime admission allowance." >&2
@@ -1136,7 +1007,11 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"learn.microsoft.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"agentTimeout\":45},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          if [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"experimental\":{\"modelRouting\":true},\"network\":{\"allowDomains\":[\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"learn.microsoft.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]},\"routing\":{\"objective\":{\"goal\":\"cost\",\"mode\":\"auto\"},\"task\":{\"conversationFile\":\"/tmp/gh-aw/routing-conversation.json\"},\"endpoints\":[\"/responses\",\"/chat/completions\"],\"supportedEfforts\":[\"none\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]}},\"container\":{\"agentTimeout\":30,\"images\":{\"agent\":\"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709\",\"apiProxy\":\"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347\",\"cliProxy\":\"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.23@sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"router\":\"ghcr.io/github/gh-aw-firewall/router:0.29.23@sha256:a606beb60fca03f05594911f3ada916f7ca4fd0342707c192b94710383dd5b66\",\"squid\":\"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2\"}},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          else
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"learn.microsoft.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"agentTimeout\":30},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          fi
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -1166,19 +1041,23 @@ jobs:
           GH_AW_AWF_ATTEMPT_LOG_NAME=copilot \
           bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" -- \
             awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env COPILOT_GITHUB_TOKEN --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --mount "${{ runner.temp }}/localization-review:/tmp/gh-aw/localization-review:ro" --log-level info --session-state-dir /tmp/gh-aw/sandbox/agent/session-state --skip-pull \
-            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --add-dir /tmp/gh-aw/ --log-level all --log-dir /tmp/gh-aw/sandbox/agent/logs/ --disable-builtin-mcps --no-ask-user --allow-tool mcpscripts --allow-tool safeoutputs --deny-tool workflow --add-dir "${GITHUB_WORKSPACE}" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
+            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --add-dir /tmp/gh-aw/ --log-level all --log-dir /tmp/gh-aw/sandbox/agent/logs/ --disable-builtin-mcps --no-ask-user --allow-tool safeoutputs --deny-tool workflow --no-custom-instructions --add-dir "${GITHUB_WORKSPACE}" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
         env:
           AWF_REFLECT_ENABLED: 1
           COPILOT_AGENT_RUNNER_TYPE: STANDALONE
           COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}
+          COPILOT_MODEL: ${{ needs.activation.outputs.model-routing != 'true' && (vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto') || '' }}
+          GH_AW_HARNESS_MAX_RETRIES: 0
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
+          GH_AW_MODEL_ROUTING: ${{ needs.activation.outputs.model-routing == 'true' && '1' || '0' }}
+          GH_AW_OTLP_ALL_HEADERS: ${{ '' }}
+          GH_AW_OTLP_ENDPOINTS: ${{ '' }}
           GH_AW_PHASE: agent
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_TIMEOUT_MINUTES: 45
+          GH_AW_TIMEOUT_MINUTES: 30
           GH_AW_VERSION: v1.4.8
           GITHUB_API_URL: ${{ github.api_url }}
           GITHUB_AW: true
@@ -1193,6 +1072,7 @@ jobs:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ '' }}
           RUNNER_TEMP: ${{ runner.temp }}
           S2STOKENS: true
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
@@ -1202,7 +1082,7 @@ jobs:
         continue-on-error: true
         env:
           GH_AW_AGENTIC_EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}
-          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 45
+          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 30
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1302,17 +1182,6 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'parse_copilot_log.cjs'));
             await main();
-      - name: Parse MCP Scripts logs for step summary
-        if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'parse_mcp_scripts_logs.cjs'));
-            await main();
       - name: Parse MCP Gateway logs for step summary
         if: always()
         id: parse-mcp-gateway
@@ -1335,6 +1204,9 @@ jobs:
         if: always()
         id: parse-token-usage
         continue-on-error: true
+        env:
+          GH_AW_MODEL_ROUTING_ENABLED: ${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}
+          GH_AW_ENGINE_ID: "copilot"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1378,28 +1250,6 @@ jobs:
           if [ ! -f /tmp/gh-aw/agent_output.json ]; then
             echo '{"items":[]}' > /tmp/gh-aw/agent_output.json
           fi
-      - env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-        name: Ensure the worker did not edit localization resources
-        run: "set -euo pipefail\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1\ntest \"$(git rev-parse HEAD)\" = \"$WORKFLOW_SHA\"\nchanged=\"$(git status --porcelain --untracked-files=all -- \\\n  ':(glob)src/cascadia/**/Resources/**/*.resw' ':(glob)tools/wta/locales/**/*.yml' \\\n  ':(glob)tools/wta/locales/**/*.yaml')\"\ntest -z \"$changed\"\n"
-        shell: bash
-      - env:
-          EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          REPOSITORY: ${{ github.event.inputs.repo }}
-        name: Reject stale worker output before publication
-        run: "$ErrorActionPreference = 'Stop'\nif ($env:PR_NUMBER -notmatch '^[1-9][0-9]*$') {\n  throw 'Freshness check received an invalid pull request number.'\n}\nif (($env:EXPECTED_HEAD_SHA ?? '') -notmatch '^[0-9a-f]{40}$') {\n  throw 'Freshness check received an invalid expected head SHA.'\n}\n$currentHeadOutput = & gh api \"/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER\" --header 'Accept: application/vnd.github+json' --jq '.head.sha'\nif ($LASTEXITCODE -ne 0) {\n  throw \"Failed to read the current head SHA for PR #$env:PR_NUMBER.\"\n}\n$currentHead = ($currentHeadOutput | Out-String).Trim()\nif (($currentHead ?? '') -notmatch '^[0-9a-fA-F]{40}$') {\n  throw \"Freshness check returned an invalid current head SHA: '$currentHead'.\"\n}\nif ($currentHead.ToLowerInvariant() -cne $env:EXPECTED_HEAD_SHA.ToLowerInvariant()) {\n  throw \"Stale localization output rejected: PR #$env:PR_NUMBER head changed from $env:EXPECTED_HEAD_SHA to $currentHead before publication.\"\n}\n"
-        shell: pwsh
-      - if: always()
-        name: Upload incomplete localization draft for diagnostics
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          if-no-files-found: ignore
-          name: localization-draft-${{ github.run_attempt }}
-          path: /tmp/gh-aw/agent/localization-summary.md
-          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '7' }}
-
       - name: Emit OTLP job conclusion before artifacts
         if: always() && env.GH_AW_OTEL_METRICS == 'true'
         continue-on-error: true
@@ -1417,7 +1267,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/mcp-scripts/logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent_usage.jsonl","/tmp/gh-aw/agent/model-endpoint-mismatch.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/agent/aw_info.json","/tmp/gh-aw/agent/awf-routing-outcome.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent_usage.jsonl","/tmp/gh-aw/agent/model-endpoint-mismatch.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
         with:
           script: |
             const path = require('path');
@@ -1431,7 +1281,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agent-output-fallback
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent-output-fallback
           path: |
             /tmp/gh-aw/agent_output.json
             /tmp/gh-aw/safeoutputs.jsonl
@@ -1461,7 +1311,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agent
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent
           path: |
             /tmp/gh-aw/aw-prompts/prompt.txt
             /tmp/gh-aw/agent_execution.json
@@ -1474,8 +1324,9 @@ jobs:
             /tmp/gh-aw/sandbox/agent/logs/
             /tmp/gh-aw/redacted-urls.log
             /tmp/gh-aw/mcp-logs/
-            /tmp/gh-aw/mcp-scripts/logs/
             /tmp/gh-aw/agent_usage.json
+            /tmp/gh-aw/agent/aw_info.json
+            /tmp/gh-aw/agent/awf-routing-outcome.json
             /tmp/gh-aw/runtime/aw_info.json
             /tmp/gh-aw/agent_usage.jsonl
             /tmp/gh-aw/agent/model-endpoint-mismatch.json
@@ -1504,9 +1355,10 @@ jobs:
     needs:
       - activation
       - agent
-      - deliver_localization_report
       - detection
       - prepare
+      - publish_localization_review
+      - require_localization_publication
     if: >
       always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
       needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
@@ -1517,15 +1369,18 @@ jobs:
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
       checks: read # Read check runs for workflow context.
+      contents: read
       id-token: write # Request an OIDC token for authenticated services.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
     concurrency:
-      group: "gh-aw-conclusion-ghaw-pr-localization-${{ github.run_id }}"
+      group: "gh-aw-conclusion-ghaw-pr-localization"
       cancel-in-progress: false
       queue: max
     env:
-      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"deliver_localization_report\":\"deliver_localization_report\",\"detection\":\"detection\",\"prepare\":\"prepare\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"deliver_localization_report\":{\"result\":\"${{ needs.deliver_localization_report.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"prepare\":{\"result\":\"${{ needs.prepare.result }}\"}}"
-      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"deliver_localization_report\":true,\"detection\":true,\"prepare\":true}"
+      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"pre_activation\":\"pre_activation\",\"prepare\":\"prepare\",\"publish_localization_review\":\"publish_localization_review\",\"require_localization_publication\":\"require_localization_publication\"}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"prepare\":{\"result\":\"${{ needs.prepare.result }}\"},\"publish_localization_review\":{\"result\":\"${{ needs.publish_localization_review.result }}\"},\"require_localization_publication\":{\"result\":\"${{ needs.require_localization_publication.result }}\"}}"
+      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"detection\":true,\"pre_activation\":true,\"prepare\":true,\"publish_localization_review\":true,\"require_localization_publication\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
@@ -1541,7 +1396,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-localization.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -1552,7 +1407,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{agent,agent-output-fallback}"
+          pattern: "{${{ needs.activation.outputs.artifact_prefix }}agent,${{ needs.activation.outputs.artifact_prefix }}agent-output-fallback}"
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Setup agent output environment variable
@@ -1569,7 +1424,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: info
+          name: ${{ needs.activation.outputs.artifact_prefix }}info
           path: /tmp/gh-aw/
       - name: Restore runtime model metadata
         if: always()
@@ -1592,7 +1447,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: detection
+          name: ${{ needs.activation.outputs.artifact_prefix }}detection
           path: /tmp/gh-aw/threat-detection/
       - name: Download Safe Outputs Items Manifest
         id: download-safe-outputs-manifest
@@ -1600,7 +1455,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: safe-outputs-items
+          pattern: ${{ needs.activation.outputs.artifact_prefix }}safe-outputs-items
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Clear Azure token broker evidence directory
@@ -1617,10 +1472,12 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_NOOP_MAX: "2"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-localization.md"
           GH_AW_ENGINE_ID: "copilot"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
+          GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
+          GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
           GH_AW_NOOP_REPORT_AS_ISSUE: "false"
@@ -1642,12 +1499,15 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+          GH_AW_REPORT_INCOMPLETE_MAX: "1"
           GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "false"
           GH_AW_REPORT_INCOMPLETE_TITLE_PREFIX: "[incomplete]"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-localization.md"
           GH_AW_ENGINE_ID: "copilot"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
+          GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
+          GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -1663,12 +1523,15 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-localization.md"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
           GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}
           GH_AW_WORKFLOW_ID: "ghaw-pr-localization"
+          GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
+          GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
+          GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}
           GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "0"
           GH_AW_ENGINE_ID: "copilot"
           GH_AW_AI_CREDITS_RATE_LIMIT_ERROR: ${{ needs.agent.outputs.ai_credits_rate_limit_error || 'false' }}
@@ -1682,7 +1545,7 @@ jobs:
           GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
           GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
           GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
-          GH_AW_MAX_AI_CREDITS: "1000"
+          GH_AW_MAX_AI_CREDITS: "500"
           GH_AW_DEFAULT_CHECKOUT_USES_TRIGGER_REF: "false"
           GH_AW_INFERENCE_ACCESS_ERROR: ${{ needs.agent.outputs.inference_access_error }}
           GH_AW_MCP_POLICY_ERROR: ${{ needs.agent.outputs.mcp_policy_error }}
@@ -1709,7 +1572,7 @@ jobs:
           GH_AW_FAILURE_REPORT_AS_ISSUE: "false"
           GH_AW_MISSING_TOOL_REPORT_AS_FAILURE: "true"
           GH_AW_MISSING_DATA_REPORT_AS_FAILURE: "true"
-          GH_AW_TIMEOUT_MINUTES: "45"
+          GH_AW_TIMEOUT_MINUTES: "30"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -1730,8 +1593,8 @@ jobs:
         env:
           GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
           GH_AW_GRADER_MANIFEST_CHUNKS: '1'
-          GH_AW_SAFE_JOB_NAMES: "[\"deliver_localization_report\"]"
-          GH_AW_SAFE_JOB_RESULTS: "{\"deliver_localization_report\":{\"result\":${{ toJSON(needs.deliver_localization_report.result) }},\"outputs\":{}}}"
+          GH_AW_SAFE_JOB_NAMES: "[\"publish_localization_review\"]"
+          GH_AW_SAFE_JOB_RESULTS: "{\"publish_localization_review\":{\"result\":${{ toJSON(needs.publish_localization_review.result) }},\"outputs\":{}}}"
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -1754,7 +1617,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: usage
+          name: ${{ needs.activation.outputs.artifact_prefix }}usage
           path: |
             /tmp/gh-aw/usage/aw_session.jsonl
             /tmp/gh-aw/usage/aw_info.json
@@ -1793,7 +1656,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: usage
+          name: ${{ needs.activation.outputs.artifact_prefix }}usage
           path: |
             /tmp/gh-aw/usage/aw_session.jsonl
             /tmp/gh-aw/usage/aw_info.json
@@ -1825,87 +1688,12 @@ jobs:
           overwrite: true
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
 
-  deliver_localization_report:
-    name: deliver_localization_report
-    needs:
-      - agent
-      - detection
-    if: >
-      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'deliver_localization_report') &&
-      needs.detection.result == 'success' && (needs.agent.result == 'success' && needs.detection.result == 'success' &&
-      needs.detection.outputs.detection_success == 'true' && needs.detection.outputs.detection_conclusion == 'success')
-    runs-on: ubuntu-latest
-    # Permissions for the deliver_localization_report job (workflow permissions default to none).
-    permissions:
-      contents: read
-    env:
-      GH_AW_AGENT_AIC: ${{ needs.agent.outputs.aic }}
-      GH_AW_AIC: ${{ needs.agent.outputs.aic }}
-      GH_AW_AMBIENT_CONTEXT: ${{ needs.agent.outputs.ambient_context }}
-      GH_AW_CALLER_WORKFLOW_ID: "${{ github.repository }}/ghaw-pr-localization"
-      GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
-      GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
-      GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
-      GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
-      GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
-      GH_AW_ENGINE_ID: "copilot"
-      GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
-      GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-      GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
-      GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
-      GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
-      GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
-      GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
-      GH_AW_WORKFLOW_ID: "ghaw-pr-localization"
-      GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
-      GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-localization.md"
-    steps:
-      - name: Download agent output artifact
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "{agent,agent-output-fallback}"
-          merge-multiple: true
-          path: ${{ runner.temp }}/gh-aw/safe-jobs/
-      - name: Require complete localization report before publication
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $output = Get-Content -LiteralPath $env:GH_AW_AGENT_OUTPUT -Raw | ConvertFrom-Json
-          $items = @($output.items)
-          if ($output.errors -or $items.Count -ne 1 -or $items[0].type -cne 'deliver_localization_report') {
-            throw 'Localization did not complete: require exactly one native report completion.'
-          }
-          $markdown = $items[0].markdown
-          if ($markdown -isnot [string] -or !$markdown.Trim() -or [Text.Encoding]::UTF8.GetByteCount($markdown) -gt 65536) {
-            throw 'The agent-authored localization summary must be non-empty Markdown at most 64 KiB.'
-          }
-          $directory = Join-Path $env:RUNNER_TEMP 'localization-report'
-          [IO.Directory]::CreateDirectory($directory) | Out-Null
-          [IO.File]::WriteAllText((Join-Path $directory 'localization-summary.md'), $markdown)
-          [IO.File]::WriteAllText((Join-Path $directory 'review-head.txt'), $env:EXPECTED_HEAD_SHA)
-        env:
-          EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
-          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-        shell: pwsh
-      - name: Upload completed localization report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        env:
-          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
-          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-        with:
-          if-no-files-found: error
-          name: localization-summary-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/localization-report/
-          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '7' }}
-
   detection:
     name: detection
     needs:
       - activation
       - agent
+      - prepare
     if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
@@ -1934,7 +1722,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-localization.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -1945,14 +1733,14 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: activation
+          name: ${{ needs.activation.outputs.artifact_prefix }}activation
           path: ${{ runner.temp }}/gh-aw-detection-activation
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{agent,agent-output-fallback}"
+          pattern: "{${{ needs.agent.outputs.artifact_prefix }}agent,${{ needs.agent.outputs.artifact_prefix }}agent-output-fallback}"
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Setup agent output environment variable
@@ -2022,8 +1810,13 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true'
         env:
           ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}
+          GH_AW_DEFERRED_010E89B1401F3DBC: ${{ needs.prepare.outputs.comparison_base }}
+          GH_AW_DEFERRED_0451CBB59CE21B68: ${{ needs.prepare.outputs.mode }}
+          GH_AW_DEFERRED_84EF5451EE748036: ${{ needs.prepare.outputs.head }}
+          GH_AW_DEFERRED_A068C1AE078F8018: ${{ needs.prepare.outputs.review_base_sha }}
+          GH_AW_DEFERRED_E3B096180C462119: ${{ needs.prepare.outputs.pr_number }}
         run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
+          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_010E89B1401F3DBC GH_AW_DEFERRED_0451CBB59CE21B68 GH_AW_DEFERRED_84EF5451EE748036 GH_AW_DEFERRED_A068C1AE078F8018 GH_AW_DEFERRED_E3B096180C462119
       - name: Install AWF binary
         id: detection_awf_install
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless
@@ -2053,6 +1846,8 @@ jobs:
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
           GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}
+          GH_AW_OTLP_ALL_HEADERS: ${{ '' }}
+          GH_AW_OTLP_ENDPOINTS: ${{ '' }}
           GH_AW_PHASE: detection
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_TIMEOUT_MINUTES: 10
@@ -2070,11 +1865,12 @@ jobs:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ '' }}
           RUNNER_TEMP: ${{ runner.temp }}
           S2STOKENS: true
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
-          WORKFLOW_NAME: "gh-aw PR review: Localization (worker)"
-          WORKFLOW_DESCRIPTION: "Detached same-repo worker for full or delta localization review. Dispatched by ghaw-pr-localization-controller.yml."
+          WORKFLOW_NAME: "gh-aw PR review: Localization"
+          WORKFLOW_DESCRIPTION: "Read-only full or delta localization review on committed resource snapshots using pre-staged deterministic checks."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"
           GH_AW_DETECTION_INPUT_DIR: "/tmp/gh-aw/threat-detection-inputs"
@@ -2117,7 +1913,7 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"agentTimeout\":10},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"agentTimeout\":10,\"images\":{\"agent\":\"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709\",\"apiProxy\":\"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347\",\"cliProxy\":\"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.23@sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"squid\":\"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2\"}},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -2208,7 +2004,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: detection
+          name: ${{ needs.agent.outputs.artifact_prefix }}detection
           path: |
             /tmp/gh-aw/threat-detection/detection_result.json
             /tmp/gh-aw/threat-detection/execution.json
@@ -2235,16 +2031,238 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: detection
+          name: ${{ needs.agent.outputs.artifact_prefix }}detection
           path: /tmp/gh-aw/threat-detection/execution.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
 
+  pre_activation:
+    name: pre_activation
+    if: >
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-localization-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
+    runs-on: ubuntu-slim
+    env:
+      GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
+    outputs:
+      activated: ${{ steps.check_membership.outputs.is_team_member == 'true' }}
+      matched_command: ''
+      setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
+      setup-span-id: ${{ steps.setup.outputs.span-id }}
+      setup-trace-id: ${{ steps.setup.outputs.trace-id }}
+    steps:
+      - name: Setup Scripts
+        id: setup
+        uses: github/gh-aw-actions/setup@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+        env:
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Localization"
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-localization.lock.yml@${{ github.ref }}
+          GH_AW_INFO_VERSION: "1.0.115"
+          GH_AW_INFO_AWF_VERSION: "v0.29.23"
+          GH_AW_INFO_ENGINE_ID: "copilot"
+          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Check team membership for workflow
+        id: check_membership
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_REQUIRED_ROLES: "admin,maintainer,write"
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'check_membership.cjs'));
+            await main();
+
   prepare:
     name: prepare
-    needs: activation
-    if: github.ref_name == github.event.repository.default_branch && github.sha == github.workflow_sha
+    if: >
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-localization-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
+    # Permissions for the prepare job (workflow permissions default to none).
+    permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
+      contents: read
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    timeout-minutes: 5
+    outputs:
+      admitted: "${{ steps.gate.outputs.admitted }}"
+      comparison_base: "${{ steps.gate.outputs.comparison_base }}"
+      head: "${{ steps.gate.outputs.head }}"
+      mode: "${{ steps.gate.outputs.mode }}"
+      pr_number: "${{ steps.gate.outputs.pr_number }}"
+      prior_comment_id: "${{ steps.gate.outputs.prior_comment_id }}"
+      pull: "${{ steps.gate.outputs.pull }}"
+      review_base_sha: "${{ steps.gate.outputs.review_base_sha }}"
+    steps:
+      - name: Configure GH_HOST for enterprise compatibility
+        id: ghes-host-config
+        shell: bash
+        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
+          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+          GH_HOST="${GITHUB_SERVER_URL#https://}"
+          GH_HOST="${GH_HOST#http://}"
+          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+      - name: Admit exact-head CI and plan incremental Localization review
+        id: gate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+            const { writeFileSync } = require('node:fs');
+            const { pathToFileURL } = require('node:url');
+            const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/`);
+            const { admitSourceReview } = await import(new URL('shared/pr-review-admission.mjs', root));
+            const { immutableChangedPaths, planReview } = await import(new URL('shared/incremental-review.mjs', root));
+            const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
+            if (!admission) return;
+            const { pr, run } = admission;
+            execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+              'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.base.sha, pr.head.sha], { timeout: 60000 });
+            const base = execFileSync('git', ['--no-replace-objects', 'merge-base', pr.base.sha, pr.head.sha],
+              { encoding: 'utf8', timeout: 30000 }).trim();
+            if (!/^[0-9a-f]{40}$/.test(base)) throw Error('Missing immutable comparison base.');
+            const isResource = file =>
+              /^src\/cascadia\/.+\/Resources\/.+\.resw$/.test(file) ||
+              /^tools\/wta\/locales\/.+\.ya?ml$/.test(file);
+            const files = immutableChangedPaths(base, pr.head.sha, undefined, execFileSync);
+            const applicable = files.some(isResource);
+            core.setOutput('admitted', String(applicable));
+            core.setOutput('comparison_base', base);
+            if (!applicable) {
+              await core.summary.addRaw('## Localization · Admission\n\n**Unrelated scope: no customer-facing resource files changed.**').write();
+              return;
+            }
+            const plan = await planReview(github, context, core, {
+              workflow: 'ensure-localization', number: pr.number, base, head: pr.head.sha, inScope: isResource,
+            });
+            const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
+            const pull = { number: pr.number, state: pr.state, draft: pr.draft,
+              head: snapshot(pr.head), base: snapshot(pr.base) };
+            core.setOutput('pull', JSON.stringify(pull));
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('head', pr.head.sha);
+            if (plan.mode === 'skip') {
+              await core.summary.addRaw(
+                '## Localization · Review\n\n**AI review skipped. Prior verdict retained.** No resource changes since the completed review. AI review credits: 0.').write();
+              return;
+            }
+            writeFileSync(`${process.env.RUNNER_TEMP}/localization-admission.json`, JSON.stringify({
+              pull, comparisonBase: base, reviewMode: plan.mode, reviewBaseSha: plan.review_base_sha,
+            }), { flag: 'wx' });
+            await core.summary.addRaw(`## Localization · Admission\n\nPR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
+      - name: Transfer trusted Localization publication admission
+        if: steps.gate.outputs.admitted == 'true' && steps.gate.outputs.mode != 'skip'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: localization-admission-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/localization-admission.json
+          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
+
+  publish_localization_review:
+    name: publish_localization_review
+    needs:
+      - agent
+      - detection
+    if: >
+      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'publish_localization_review') &&
+      needs.detection.result == 'success'
+    runs-on: ubuntu-latest
+    # Permissions for the publish_localization_review job (workflow permissions default to none).
+    permissions:
+      contents: read
+      pull-requests: write # Create or update pull requests and review comments.
+    env:
+      GH_AW_AGENT_AIC: ${{ needs.agent.outputs.aic }}
+      GH_AW_AIC: ${{ needs.agent.outputs.aic }}
+      GH_AW_AMBIENT_CONTEXT: ${{ needs.agent.outputs.ambient_context }}
+      GH_AW_CALLER_WORKFLOW_ID: "${{ github.repository }}/ghaw-pr-localization"
+      GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+      GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
+      GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
+      GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
+      GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
+      GH_AW_ENGINE_ID: "copilot"
+      GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
+      GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
+      GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}
+      GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
+      GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
+      GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
+      GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
+      GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
+      GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
+      GH_AW_WORKFLOW_ID: "ghaw-pr-localization"
+      GH_AW_WORKFLOW_NAME: "gh-aw PR review: Localization"
+      GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-localization.md"
+    steps:
+      - name: Download agent output artifact
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{${{ needs.agent.outputs.artifact_prefix }}agent,${{ needs.agent.outputs.artifact_prefix }}agent-output-fallback}"
+          merge-multiple: true
+          path: ${{ runner.temp }}/gh-aw/safe-jobs/
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+      - name: Load trusted Localization publication admission
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        env:
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          name: localization-admission-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/localization-admission
+      - name: Publish Localization review threads and checkpoint
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ADMISSION_FILE: ${{ runner.temp }}/localization-admission/localization-admission.json
+          AGENT_RESULT: ${{ needs.agent.result }}
+          DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { publishLocalizationReview } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-localization/publish-localization-review.mjs`));
+            await publishLocalizationReview(github, context, core, process.env);
+
+  require_localization_publication:
+    name: require_localization_publication
+    needs:
+      - agent
+      - detection
+      - publish_localization_review
+    if: ${{ !cancelled() && needs.agent.result == 'success' && needs.publish_localization_review.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    # Permissions for the require_localization_publication job (workflow permissions default to none).
+    permissions: {}
     timeout-minutes: 5
     steps:
       - name: Configure GH_HOST for enterprise compatibility
@@ -2256,40 +2274,7 @@ jobs:
           GH_HOST="${GITHUB_SERVER_URL#https://}"
           GH_HOST="${GH_HOST#http://}"
           echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-      - name: Validate dispatch inputs
+      - name: Fail an admitted review that did not publish
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:PR_NUMBER -notmatch '^[1-9][0-9]*$') {
-            throw 'pr_number must be a positive decimal pull request number.'
-          }
-          $shaPattern = '^[0-9a-fA-F]{40}$'
-          foreach ($candidate in @(
-            @{ Name = 'expected_head_sha'; Value = $env:HEAD_SHA }
-            @{ Name = 'expected_base_sha'; Value = $env:EXPECTED_BASE_SHA }
-            @{ Name = 'comparison_base_sha'; Value = $env:COMPARISON_BASE_SHA }
-            @{ Name = 'review_base_sha'; Value = $env:REVIEW_BASE_SHA }
-          )) {
-            if (($candidate.Value ?? '') -notmatch $shaPattern) {
-              throw "$($candidate.Name) must be an exact 40-character hexadecimal SHA."
-            }
-          }
-          if ($env:REVIEW_MODE -ceq 'full') {
-            if ($env:REVIEW_BASE_SHA -cne $env:COMPARISON_BASE_SHA -or $env:PRIOR_COMMENT_ID) {
-              throw 'Full review requires the comparison base and no prior comment.'
-            }
-          } elseif ($env:REVIEW_MODE -ceq 'delta') {
-            if ($env:PRIOR_COMMENT_ID -cnotmatch '^[1-9][0-9]*$') {
-              throw 'Delta review requires a positive decimal comment ID.'
-            }
-          } else {
-            throw 'The worker accepts only full or delta review.'
-          }
-        env:
-          COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
-          EXPECTED_BASE_SHA: ${{ github.event.inputs.expected_base_sha }}
-          HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
-          PRIOR_COMMENT_ID: ${{ github.event.inputs.prior_comment_id }}
-          PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          REVIEW_BASE_SHA: ${{ github.event.inputs.review_base_sha }}
-          REVIEW_MODE: ${{ github.event.inputs.review_mode }}
-        shell: pwsh
+          echo '::error::Localization review incomplete: no report was published. See the agent output artifact.'
+          exit 1

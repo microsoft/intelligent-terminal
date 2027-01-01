@@ -1,44 +1,34 @@
 # Hosted Localization review
 
-The [controller](../../.github/workflows/ghaw-pr-localization-controller.yml)
-admits same-repository reviews after successful `PR CI` for the live head. It
-runs deterministic, read-only checks on committed resource snapshots across
-the full PR diff. Findings such as placeholder or key mismatches are reported
-as `FIXABLE`; missing optional checker coverage is a gap to investigate, not
-a reason to declare the scope unrelated. Formatting-only changes can skip
-inference; translator context changes cannot.
+The minimal 30-line `workflow_call`
+[controller](../../.github/workflows/ghaw-pr-localization-controller.yml)
+invokes [ghaw-pr-localization.lock.yml](../../.github/workflows/ghaw-pr-localization.md)
+directly after successful same-repository `PR CI`. No `workflow_dispatch`,
+polling loop, or `mcp-scripts` server exists.
 
-The [worker](../../.github/workflows/ghaw-pr-localization.md) verifies the
-exact CI run and attempt before inference. It retains the trusted workflow
-checkout and fetches the PR ref only as Git objects. A fetched head that
-differs from the admitted SHA stops review. **Full** starts at the PR merge base;
-**Delta** starts at the last report-only checkpoint and carries forward
-applicable findings and limitations. Legacy repair checkpoints are not review
-baselines. If no in-scope files changed since the checkpoint, the check retains
-the prior verdict without claiming a fresh review of the current head.
+`jobs.prepare` admits exact-head `PR CI`, checks whether customer-facing `.resw`
+or WTA `.yml`/`.yaml` resource files changed, plans full/delta/skip incremental
+checkpoints, and uploads a trusted admission artifact. `pre-agent-steps`
+rechecks the admitted CI attempt, stages `ci-scope.json`, runs deterministic
+`verify-localization.ps1` (`localization_checks.ps1`) on committed resource
+snapshots to write `deterministic-checks.json`, and materializes `ROLE.md`,
+`SKILL.md`, `review.patch`, `comparison.patch`, `base/`, and `head/` onto the
+read-only mount `/tmp/gh-aw/localization-review:ro`.
 
 The [ensure-localization skill](../../.github/skills/ensure-localization/SKILL.md)
-owns the portable file checks. The hosted worker reads the trusted Localization
-role and skill, uses the checker through a bounded snapshot tool, and reviews
-the immutable resource patches once. The same tool can read selected resource
-values and comments from the admitted snapshots, rather than from the trusted
-workspace. Exact-head CI inventories changed/deleted
-English keys and affected tracked counterpart files; tracked is not proof of
-shipment. Localized-only
-changes are still compared to their source. The hosted specialist does not
-edit resources, create patches, or write PR branches.
-The [Localization agent](../../.github/agents/localization.agent.md) is supplied
-to the hosted reviewer as read-only text, not registered with its standalone
-repair tools. It still supports caller-authorized repair when invoked locally.
+owns the portable file checks. The [Localization agent](../../.github/agents/localization.agent.md)
+is supplied as read-only text (`ROLE.md`) rather than registered with its
+standalone repair tools. The hosted specialist never edits resources or writes
+PR branches.
 
-The [report](../../.github/workflows/shared/localization-summary.md) begins
-with `Localization · Review`. A completed report can be clean or contain
-actionable findings. Missing required source or checking evidence is incomplete, not
-clean. Delivery of `localization-summary-<worker-attempt>` requires positive
-detector results for the same native report payload. Inspect
-`localization-draft-<worker-attempt>` for incomplete diagnostic drafts.
-The detector-gated delivery job, not the generic safe-output processor,
-supplies the completed report. Missing delivery remains incomplete.
+The native `gh-aw` Copilot engine delivers the completed Markdown
+[report](../../.github/workflows/shared/localization-summary.md) via
+`publish_localization_review`. After positive threat detection,
+`publish-localization-review.mjs` verifies live PR identity, publishes inline
+review threads (`publishReviewThreads`), and upserts the
+`<!-- ensure-localization -->` checkpoint comment.
+`require_localization_publication` fails visibly if an admitted agent succeeds
+without publishing.
 
 ## Review-loop intake
 

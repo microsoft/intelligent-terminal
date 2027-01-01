@@ -214,7 +214,7 @@ if ($failure) { exit 1 }
 class NativeWorkflowIsolationTests(unittest.TestCase):
     def test_worker_consumes_ci_evidence_without_windows_or_builds(self):
         compiled = (ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8")
-        self.assertIn("Download original-head CI native evidence", compiled)
+        self.assertIn("Download exact-head CI native Axe evidence", compiled)
         self.assertNotIn("\n  native-evidence:\n", compiled)
         self.assertNotIn("uses: ./.github/workflows/native-accessibility.yml", compiled)
         self.assertNotIn("windows-", compiled)
@@ -222,15 +222,15 @@ class NativeWorkflowIsolationTests(unittest.TestCase):
 
     def test_problem_discovery_does_not_gate_or_retest_repair_publication(self):
         compiled = (ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8")
-        publication = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  safe_outputs:\n", 1)[1], maxsplit=1)[0]
+        publication = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  publish_accessibility_review:\n", 1)[1], maxsplit=1)[0]
         self.assertNotIn("native-runtime", publication)
         discovery = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  agent:\n", 1)[1], maxsplit=1)[0]
         self.assertNotIn("- native-selection", discovery)
         self.assertNotIn("- safe_outputs", discovery)
-        self.assertIn("HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}", discovery)
+        self.assertIn("HEAD_SHA: ${{ needs.prepare.outputs.head }}", discovery)
         self.assertIn("actions/download-artifact@", discovery)
         self.assertIn("run-id:", discovery)
-        self.assertIn("artifact-ids: ${{ needs.review-admission.outputs.native_artifact_id }}", discovery)
+        self.assertIn("artifact-ids: ${{ needs.prepare.outputs.native_artifact_id }}", discovery)
         self.assertNotIn("extract-native", discovery)
         self.assertNotIn("push_commit_sha", discovery)
 

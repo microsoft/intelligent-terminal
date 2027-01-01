@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"6e8ef5430018b2dc25fc3e2fe1785231cc91f27eceda70a62034dc49ccecef44","body_hash":"a8e8d16df26ee2a1e25f05eae4ff692637e77822e285e6c674a7a2a070158b7a","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","agent_model":"auto","engine_versions":{"copilot":"1.0.115"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c","version":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"043fb46d1a93c77aae656e7c1c64a875d1fc6a0a","version":"v7.0.1"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23","digest":"sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23","digest":"sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23","digest":"sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"mcpscripts","tools":["submit-accessibility-report"]},{"name":"safeoutputs","tools":["complete_accessibility_report","noop","report_incomplete","report_missing_data","report_missing_tool","upload_artifact"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"20c9b1dde76f17a497c4":{"name":"Architecture and Design","tools":["read","search","execute"]},"4675e862f0b21f061f43":{"name":"Performance","tools":["read","edit","search","execute"]},"7839432133b49117ec09":{"name":"Localization","tools":["read","edit","search","execute","agent"]},"9e3d8e453f2355f28119":{"name":"Globalization","tools":["read","search","execute"]},"ab4cedf4dc9511511fda":{"name":"Security","tools":["read","skill"]},"af3e0ab727f06244fb19":{"name":"Coach","tools":["read","search","session_store_sql","read_agent"]},"c6bad3eaf71302c7853f":{"name":"PR Delivery","tools":["read","search","edit","execute","agent"]},"eb0044084b6d2c7ad289":{"name":"GitHub Agentic Workflows Recursive Self-Improvement"},"f9c737cee41569a70027":{"name":"Accessibility"}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"f5aa00407ece38420371a953dd73417655650df861ee3e98e678a5f78c6bcf16","body_hash":"c851c29dafe4173567e36772d8c0ae9141a917a4031ea0137cfdd4746d003a1f","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.115"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23","digest":"sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23","digest":"sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23","digest":"sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"}],"mcp_servers":[{"name":"safeoutputs","tools":["noop","publish_accessibility_review","report_incomplete"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"20c9b1dde76f17a497c4":{"name":"Architecture and Design","tools":["read","search","execute"]},"4675e862f0b21f061f43":{"name":"Performance","tools":["read","edit","search","execute"]},"7839432133b49117ec09":{"name":"Localization","tools":["read","edit","search","execute","agent"]},"9e3d8e453f2355f28119":{"name":"Globalization","tools":["read","search","execute"]},"ab4cedf4dc9511511fda":{"name":"Security","tools":["read","skill"]},"af3e0ab727f06244fb19":{"name":"Coach","tools":["read","search","session_store_sql","read_agent"]},"c6bad3eaf71302c7853f":{"name":"PR Delivery","tools":["read","search","edit","execute","agent"]},"eb0044084b6d2c7ad289":{"name":"GitHub Agentic Workflows Recursive Self-Improvement"},"f9c737cee41569a70027":{"name":"Accessibility"}}}
 # This file was automatically generated by gh-aw (v1.4.8). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,17 +23,12 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# Reviews native UI accessibility and reports source-backed advice, with original-head CI Axe evidence when available.
+# Reviews native UI accessibility and reports source-backed advice, with exact-head CI Axe evidence when available.
 #
 # Resolved workflow manifest:
 #   Imports:
 #     - .github/agents/accessibility.agent.md
 #     - shared/review-evidence.md
-#
-# Frontmatter env variables:
-#   - ACCESSIBILITY_HEAD_SHA: (main workflow)
-#   - ACCESSIBILITY_RUN: (main workflow)
-#   - GH_AW_HARNESS_MAX_RETRIES: (main workflow)
 #
 # Secrets used:
 #   - GH_AW_DEFAULT_OTLP_ENDPOINT
@@ -44,11 +39,9 @@
 #
 # Custom actions used:
 #   - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-#   - actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
 #   - actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
 #   - actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-#   - actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #   - github/gh-aw-actions/setup@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
 #
@@ -59,51 +52,40 @@
 #   - ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343
 #   - ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
 
-name: "gh-aw PR review: Accessibility (worker)"
+name: "gh-aw PR review: Accessibility"
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       aw_context:
         default: ""
         description: "Agent caller context (Reserved for Agentic Workflows)."
         required: false
         type: string
-      ci_run_attempt:
-        description: Successful PR CI attempt
-        required: true
-        type: string
-      ci_run_id:
-        description: Successful exact-head PR CI run
-        required: true
-        type: string
-      expected_workflow_sha:
-        description: Trusted default-branch worker revision
-        required: true
-        type: string
-      pull_request:
-        description: Controller-admitted immutable PR identity
-        required: true
-        type: string
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT:
+        required: false
+      GH_AW_DEFAULT_OTLP_HEADERS:
+        required: false
+      GH_AW_GITHUB_MCP_SERVER_TOKEN:
+        required: false
+      GH_AW_GITHUB_TOKEN:
+        required: false
 
 # Jobs receive only their explicitly declared permissions.
 permissions: {}
 
 concurrency:
-  cancel-in-progress: false
-  group: PR CI-${{ fromJSON(github.event.inputs.pull_request).number }}
+  group: "gh-aw-ghaw-pr-accessibility-${{ github.run_id }}"
   queue: max
 
-run-name: Accessibility CI ${{ github.event.inputs.ci_run_id }}-${{ github.event.inputs.ci_run_attempt }}
+run-name: Accessibility Review
 
 env:
-  ACCESSIBILITY_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-  ACCESSIBILITY_RUN: accessibility-${{ github.run_id }}-${{ github.run_attempt }}
-  GH_AW_HARNESS_MAX_RETRIES: "0"
   OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}
   OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
   GH_AW_OTEL_METRICS: ${{ vars.GH_AW_OTEL_METRICS || 'true' }}
   OTEL_SERVICE_NAME: gh-aw.ghaw-pr-accessibility
-  OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=gh-aw%20PR%20review%3A%20Accessibility%20%28worker%29,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot'
+  OTEL_RESOURCE_ATTRIBUTES: 'gh-aw.workflow.name=gh-aw%20PR%20review%3A%20Accessibility,gh-aw.repository=${{ github.repository }},gh-aw.run.id=${{ github.run_id }},github.run_id=${{ github.run_id }},gh-aw.engine.id=copilot'
   OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
   GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}
   GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}
@@ -113,7 +95,14 @@ env:
 jobs:
   activation:
     name: activation
-    needs: review-admission
+    needs:
+      - pre_activation
+      - prepare
+    if: >
+      (needs.pre_activation.outputs.activated == 'true' && (github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-accessibility-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id)) &&
+      (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -121,9 +110,10 @@ jobs:
       contents: read
       id-token: write # Request an OIDC token for authenticated services.
     env:
-      GH_AW_MAX_DAILY_AI_CREDITS: "100000"
+      GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
+      artifact_prefix: ${{ steps.artifact-prefix.outputs.prefix }}
       aw_context: ${{ steps.generate_aw_info.outputs.aw_context }}
       comment_id: ""
       comment_repo: ""
@@ -141,6 +131,10 @@ jobs:
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
       stale_lock_file_failed: ${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}
+      target_checkout_ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}
+      target_ref: ${{ steps.resolve-host-repo.outputs.target_ref }}
+      target_repo: ${{ steps.resolve-host-repo.outputs.target_repo }}
+      target_repo_name: ${{ steps.resolve-host-repo.outputs.target_repo_name }}
     steps:
       - name: Setup Scripts
         id: setup
@@ -148,9 +142,11 @@ jobs:
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
+          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
           safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -158,17 +154,38 @@ jobs:
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
+      - name: Resolve host repo for activation checkout
+        id: resolve-host-repo
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          JOB_WORKFLOW_REF: ${{ job.workflow_ref }}
+          JOB_WORKFLOW_FILE_PATH: ${{ job.workflow_file_path }}
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'resolve_host_repo.cjs'));
+            await main();
+      - name: Compute artifact prefix
+        id: artifact-prefix
+        env:
+          GH_AW_ACTIVATION_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/compute_artifact_prefix.sh"
       - name: Generate agentic run info
         id: generate_aw_info
         env:
           GH_AW_INFO_MARKDOWN_METADATA: '{"version":2,"records":[{"sha256":"f9c737cee41569a70027b3172ae8dc6bc1e063f68189c79c8627d5bbebbcc9db","kind":"artifact","value":{"name":"Accessibility"}}]}'
           GH_AW_INFO_ENGINE_ID: "copilot"
           GH_AW_INFO_ENGINE_NAME: "GitHub Copilot CLI"
-          GH_AW_INFO_MODEL: "auto"
+          GH_AW_INFO_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AGENT_VERSION: "1.0.115"
           GH_AW_INFO_CLI_VERSION: "v1.4.8"
-          GH_AW_INFO_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_INFO_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}
           GH_AW_INFO_EXPERIMENTAL: "false"
@@ -184,6 +201,8 @@ jobs:
           GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"frontmatter"}'
           GH_AW_INFO_MAX_AI_CREDITS: "500"
           GH_AW_COMPILED_STRICT: "true"
+          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}
+          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -214,14 +233,14 @@ jobs:
         if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_WORKFLOW_ID: "ghaw-pr-accessibility"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT: ${{ github.event.inputs.aw_context || '' }}
           GH_AW_HAS_SLASH_COMMAND: "false"
           GH_AW_HAS_LABEL_COMMAND: "false"
           GH_AW_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_MAX_DAILY_AI_CREDITS: "100000"
+          GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
           GH_AW_MAX_AI_CREDITS: "500"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -248,10 +267,19 @@ jobs:
         env:
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+      - name: Print cross-repo setup guidance
+        if: failure() && steps.resolve-host-repo.outputs.target_repo != github.repository
+        run: |
+          echo "::error::COPILOT_GITHUB_TOKEN must be configured in the CALLER repository's secrets."
+          echo "::error::For cross-repo workflow_call, secrets must be set in the repository that triggers the workflow."
+          echo "::error::See: https://github.github.com/gh-aw/patterns/central-repo-ops/#cross-repo-setup"
       - name: Checkout .github and .agents folders
+        if: steps.resolve-host-repo.outputs.target_repo == github.repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ steps.resolve-host-repo.outputs.target_repo }}
+          ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}
           sparse-checkout: |
             .github
             .agents
@@ -283,7 +311,7 @@ jobs:
           GH_AW_COMPILED_VERSION: "v1.4.8"
           GH_AW_HAS_SAFE_OUTPUTS: "true"
           GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: "false"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
         with:
           script: |
             const path = require('path');
@@ -305,25 +333,27 @@ jobs:
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
             await main(core);
         env:
-          ACCESSIBILITY_HEAD_SHA: ""
-          ACCESSIBILITY_RUN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_ENV_ACCESSIBILITY_HEAD_SHA: ${{ env.ACCESSIBILITY_HEAD_SHA }}
-          GH_AW_ENV_ACCESSIBILITY_RUN: ${{ env.ACCESSIBILITY_RUN }}
-          GH_AW_EXPR_ECA4A28C: ${{ needs.review-admission.outputs.mode }}
-          GH_AW_HARNESS_MAX_RETRIES: ""
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT: __GH_AW_DEFERRED_0AD5D979BF654ED5__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID: __GH_AW_DEFERRED_341BA421D3F0A3A3__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA: __GH_AW_DEFERRED_8C1EBBCB624741EA__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID: __GH_AW_DEFERRED_5ED7D77EE23185F6__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"author_file\":\".github/workflows/ghaw-pr-accessibility.md\"}],\"system_item_count\":9,\"author_expressions\":{\"env.ACCESSIBILITY_HEAD_SHA\":\"GH_AW_ENV_ACCESSIBILITY_HEAD_SHA\",\"env.ACCESSIBILITY_RUN\":\"GH_AW_ENV_ACCESSIBILITY_RUN\",\"needs.review-admission.outputs.mode\":\"GH_AW_EXPR_ECA4A28C\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"author_file\":\".github/workflows/ghaw-pr-accessibility.md\"}],\"system_item_count\":9,\"author_expressions\":{\"needs.prepare.outputs.ci_run_attempt\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT__\",\"needs.prepare.outputs.ci_run_id\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID__\",\"needs.prepare.outputs.comparison_base_sha\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA__\",\"needs.prepare.outputs.head\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD__\",\"needs.prepare.outputs.mode\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_MODE__\",\"needs.prepare.outputs.native_artifact_id\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID__\",\"needs.prepare.outputs.pr_number\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER__\",\"needs.prepare.outputs.review_base_sha\":\"__GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA__\"}}"
           GH_AW_PROMPT_CONTENT_0000: |
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: report_missing_tool, report_missing_data, report_incomplete, noop(max:2), complete_accessibility_report
+            Tools: report_incomplete, noop(max:2), publish_accessibility_review
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |
@@ -332,7 +362,7 @@ jobs:
             {{#runtime-import .github/agents/accessibility.agent.md}}
           GH_AW_PROMPT_CONTENT_0005: |
             {{#runtime-import .github/workflows/shared/review-evidence.md}}
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_ENV_ACCESSIBILITY_HEAD_SHA\",\"GH_AW_ENV_ACCESSIBILITY_RUN\",\"GH_AW_EXPR_ECA4A28C\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_SAFE_OUTPUTS\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_SAFE_OUTPUTS\"]"
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
@@ -347,23 +377,26 @@ jobs:
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"env.ACCESSIBILITY_HEAD_SHA":"GH_AW_ENV_ACCESSIBILITY_HEAD_SHA","env.ACCESSIBILITY_RUN":"GH_AW_ENV_ACCESSIBILITY_RUN","needs.review-admission.outputs.mode":"GH_AW_EXPR_ECA4A28C"} });
+            await main({ deferredBindings: {"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT":"__GH_AW_DEFERRED_0AD5D979BF654ED5__","GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID":"__GH_AW_DEFERRED_341BA421D3F0A3A3__","GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA":"__GH_AW_DEFERRED_8C1EBBCB624741EA__","GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD":"__GH_AW_DEFERRED_84EF5451EE748036__","GH_AW_NEEDS_PREPARE_OUTPUTS_MODE":"__GH_AW_DEFERRED_0451CBB59CE21B68__","GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID":"__GH_AW_DEFERRED_5ED7D77EE23185F6__","GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER":"__GH_AW_DEFERRED_E3B096180C462119__","GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA":"__GH_AW_DEFERRED_A068C1AE078F8018__"}, authorExpressions: {"needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.prepare.outputs.ci_run_attempt":"__GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT__","needs.prepare.outputs.ci_run_id":"__GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID__","needs.prepare.outputs.comparison_base_sha":"__GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA__","needs.prepare.outputs.head":"__GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD__","needs.prepare.outputs.mode":"__GH_AW_NEEDS_PREPARE_OUTPUTS_MODE__","needs.prepare.outputs.native_artifact_id":"__GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID__","needs.prepare.outputs.pr_number":"__GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER__","needs.prepare.outputs.review_base_sha":"__GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA__"} });
         env:
-          ACCESSIBILITY_HEAD_SHA: ""
-          ACCESSIBILITY_RUN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ENGINE_ID: copilot
-          GH_AW_ENV_ACCESSIBILITY_HEAD_SHA: ${{ env.ACCESSIBILITY_HEAD_SHA }}
-          GH_AW_ENV_ACCESSIBILITY_RUN: ${{ env.ACCESSIBILITY_RUN }}
-          GH_AW_EXPR_ECA4A28C: ${{ needs.review-admission.outputs.mode }}
-          GH_AW_HARNESS_MAX_RETRIES: ""
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT: __GH_AW_DEFERRED_0AD5D979BF654ED5__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID: __GH_AW_DEFERRED_341BA421D3F0A3A3__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA: __GH_AW_DEFERRED_8C1EBBCB624741EA__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID: __GH_AW_DEFERRED_5ED7D77EE23185F6__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_ENV_ACCESSIBILITY_HEAD_SHA\",\"GH_AW_ENV_ACCESSIBILITY_RUN\",\"GH_AW_EXPR_ECA4A28C\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\"]"
           GH_AW_SKILL_DIR: .github/skills
           GH_AW_SKILL_EXT: /SKILL.md
           GH_AW_SUB_AGENT_DIR: .github/agents
@@ -386,39 +419,46 @@ jobs:
             // Call the substitution function
             return await substitutePlaceholders({
               file: process.env.GH_AW_PROMPT,
+              deferredBindings: {"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT":"__GH_AW_DEFERRED_0AD5D979BF654ED5__","GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID":"__GH_AW_DEFERRED_341BA421D3F0A3A3__","GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA":"__GH_AW_DEFERRED_8C1EBBCB624741EA__","GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD":"__GH_AW_DEFERRED_84EF5451EE748036__","GH_AW_NEEDS_PREPARE_OUTPUTS_MODE":"__GH_AW_DEFERRED_0451CBB59CE21B68__","GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID":"__GH_AW_DEFERRED_5ED7D77EE23185F6__","GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER":"__GH_AW_DEFERRED_E3B096180C462119__","GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA":"__GH_AW_DEFERRED_A068C1AE078F8018__"},
               substitutions: {
-                GH_AW_ENV_ACCESSIBILITY_HEAD_SHA: process.env.GH_AW_ENV_ACCESSIBILITY_HEAD_SHA,
-                GH_AW_ENV_ACCESSIBILITY_RUN: process.env.GH_AW_ENV_ACCESSIBILITY_RUN,
-                GH_AW_EXPR_ECA4A28C: process.env.GH_AW_EXPR_ECA4A28C
+                GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_MODE,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER,
+                GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: process.env.GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA,
+                GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
               }
             });
         env:
-          ACCESSIBILITY_HEAD_SHA: ""
-          ACCESSIBILITY_RUN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_ENV_ACCESSIBILITY_HEAD_SHA: ${{ env.ACCESSIBILITY_HEAD_SHA }}
-          GH_AW_ENV_ACCESSIBILITY_RUN: ${{ env.ACCESSIBILITY_RUN }}
-          GH_AW_EXPR_ECA4A28C: ${{ needs.review-admission.outputs.mode }}
-          GH_AW_HARNESS_MAX_RETRIES: ""
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT: __GH_AW_DEFERRED_0AD5D979BF654ED5__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID: __GH_AW_DEFERRED_341BA421D3F0A3A3__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA: __GH_AW_DEFERRED_8C1EBBCB624741EA__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD: __GH_AW_DEFERRED_84EF5451EE748036__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_MODE: __GH_AW_DEFERRED_0451CBB59CE21B68__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID: __GH_AW_DEFERRED_5ED7D77EE23185F6__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: __GH_AW_DEFERRED_E3B096180C462119__
+          GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA: __GH_AW_DEFERRED_A068C1AE078F8018__
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ENV_ACCESSIBILITY_HEAD_SHA\",\"GH_AW_ENV_ACCESSIBILITY_RUN\",\"GH_AW_EXPR_ECA4A28C\",\"GH_AW_PROMPT\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ATTEMPT\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_CI_RUN_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE_SHA\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_MODE\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_NATIVE_ARTIFACT_ID\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER\",\"GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_PROMPT\"]"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
       - name: Validate prompt placeholders
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
         env:
-          ACCESSIBILITY_HEAD_SHA: ""
-          ACCESSIBILITY_RUN: ""
-          GH_AW_HARNESS_MAX_RETRIES: ""
+          GH_AW_DEFERRED_PLACEHOLDERS: __GH_AW_DEFERRED_0451CBB59CE21B68__ __GH_AW_DEFERRED_0AD5D979BF654ED5__ __GH_AW_DEFERRED_341BA421D3F0A3A3__ __GH_AW_DEFERRED_5ED7D77EE23185F6__ __GH_AW_DEFERRED_84EF5451EE748036__ __GH_AW_DEFERRED_8C1EBBCB624741EA__ __GH_AW_DEFERRED_A068C1AE078F8018__ __GH_AW_DEFERRED_E3B096180C462119__
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
@@ -434,9 +474,6 @@ jobs:
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/print_prompt_summary.sh"
         env:
-          ACCESSIBILITY_HEAD_SHA: ""
-          ACCESSIBILITY_RUN: ""
-          GH_AW_HARNESS_MAX_RETRIES: ""
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
@@ -465,7 +502,7 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: info
+          name: ${{ steps.artifact-prefix.outputs.prefix }}info
           path: /tmp/gh-aw/aw_info.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
@@ -477,7 +514,7 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: activation
+          name: ${{ steps.artifact-prefix.outputs.prefix }}activation
           include-hidden-files: true
           path: |
             /tmp/gh-aw/aw_info.json
@@ -500,11 +537,10 @@ jobs:
     name: agent
     needs:
       - activation
-      - review-admission
+      - prepare
     if: >
       (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') &&
-      ((!cancelled() && needs.review-admission.result == 'success' && needs.review-admission.outputs.applicable == 'true' &&
-      needs.review-admission.outputs.mode != 'skip') && (needs.activation.result == 'success'))
+      (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -513,7 +549,10 @@ jobs:
       copilot-requests: write # Authenticate requests to the Copilot engine.
       pull-requests: read # Read pull requests and review comments for workflow context.
     cache-mode: read
-    timeout-minutes: 60
+    concurrency:
+      group: "gh-aw-copilot-ghaw-pr-accessibility"
+      queue: max
+    timeout-minutes: 25
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -538,6 +577,7 @@ jobs:
       ai_credits_rate_limit_error: ${{ steps.parse-mcp-gateway.outputs.ai_credits_rate_limit_error || 'false' }}
       aic: ${{ steps.parse-token-usage.outputs.aic }}
       ambient_context: ${{ steps.parse-token-usage.outputs.ambient_context }}
+      artifact_prefix: ${{ needs.activation.outputs.artifact_prefix }}
       has_patch: ${{ steps.collect_output.outputs.has_patch }}
       http_400_response_error: ${{ steps.detect-agent-errors.outputs.http_400_response_error || 'false' }}
       inference_access_error: ${{ steps.detect-agent-errors.outputs.inference_access_error || 'false' }}
@@ -566,7 +606,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -593,62 +633,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate single checkout repository (0)
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_AW_CHECKOUT_REPOSITORY: "${{ github.repository }}"
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { validateSingleRepository } = require(path.join(actionsDir, 'checkout_dynamic.cjs'));
-            validateSingleRepository(process.env.GH_AW_CHECKOUT_REPOSITORY);
-      - name: Checkout ${{ github.repository }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: ${{ github.repository }}
           ref: "${{ github.workflow_sha }}"
-          fetch-depth: 0
-      - name: Fetch additional refs for ${{ github.repository }}
-        env:
-          GH_AW_FETCH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-        run: |
-          set -o pipefail
-          header=$(printf "x-access-token:%s" "${GH_AW_FETCH_TOKEN}" | base64 -w 0)
-          refspecs=('+refs/pull/*/head:refs/remotes/origin/pull/*/head')
-          for refspec in "${refspecs[@]}"; do
-            source_ref=${refspec%%:*}
-            source_ref=${source_ref#+}
-            if matched=$(git -c "http.extraheader=Authorization: Basic ${header}" ls-remote --exit-code origin "$source_ref" | {
-              found=0
-              while read -r _ remote_ref; do
-                # Match the configured ref glob, not a literal string.
-                # shellcheck disable=SC2254
-                case "$remote_ref" in ($source_ref) found=1 ;; esac
-              done
-              printf '%s' "$found"
-            }); then
-              if [ "$matched" -eq 0 ]; then continue; fi
-              git -c "http.extraheader=Authorization: Basic ${header}" fetch origin "$refspec"
-            else
-              status=$?
-              if [ "$status" -ne 2 ]; then exit "$status"; fi
-            fi
-          done
-      - name: Build checkout manifest for safe-outputs handlers
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          GH_AW_CHECKOUT_MANIFEST_COUNT: "1"
-          GH_AW_CHECKOUT_REPO_0: ${{ github.repository }}
-          GH_AW_CHECKOUT_PATH_0: ""
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { main } = require(path.join(actionsDir, 'build_checkout_manifest.cjs'));
-            await main();
       - name: Merge remote .github folder
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -668,11 +653,6 @@ jobs:
           evidence_tmp="/tmp/gh-aw/agent_execution.json.tmp"
           printf '{"version":1,"component":"agent","run_id":%s,"run_attempt":%s,"state":"not_started"}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$evidence_tmp"
           mv "$evidence_tmp" "/tmp/gh-aw/agent_execution.json"
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -682,36 +662,45 @@ jobs:
       - name: Download activation artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: activation
+          name: ${{ needs.activation.outputs.artifact_prefix }}activation
           path: /tmp/gh-aw
-      - continue-on-error: true
-        id: native-evidence
-        if: needs.review-admission.outputs.native_artifact_id != ''
-        name: Download original-head CI native evidence
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - name: Resolve deferred prompt expressions
+        id: resolve_deferred_prompt
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
+          GH_AW_DEFERRED_0451CBB59CE21B68: ${{ needs.prepare.outputs.mode }}
+          GH_AW_DEFERRED_0AD5D979BF654ED5: ${{ needs.prepare.outputs.ci_run_attempt }}
+          GH_AW_DEFERRED_341BA421D3F0A3A3: ${{ needs.prepare.outputs.ci_run_id }}
+          GH_AW_DEFERRED_5ED7D77EE23185F6: ${{ needs.prepare.outputs.native_artifact_id }}
+          GH_AW_DEFERRED_84EF5451EE748036: ${{ needs.prepare.outputs.head }}
+          GH_AW_DEFERRED_8C1EBBCB624741EA: ${{ needs.prepare.outputs.comparison_base_sha }}
+          GH_AW_DEFERRED_A068C1AE078F8018: ${{ needs.prepare.outputs.review_base_sha }}
+          GH_AW_DEFERRED_E3B096180C462119: ${{ needs.prepare.outputs.pr_number }}
         with:
-          artifact-ids: ${{ needs.review-admission.outputs.native_artifact_id }}
-          github-token: ${{ github.token }}
-          path: Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/native
-          run-id: ${{ github.event.inputs.ci_run_id }}
-      - env:
-          COMPARISON_BASE: ${{ needs.review-admission.outputs.comparison_base_sha }}
-          GH_TOKEN: ${{ github.token }}
-          PRIOR_COMMENT_ID: ${{ needs.review-admission.outputs.prior_comment_id }}
-          PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-          REPOSITORY: ${{ github.repository }}
-          REVIEW_BASE: ${{ needs.review-admission.outputs.review_base_sha }}
-          REVIEW_MODE: ${{ needs.review-admission.outputs.mode }}
-        name: Read existing PR review context
-        run: "set -euo pipefail\npython3 .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py context \\\n  \"Generated Files/$ACCESSIBILITY_RUN/prior-reviews.json\" \\\n  --repository \"$REPOSITORY\" --pr-number \"$PR_NUMBER\"\nif [[ -n \"$PRIOR_COMMENT_ID\" ]]; then\n  [[ \"$PRIOR_COMMENT_ID\" =~ ^[1-9][0-9]*$ ]]\n  gh api \"repos/$REPOSITORY/issues/comments/$PRIOR_COMMENT_ID\" | jq -er \\\n    --arg issue \"$GITHUB_API_URL/repos/$REPOSITORY/issues/$PR_NUMBER\" \\\n    --arg reviewed \"<!-- reviewed-head: $REVIEW_BASE -->\" \\\n    --arg base \"<!-- comparison-base: $COMPARISON_BASE -->\" --arg mode \"$REVIEW_MODE\" \\\n    'select(.user.login == \"github-actions[bot]\" and .issue_url == $issue) |\n      .body | select((gsub(\"\\r\";\"\") | split(\"\\n\")[:4]) as $header |\n        $header[0] == \"<!-- ghaw-pr-accessibility -->\" and $header[3] == \"<!-- review-state: complete -->\" and\n        ($mode == \"full\" or ($header[1] == $reviewed and $header[2] == $base)))' \\\n    > \"Generated Files/$ACCESSIBILITY_RUN/prior-accessibility.md\"\nfi\n"
-      - env:
-          BASE_SHA: ${{ needs.review-admission.outputs.review_base_sha }}
-          HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-        name: Prepare trusted accessibility evidence
-        run: "set -euo pipefail\ntest \"$WORKFLOW_SHA\" = \"$(git rev-parse HEAD)\"\nmkdir -p \"Generated Files/$ACCESSIBILITY_RUN\"\nTRUSTED_ACCESSIBILITY=\"$RUNNER_TEMP/gh-aw/accessibility-trusted\"\nmkdir -p \"$TRUSTED_ACCESSIBILITY\"\ngit show \"$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md\" \\\n  > \"$TRUSTED_ACCESSIBILITY/SKILL.md\"\ngit show \"$WORKFLOW_SHA:.github/skills/accessibility-review/scripts/accessibility_review.py\" \\\n  > \"$TRUSTED_ACCESSIBILITY/accessibility_review.py\"\ngit show \"$WORKFLOW_SHA:.github/scripts/ghaw-pr-accessibility/accessibility_handoff.py\" \\\n  > \"$TRUSTED_ACCESSIBILITY/accessibility_handoff.py\"\ngit cat-file -e \"$HEAD_SHA^{commit}\"\npython3 \"$TRUSTED_ACCESSIBILITY/accessibility_review.py\" prepare \\\n  --root \"$GITHUB_WORKSPACE\" \\\n  --hosted \\\n  --base \"$BASE_SHA\" \\\n  --trusted-sha \"$WORKFLOW_SHA\" \\\n  --head \"$HEAD_SHA\" \\\n  --output \"$TRUSTED_ACCESSIBILITY/prepared.json\"\ncp \"$TRUSTED_ACCESSIBILITY/prepared.json\" \"Generated Files/$ACCESSIBILITY_RUN/prepared.json\"\ngit --no-pager diff --no-ext-diff --no-textconv \"$BASE_SHA...$HEAD_SHA\" -- \\\n  > \"Generated Files/$ACCESSIBILITY_RUN/diff.txt\"\n# Materialize base source for source citations without giving the model a shell.\nGIT_INDEX_FILE=\"$TRUSTED_ACCESSIBILITY/base.index\" git read-tree \"$BASE_SHA\"\nmkdir \"$TRUSTED_ACCESSIBILITY/base\"\nGIT_INDEX_FILE=\"$TRUSTED_ACCESSIBILITY/base.index\" git -c core.symlinks=false \\\n  checkout-index --all --prefix=\"$TRUSTED_ACCESSIBILITY/base/\"\ngit -c core.hooksPath=/dev/null -c core.symlinks=false worktree add --detach \\\n  \"$TRUSTED_ACCESSIBILITY/head\" \"$HEAD_SHA\"\n"
-        shell: bash
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
 
+            const substitutePlaceholders = require(path.join(actionsDir, 'substitute_placeholders.cjs'));
+
+            // Call the substitution function
+            return await substitutePlaceholders({
+              file: process.env.GH_AW_PROMPT,
+              inlineArtifacts: [{"directory":".github/agents","extension":".agent.md"},{"directory":".github/skills","extension":"/SKILL.md"}],
+              substitutions: {
+                GH_AW_DEFERRED_0451CBB59CE21B68: process.env.GH_AW_DEFERRED_0451CBB59CE21B68,
+                GH_AW_DEFERRED_0AD5D979BF654ED5: process.env.GH_AW_DEFERRED_0AD5D979BF654ED5,
+                GH_AW_DEFERRED_341BA421D3F0A3A3: process.env.GH_AW_DEFERRED_341BA421D3F0A3A3,
+                GH_AW_DEFERRED_5ED7D77EE23185F6: process.env.GH_AW_DEFERRED_5ED7D77EE23185F6,
+                GH_AW_DEFERRED_84EF5451EE748036: process.env.GH_AW_DEFERRED_84EF5451EE748036,
+                GH_AW_DEFERRED_8C1EBBCB624741EA: process.env.GH_AW_DEFERRED_8C1EBBCB624741EA,
+                GH_AW_DEFERRED_A068C1AE078F8018: process.env.GH_AW_DEFERRED_A068C1AE078F8018,
+                GH_AW_DEFERRED_E3B096180C462119: process.env.GH_AW_DEFERRED_E3B096180C462119
+              }
+            });
       - name: Configure Git credentials
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
@@ -735,6 +724,36 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
+      - id: native-evidence
+        if: needs.prepare.outputs.native_artifact_id != ''
+        name: Download exact-head CI native Axe evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.native_artifact_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/accessibility-review/native
+          run-id: ${{ needs.prepare.outputs.ci_run_id }}
+      - env:
+          COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base_sha }}
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_COMMENT_ID: ${{ needs.prepare.outputs.prior_comment_id }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
+          REPOSITORY: ${{ github.repository }}
+          REVIEW_BASE: ${{ needs.prepare.outputs.review_base_sha }}
+          REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
+        name: Read existing PR review context
+        run: "set -euo pipefail\nevidence=\"$RUNNER_TEMP/accessibility-review\"\nmkdir -p \"$evidence\"\npython3 .github/scripts/ghaw-pr-accessibility/accessibility_handoff.py context \\\n  \"$evidence/prior-reviews.json\" \\\n  --repository \"$REPOSITORY\" --pr-number \"$PR_NUMBER\"\nif [[ -n \"$PRIOR_COMMENT_ID\" ]]; then\n  [[ \"$PRIOR_COMMENT_ID\" =~ ^[1-9][0-9]*$ ]]\n  gh api \"repos/$REPOSITORY/issues/comments/$PRIOR_COMMENT_ID\" | jq -er \\\n    --arg issue \"$GITHUB_API_URL/repos/$REPOSITORY/issues/$PR_NUMBER\" \\\n    --arg reviewed \"<!-- reviewed-head: $REVIEW_BASE -->\" \\\n    --arg base \"<!-- comparison-base: $COMPARISON_BASE -->\" --arg mode \"$REVIEW_MODE\" \\\n    'select(.user.login == \"github-actions[bot]\" and .issue_url == $issue) |\n      .body | select((gsub(\"\\r\";\"\") | split(\"\\n\")[:4]) as $header |\n        $header[0] == \"<!-- ghaw-pr-accessibility -->\" and $header[3] == \"<!-- review-state: complete -->\" and\n        ($mode == \"full\" or ($header[1] == $reviewed and $header[2] == $base)))' \\\n    > \"$evidence/prior-accessibility.md\"\nfi\n"
+        shell: bash
+      - env:
+          BASE_SHA: ${{ needs.prepare.outputs.review_base_sha }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head }}
+          NATIVE_ARTIFACT_ID: ${{ needs.prepare.outputs.native_artifact_id }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        name: Prepare trusted accessibility signals and snapshots
+        run: "set -euo pipefail\ntest \"$WORKFLOW_SHA\" = \"$(git rev-parse HEAD)\"\n[[ \"$BASE_SHA\" =~ ^[0-9a-f]{40}$ && \"$HEAD_SHA\" =~ ^[0-9a-f]{40}$ ]]\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1\ngit -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\\n  fetch --depth=1 --no-tags --no-recurse-submodules origin \"$BASE_SHA\" \"$HEAD_SHA\"\nevidence=\"$RUNNER_TEMP/accessibility-review\"\nmkdir -p \"$evidence/base\" \"$evidence/head\"\ngit show \"$WORKFLOW_SHA:.github/skills/accessibility-review/SKILL.md\" > \"$evidence/SKILL.md\"\npython3 .github/skills/accessibility-review/scripts/accessibility_review.py prepare \\\n  --root \"$GITHUB_WORKSPACE\" \\\n  --hosted \\\n  --base \"$BASE_SHA\" \\\n  --trusted-sha \"$WORKFLOW_SHA\" \\\n  --head \"$HEAD_SHA\" \\\n  --output \"$evidence/prepared.json\"\ngit --no-pager diff --no-ext-diff --no-textconv --no-color \"$BASE_SHA\" \"$HEAD_SHA\" -- > \"$evidence/diff.txt\"\nif [[ -n \"$NATIVE_ARTIFACT_ID\" ]]; then\n  test -f \"$evidence/native/native-summary.md\" && test -f \"$evidence/native/native-ci.json\"\nfi\nexport GIT_INDEX_FILE=\"$RUNNER_TEMP/accessibility-review.index\"\nfor revision in base head; do\n  sha=\"$BASE_SHA\"\n  if [[ \"$revision\" == head ]]; then sha=\"$HEAD_SHA\"; fi\n  git read-tree \"$sha\"\n  git -c core.symlinks=false checkout-index --all --prefix=\"$evidence/$revision/\"\ndone\n"
+        shell: bash
+
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347 ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2 ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
       - name: Prepare Safe Outputs Directories
@@ -742,13 +761,12 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
           mkdir -p /tmp/gh-aw/safeoutputs
           mkdir -p /tmp/gh-aw/mcp-logs/safeoutputs
-          mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts"
       - name: Generate Safe Outputs Config
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"complete-accessibility-report\":{\"description\":\"Confirm one completed native Accessibility report after successful submission.\",\"supports_dependencies\":false},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"upload_artifact\":{\"allowed-paths\":[\"/tmp/gh-aw/agent/deep-summary.md\"],\"max-size-bytes\":32768,\"max-uploads\":1,\"retention-days\":\"${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '14' }}\"}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"publish_accessibility_review\":{\"description\":\"Deliver one completed Accessibility review with findings JSON, summary Markdown, and native check selection.\",\"inputs\":{\"findings_json\":{\"default\":null,\"description\":\"Structured accessibility findings JSON.\",\"required\":true,\"type\":\"string\"},\"native_checks_markdown\":{\"default\":null,\"description\":\"# Native checks: Axe.Windows or # Native checks: None followed by reason.\",\"required\":true,\"type\":\"string\"},\"summary_markdown\":{\"default\":null,\"description\":\"Agent-authored Accessibility review Markdown (max 32 KiB).\",\"required\":true,\"type\":\"string\"}},\"supports_dependencies\":false},\"report_incomplete\":{\"max\":1}}"
         with:
           script: |
             const path = require('path');
@@ -765,13 +783,31 @@ jobs:
               "repo_params": {},
               "dynamic_tools": [
                 {
-                  "description": "Confirm one completed native Accessibility report after successful submission.",
+                  "description": "Deliver one completed Accessibility review with findings JSON, summary Markdown, and native check selection.",
                   "inputSchema": {
                     "additionalProperties": false,
-                    "properties": {},
+                    "properties": {
+                      "findings_json": {
+                        "description": "Structured accessibility findings JSON.",
+                        "type": "string"
+                      },
+                      "native_checks_markdown": {
+                        "description": "# Native checks: Axe.Windows or # Native checks: None followed by reason.",
+                        "type": "string"
+                      },
+                      "summary_markdown": {
+                        "description": "Agent-authored Accessibility review Markdown (max 32 KiB).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "findings_json",
+                      "native_checks_markdown",
+                      "summary_markdown"
+                    ],
                     "type": "object"
                   },
-                  "name": "complete_accessibility_report"
+                  "name": "publish_accessibility_review"
                 }
               ]
             }
@@ -803,67 +839,6 @@ jobs:
                     "maxLength": 1024
                   }
                 }
-              },
-              "report_missing_data": {
-                "defaultMax": 20,
-                "fields": {
-                  "alternatives": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 256
-                  },
-                  "context": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 256
-                  },
-                  "data_type": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 128
-                  },
-                  "reason": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 256
-                  }
-                }
-              },
-              "report_missing_tool": {
-                "defaultMax": 20,
-                "fields": {
-                  "alternatives": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 512
-                  },
-                  "reason": {
-                    "required": true,
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 256
-                  },
-                  "tool": {
-                    "type": "string",
-                    "sanitize": true,
-                    "maxLength": 128
-                  }
-                }
-              },
-              "upload_artifact": {
-                "defaultMax": 10,
-                "fields": {
-                  "filters": {
-                    "type": "object"
-                  },
-                  "path": {
-                    "type": "string"
-                  },
-                  "temporary_id": {
-                    "type": "string",
-                    "pattern": "^#?aw_[A-Za-z0-9_]{3,12}$"
-                  }
-                }
               }
             }
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -875,127 +850,10 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'generate_safe_outputs_tools.cjs'));
             await main();
-      - name: Write MCP Scripts Config
-        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.
-        run: |
-          mkdir -p "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs"
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/tools.json" << 'GH_AW_MCP_SCRIPTS_TOOLS_7295dddede844c96_EOF'
-          {
-            "serverName": "mcpscripts",
-            "version": "1.0.0",
-            "logDir": "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs",
-            "tools": [
-              {
-                "name": "submit-accessibility-report",
-                "description": "Write the three bounded accessibility report files; does not accept paths or commands.",
-                "inputSchema": {
-                  "properties": {
-                    "findings_json": {
-                      "description": "",
-                      "type": "string"
-                    },
-                    "native_checks_markdown": {
-                      "description": "",
-                      "type": "string"
-                    },
-                    "summary_markdown": {
-                      "description": "",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "findings_json",
-                    "native_checks_markdown",
-                    "summary_markdown"
-                  ],
-                  "type": "object"
-                },
-                "handler": "submit-accessibility-report.cjs",
-                "timeout": 60
-              }
-            ]
-          }
-          GH_AW_MCP_SCRIPTS_TOOLS_7295dddede844c96_EOF
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs" << 'GH_AW_MCP_SCRIPTS_SERVER_7f1d774b71e7cfe7_EOF'
-            const path = require("path");
-            const { startHttpServer } = require("./mcp_scripts_mcp_server_http.cjs");
-            const configPath = path.join(__dirname, "tools.json");
-            const port = parseInt(process.env.GH_AW_MCP_SCRIPTS_PORT || "3000", 10);
-            const apiKey = process.env.GH_AW_MCP_SCRIPTS_API_KEY;
-            startHttpServer(configPath, {
-              port: port,
-              apiKey: apiKey,
-              stateless: true,
-              logDir: "${RUNNER_TEMP}/gh-aw/mcp-scripts/logs"
-            }).catch(error => {
-              console.error("Failed to start mcp-scripts HTTP server:", error);
-              process.exit(1);
-            });
-          GH_AW_MCP_SCRIPTS_SERVER_7f1d774b71e7cfe7_EOF
-          chmod +x "${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs"
-
-      - name: Write MCP Scripts Tool Files
-        run: |
-          cat > "${RUNNER_TEMP}/gh-aw/mcp-scripts/submit-accessibility-report.cjs" << 'GH_AW_MCP_SCRIPTS_JS_SUBMIT-ACCESSIBILITY-REPORT_497e19bde0c49195_EOF'
-            async function execute(inputs) {
-              const { findings_json, native_checks_markdown, summary_markdown } = inputs || {};
-              const { writeFileSync } = await import('node:fs');
-              const outputs = [
-                ['final.json', findings_json, 1048576],
-                ['deep-summary.md', summary_markdown, 32768],
-                ['native-checks.md', native_checks_markdown, 16384],
-              ];
-              for (const [name, text, limit] of outputs) {
-                if (!text?.trim() || Buffer.byteLength(text) > limit) throw Error(`Invalid ${name}.`);
-              }
-              for (const [name, text] of outputs)
-                writeFileSync(`/tmp/gh-aw/agent/${name}`, text, { flag: 'wx' });
-              return 'Report written.';
-            }
-            module.exports = { execute };
-            if (require.main === module) {
-              require("./mcp-scripts-runner.cjs")(execute);
-            }
-          GH_AW_MCP_SCRIPTS_JS_SUBMIT-ACCESSIBILITY-REPORT_497e19bde0c49195_EOF
-
-      - name: Generate MCP Scripts Server Config
-        id: mcp-scripts-config
-        run: |
-          # Generate a secure random API key (360 bits of entropy, 40+ chars)
-          # Mask immediately to prevent timing vulnerabilities
-          API_KEY=$(openssl rand -base64 45 | tr -d '/+=')
-          echo "::add-mask::${API_KEY}"
-
-          PORT=3000
-
-          # Set outputs for next steps
-          {
-            echo "mcp_scripts_api_key=${API_KEY}"
-            echo "mcp_scripts_port=${PORT}"
-          } >> "$GITHUB_OUTPUT"
-
-          echo "MCP Scripts server will run on port ${PORT}"
-
-      - name: Start MCP Scripts HTTP Server
-        id: mcp-scripts-start
-        env:
-          DEBUG: ${{ env.DEBUG || runner.debug == '1' && '*' || '' }}
-          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}
-          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_api_key }}
-        run: |
-          # Environment variables are set above to prevent template injection
-          export DEBUG
-          export GH_AW_MCP_SCRIPTS_PORT
-          export GH_AW_MCP_SCRIPTS_API_KEY
-
-          bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
-
       - name: Start MCP Gateway
         id: start-mcp-gateway
         env:
           DEBUG: ${{ env.DEBUG || runner.debug == '1' && '*' || '' }}
-          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-start.outputs.api_key }}
-          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-start.outputs.port }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
           GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
@@ -1036,20 +894,13 @@ jobs:
           MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')
           MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')
           source "${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh"
-          export MCP_GATEWAY_DOCKER_COMMAND='docker run -i --rm --network bridge -p 127.0.0.1:'"${MCP_GATEWAY_PORT}"':'"${MCP_GATEWAY_PORT}"' --name awmg-mcpg --add-host host.docker.internal:host-gateway --user '"${MCP_GATEWAY_UID}"':'"${MCP_GATEWAY_GID}"' --group-add '"${DOCKER_SOCK_GID}"' -v '"${DOCKER_SOCK_PATH}"':/var/run/docker.sock -e MCP_GATEWAY_PORT -e MCP_GATEWAY_DOMAIN -e MCP_GATEWAY_AGENT_ID -e MCP_GATEWAY_PAYLOAD_DIR -e MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD -e DOCKER_HOST=unix:///var/run/docker.sock -e DEBUG -e MCP_GATEWAY_LOG_DIR -e GH_AW_MCP_LOG_DIR -e GH_AW_SAFE_OUTPUTS -e GH_AW_SAFE_OUTPUTS_CONFIG_PATH -e GH_AW_SAFE_OUTPUTS_TOOLS_PATH -e GH_AW_TARGET_REPO_SLUG -e GH_AW_PR_HEAD_BASE_BRANCH -e GH_AW_PR_HEAD_BASE_SHA -e GH_AW_PR_HEAD_BASE_REPO -e GH_AW_PR_HEAD_BASE_PR_NUMBER -e GH_AW_PR_HEAD_BASE_REF -e GH_AW_PR_HEAD_REPO -e GH_AW_POLICY_ALLOW_CREATE_PULL_REQUEST -e GH_AW_OBJECT_PACK_MAX_BYTES -e GH_AW_OBJECT_PACK_MAX_OBJECTS -e GH_AW_OBJECT_PACK_TIMEOUT_MS -e GH_AW_OBJECT_PACK_FETCH_DEPTHS -e GH_AW_ASSETS_BRANCH -e GH_AW_ASSETS_MAX_SIZE_KB -e GH_AW_ASSETS_ALLOWED_EXTS -e DEFAULT_BRANCH -e GITHUB_MCP_SERVER_TOKEN -e GITHUB_MCP_GUARD_MIN_INTEGRITY -e GITHUB_MCP_GUARD_REPOS -e GH_AW_SINK_VISIBILITY -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL -e GITHUB_SHA -e GITHUB_WORKSPACE -e GITHUB_TOKEN -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER -e GITHUB_RUN_ATTEMPT -e GITHUB_JOB -e GITHUB_ACTION -e GITHUB_EVENT_NAME -e GITHUB_EVENT_PATH -e GITHUB_ACTOR -e GITHUB_ACTOR_ID -e GITHUB_TRIGGERING_ACTOR -e GITHUB_WORKFLOW -e GITHUB_WORKFLOW_REF -e GITHUB_WORKFLOW_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e GITHUB_REF_TYPE -e GITHUB_HEAD_REF -e GITHUB_BASE_REF -e RUNNER_TEMP -e RUNNER_TOOL_CACHE -e MCP_GATEWAY_ALLOWED_MOUNT_ROOTS -e GH_AW_MCP_SCRIPTS_PORT -e GH_AW_MCP_SCRIPTS_API_KEY -e GITHUB_AW_OTEL_TRACE_ID -e GITHUB_AW_OTEL_PARENT_SPAN_ID -e OTEL_EXPORTER_OTLP_HEADERS -v /tmp/gh-aw/mcp-payloads:/tmp/gh-aw/mcp-payloads:rw -v /opt:/opt:ro -v /tmp:/tmp:rw -v '"${GITHUB_WORKSPACE}"':'"${GITHUB_WORKSPACE}"':rw -v '"${RUNNER_TEMP}"'/gh-aw/safeoutputs:'"${RUNNER_TEMP}"'/gh-aw/safeoutputs:rw ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343'
+          export MCP_GATEWAY_DOCKER_COMMAND='docker run -i --rm --network bridge -p 127.0.0.1:'"${MCP_GATEWAY_PORT}"':'"${MCP_GATEWAY_PORT}"' --name awmg-mcpg --add-host host.docker.internal:host-gateway --user '"${MCP_GATEWAY_UID}"':'"${MCP_GATEWAY_GID}"' --group-add '"${DOCKER_SOCK_GID}"' -v '"${DOCKER_SOCK_PATH}"':/var/run/docker.sock -e MCP_GATEWAY_PORT -e MCP_GATEWAY_DOMAIN -e MCP_GATEWAY_AGENT_ID -e MCP_GATEWAY_PAYLOAD_DIR -e MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD -e DOCKER_HOST=unix:///var/run/docker.sock -e DEBUG -e MCP_GATEWAY_LOG_DIR -e GH_AW_MCP_LOG_DIR -e GH_AW_SAFE_OUTPUTS -e GH_AW_SAFE_OUTPUTS_CONFIG_PATH -e GH_AW_SAFE_OUTPUTS_TOOLS_PATH -e GH_AW_TARGET_REPO_SLUG -e GH_AW_PR_HEAD_BASE_BRANCH -e GH_AW_PR_HEAD_BASE_SHA -e GH_AW_PR_HEAD_BASE_REPO -e GH_AW_PR_HEAD_BASE_PR_NUMBER -e GH_AW_PR_HEAD_BASE_REF -e GH_AW_PR_HEAD_REPO -e GH_AW_POLICY_ALLOW_CREATE_PULL_REQUEST -e GH_AW_OBJECT_PACK_MAX_BYTES -e GH_AW_OBJECT_PACK_MAX_OBJECTS -e GH_AW_OBJECT_PACK_TIMEOUT_MS -e GH_AW_OBJECT_PACK_FETCH_DEPTHS -e GH_AW_ASSETS_BRANCH -e GH_AW_ASSETS_MAX_SIZE_KB -e GH_AW_ASSETS_ALLOWED_EXTS -e DEFAULT_BRANCH -e GITHUB_MCP_SERVER_TOKEN -e GITHUB_MCP_GUARD_MIN_INTEGRITY -e GITHUB_MCP_GUARD_REPOS -e GH_AW_SINK_VISIBILITY -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL -e GITHUB_SHA -e GITHUB_WORKSPACE -e GITHUB_TOKEN -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER -e GITHUB_RUN_ATTEMPT -e GITHUB_JOB -e GITHUB_ACTION -e GITHUB_EVENT_NAME -e GITHUB_EVENT_PATH -e GITHUB_ACTOR -e GITHUB_ACTOR_ID -e GITHUB_TRIGGERING_ACTOR -e GITHUB_WORKFLOW -e GITHUB_WORKFLOW_REF -e GITHUB_WORKFLOW_SHA -e GITHUB_REF -e GITHUB_REF_NAME -e GITHUB_REF_TYPE -e GITHUB_HEAD_REF -e GITHUB_BASE_REF -e RUNNER_TEMP -e RUNNER_TOOL_CACHE -e MCP_GATEWAY_ALLOWED_MOUNT_ROOTS -e GITHUB_AW_OTEL_TRACE_ID -e GITHUB_AW_OTEL_PARENT_SPAN_ID -e OTEL_EXPORTER_OTLP_HEADERS -v /tmp/gh-aw/mcp-payloads:/tmp/gh-aw/mcp-payloads:rw -v /opt:/opt:ro -v /tmp:/tmp:rw -v '"${GITHUB_WORKSPACE}"':'"${GITHUB_WORKSPACE}"':rw -v '"${RUNNER_TEMP}"'/gh-aw/safeoutputs:'"${RUNNER_TEMP}"'/gh-aw/safeoutputs:rw ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343'
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_6ddd4a1ff2e66753_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_a22b723aecd0b973_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
-              "mcpscripts": {
-                "type": "http",
-                "url": "http://host.docker.internal:$GH_AW_MCP_SCRIPTS_PORT",
-                "headers": {
-                  "Authorization": "\${GH_AW_MCP_SCRIPTS_API_KEY}"
-                }
-              },
               "safeoutputs": {
                 "type": "stdio",
                 "container": "ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f",
@@ -1102,7 +953,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_6ddd4a1ff2e66753_EOF
+          GH_AW_MCP_CONFIG_a22b723aecd0b973_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
@@ -1130,9 +981,8 @@ jobs:
       - name: Execute GitHub Copilot CLI
         id: agentic_execution
         # Copilot CLI tool arguments (sorted):
-        # --allow-tool mcpscripts
         # --allow-tool safeoutputs
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt
@@ -1179,7 +1029,7 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"learn.microsoft.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"agentTimeout\":15},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"learn.microsoft.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\",\"agentTimeout\":20},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -1208,20 +1058,23 @@ jobs:
           GH_AW_AWF_LOG_FILE=/tmp/gh-aw/agent-stdio.log \
           GH_AW_AWF_ATTEMPT_LOG_NAME=copilot \
           bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" -- \
-            awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts:${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts:rw" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env COPILOT_GITHUB_TOKEN --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --mount "${{ runner.temp }}/gh-aw/accessibility-trusted:/tmp/gh-aw/accessibility-trusted:ro" --log-level info --session-state-dir /tmp/gh-aw/sandbox/agent/session-state --skip-pull \
-            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --add-dir /tmp/gh-aw/ --log-level all --log-dir /tmp/gh-aw/sandbox/agent/logs/ --disable-builtin-mcps --no-ask-user --agent accessibility --allow-tool mcpscripts --allow-tool safeoutputs --deny-tool workflow --no-custom-instructions --add-dir "${GITHUB_WORKSPACE}" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
+            awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env COPILOT_GITHUB_TOKEN --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --mount "${{ runner.temp }}/accessibility-review:/tmp/gh-aw/accessibility-review:ro" --log-level info --session-state-dir /tmp/gh-aw/sandbox/agent/session-state --skip-pull \
+            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/copilot_harness.cjs" "${RUNNER_TEMP}/gh-aw/bin/copilot" --add-dir /tmp/gh-aw/ --log-level all --log-dir /tmp/gh-aw/sandbox/agent/logs/ --disable-builtin-mcps --no-ask-user --agent accessibility --allow-tool safeoutputs --deny-tool workflow --no-custom-instructions --add-dir "${GITHUB_WORKSPACE}" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
         env:
           AWF_REFLECT_ENABLED: 1
           COPILOT_AGENT_RUNNER_TYPE: STANDALONE
           COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_MODEL: auto
+          COPILOT_MODEL: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}
+          GH_AW_HARNESS_MAX_RETRIES: 0
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
+          GH_AW_OTLP_ALL_HEADERS: ${{ '' }}
+          GH_AW_OTLP_ENDPOINTS: ${{ '' }}
           GH_AW_PHASE: agent
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_TIMEOUT_MINUTES: 15
+          GH_AW_TIMEOUT_MINUTES: 20
           GH_AW_VERSION: v1.4.8
           GITHUB_API_URL: ${{ github.api_url }}
           GITHUB_AW: true
@@ -1236,6 +1089,7 @@ jobs:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ '' }}
           RUNNER_TEMP: ${{ runner.temp }}
           S2STOKENS: true
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
@@ -1245,7 +1099,7 @@ jobs:
         continue-on-error: true
         env:
           GH_AW_AGENTIC_EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}
-          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 15
+          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 20
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1287,9 +1141,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));
             await main();
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
-          SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
-          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+          GH_AW_SECRET_NAMES: 'GITHUB_TOKEN'
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate recovery envelopes before upload
         id: validate_recovery_envelopes
@@ -1346,17 +1198,6 @@ jobs:
             const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'parse_copilot_log.cjs'));
-            await main();
-      - name: Parse MCP Scripts logs for step summary
-        if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'parse_mcp_scripts_logs.cjs'));
             await main();
       - name: Parse MCP Gateway logs for step summary
         if: always()
@@ -1423,48 +1264,6 @@ jobs:
           if [ ! -f /tmp/gh-aw/agent_output.json ]; then
             echo '{"items":[]}' > /tmp/gh-aw/agent_output.json
           fi
-      # Upload safe-outputs upload-artifact staging for the upload_artifact job
-      - name: Upload upload-artifact staging
-        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: safe-outputs-upload-artifacts
-          path: ${{ runner.temp }}/gh-aw/safeoutputs/upload-artifacts/
-          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '1' }}
-          if-no-files-found: ignore
-      - env:
-          NATIVE_EVIDENCE_OUTCOME: ${{ steps.native-evidence.outcome }}
-          PRODUCER_OUTCOME: ${{ steps.agentic_execution.outcome }}
-        id: actual-output
-        if: always()
-        name: Require actual complete deep output
-        run: "set -euo pipefail\nfor output in final.json deep-summary.md native-checks.md; do\n  test -f \"/tmp/gh-aw/agent/$output\" && test ! -L \"/tmp/gh-aw/agent/$output\"\n  cp --no-target-directory \"/tmp/gh-aw/agent/$output\" \"Generated Files/$ACCESSIBILITY_RUN/$output\"\ndone\nnative_args=()\nif [[ \"$NATIVE_EVIDENCE_OUTCOME\" != success ]]; then native_args+=(--no-axe); fi\npython3 \"$RUNNER_TEMP/gh-aw/accessibility-trusted/accessibility_handoff.py\" deep \\\n  \"Generated Files/$ACCESSIBILITY_RUN\" \\\n  --producer-outcome \"$PRODUCER_OUTCOME\" \"${native_args[@]}\"\n"
-      - if: always() && steps.actual-output.outcome == 'success'
-        name: Display delivered review
-        run: "printf '## Accessibility · Review\\n\\n**Draft only — validation and publication are pending.**\\n\\n' >> \"$GITHUB_STEP_SUMMARY\"\ncat \"Generated Files/$ACCESSIBILITY_RUN/deep-summary.md\" >> \"$GITHUB_STEP_SUMMARY\"\n"
-      - env:
-          EXPECTED_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-          REPOSITORY: ${{ github.repository }}
-        name: Check findings and immutable report policy
-        run: "set -euo pipefail\nCURRENT_HEAD_SHA=\"$(gh api --hostname \"${GITHUB_SERVER_URL#*://}\" \"/repos/$REPOSITORY/pulls/$PR_NUMBER\" --jq .head.sha)\"\nTRUSTED_ACCESSIBILITY=\"$RUNNER_TEMP/gh-aw/accessibility-trusted\"\nreviewed_source=\"$TRUSTED_ACCESSIBILITY/head\"\ntest \"$(git -C \"$reviewed_source\" rev-parse HEAD)\" = \"$EXPECTED_HEAD_SHA\"\ntest -z \"$(git -C \"$reviewed_source\" status --porcelain --untracked-files=all)\"\npython3 \"$TRUSTED_ACCESSIBILITY/accessibility_review.py\" validate \\\n  --root \"$reviewed_source\" \\\n  --expected-head \"$EXPECTED_HEAD_SHA\" \\\n  --current-head \"$CURRENT_HEAD_SHA\" \\\n  --same-repo false \\\n  --prepared \"$TRUSTED_ACCESSIBILITY/prepared.json\" \\\n  --report \"Generated Files/$ACCESSIBILITY_RUN/final.json\" \\\n  --summary \"Generated Files/$ACCESSIBILITY_RUN/deep-summary.md\"\n"
-        shell: bash
-      - if: always()
-        name: Upload deep review evidence even when incomplete
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          if-no-files-found: warn
-          name: accessibility-deep-${{ github.run_id }}
-          overwrite: true
-          path: |
-            Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/prepared.json
-            Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/final.json
-            Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/deep-summary.md
-            Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/prior-reviews.json
-            Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/native-checks.md
-          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '14' }}
-
       - name: Emit OTLP job conclusion before artifacts
         if: always() && env.GH_AW_OTEL_METRICS == 'true'
         continue-on-error: true
@@ -1482,7 +1281,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/mcp-scripts/logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent_usage.jsonl","/tmp/gh-aw/agent/model-endpoint-mismatch.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent_usage.jsonl","/tmp/gh-aw/agent/model-endpoint-mismatch.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
         with:
           script: |
             const path = require('path');
@@ -1496,7 +1295,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agent-output-fallback
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent-output-fallback
           path: |
             /tmp/gh-aw/agent_output.json
             /tmp/gh-aw/safeoutputs.jsonl
@@ -1526,7 +1325,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agent
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent
           path: |
             /tmp/gh-aw/aw-prompts/prompt.txt
             /tmp/gh-aw/agent_execution.json
@@ -1539,7 +1338,6 @@ jobs:
             /tmp/gh-aw/sandbox/agent/logs/
             /tmp/gh-aw/redacted-urls.log
             /tmp/gh-aw/mcp-logs/
-            /tmp/gh-aw/mcp-scripts/logs/
             /tmp/gh-aw/agent_usage.json
             /tmp/gh-aw/runtime/aw_info.json
             /tmp/gh-aw/agent_usage.jsonl
@@ -1564,192 +1362,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
 
-  checkpoints:
-    name: checkpoints
-    needs:
-      - agent
-      - detection
-      - review-admission
-      - safe_outputs
-    if: "${{ needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && (needs.safe_outputs.result == 'success' && !cancelled()) }}"
-    runs-on: ubuntu-latest
-    # Permissions for the checkpoints job (workflow permissions default to none).
-    permissions:
-      contents: read
-      pull-requests: write # Create or update pull requests and review comments.
-    steps:
-      - name: Configure GH_HOST for enterprise compatibility
-        id: ghes-host-config
-        shell: bash
-        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
-          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
-          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
-          GH_HOST="${GITHUB_SERVER_URL#https://}"
-          GH_HOST="${GH_HOST#http://}"
-          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.workflow_sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: accessibility-deep-${{ github.run_id }}
-          path: checkpoint/deep
-      - name: Upsert current accessibility checkpoint after publication
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          COMPARISON_BASE_SHA: ${{ needs.review-admission.outputs.comparison_base_sha }}
-          EXPECTED_BASE_SHA: ${{ fromJSON(github.event.inputs.pull_request).base.sha }}
-          EXPECTED_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-          PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-          REVIEW_MODE: ${{ needs.review-admission.outputs.mode }}
-        with:
-          script: |
-            const { lstatSync, readFileSync } = require('node:fs');
-            const { pathToFileURL } = require('node:url');
-            const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/`);
-            const { selectReviewComment } = await import(new URL('scripts/shared/incremental-review.mjs', root));
-            const { splitReviewReport, publishReviewThreads } = await import(new URL('scripts/shared/review-threads.mjs', root));
-            const { PR_NUMBER, EXPECTED_HEAD_SHA, EXPECTED_BASE_SHA, COMPARISON_BASE_SHA,
-              REVIEW_MODE: mode } = process.env;
-            const target = { ...context.repo, issue_number: Number(PR_NUMBER) };
-            const workflow = 'ghaw-pr-accessibility';
-            const repository = `${context.repo.owner}/${context.repo.repo}`;
-            const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
-            const url = `${context.serverUrl}/${repository}/actions/runs/${context.runId}`;
-            const sourceOutcome = (reviewed, mode) => {
-              if (!Array.isArray(reviewed)) throw Error('Missing accessibility findings.');
-              if (!reviewed.length) return mode === 'delta'
-                ? 'No source findings in this delta. Check prior findings and runtime limits below.'
-                : 'No source findings. See runtime coverage limits below.';
-              const counts = ['HIGH', 'MEDIUM', 'LOW'].map(level => {
-                const count = reviewed.filter(f => f.severity === level).length;
-                return count ? `${count} ${level}` : '';
-              }).filter(Boolean).join(', ');
-              return `Review findings and next steps: ${counts}${mode === 'delta' ? ' in this delta' : ''}.`;
-            };
-            const publish = async () => {
-              const path = 'checkpoint/deep/deep-summary.md';
-              const stat = lstatSync(path);
-              if (!stat.isFile() || stat.size > 32768) throw Error('Invalid accessibility checkpoint evidence.');
-              const raw = readFileSync(path, 'utf8').trim();
-              const { summary: report, findings } = splitReviewReport(raw);
-              if (!report || !['full', 'delta'].includes(mode))
-                throw Error('Missing accessibility checkpoint evidence.');
-              const reviewed = JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8')).findings;
-              const outcome = sourceOutcome(reviewed, mode);
-              // Delta Markdown carries earlier findings not counted in this range's final.json.
-              const showReport = mode === 'delta' || reviewed.length > 0;
-              const existing = selectReviewComment(comments, workflow, repository);
-              const prior = existing?.body?.split(/\r?\n/, 6) ?? [];
-              const sameSnapshot = prior[1] === `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->` &&
-                prior[2] === `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`;
-              const priorId = sameSnapshot
-                ? /^<!-- accessibility-previous-comment: ([1-9]\d*) -->$/.exec(prior[5])?.[1]
-                : existing?.id;
-              let body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
-                `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`, '<!-- review-state: complete -->',
-                `<!-- gh-aw-review-run: ${context.runId}:${process.env.GITHUB_RUN_ATTEMPT} -->`,
-                ...(priorId ? [`<!-- accessibility-previous-comment: ${priorId} -->`] : []),
-                '', '## Accessibility · Review', '', `**${outcome}**`, '',
-                `Coverage: ${mode === 'full' ? 'Full' : 'Delta'} · [workflow run](${url})`, '',
-                ...(showReport ? [report.replaceAll('@', '&#64;')] : [
-                  '<details>', '<summary>Evidence and runtime limits</summary>',
-                  '', report.replaceAll('@', '&#64;'), '', '</details>'])].join('\n');
-              const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: target.issue_number });
-              if (pr.state !== 'open' || pr.draft || pr.head.sha !== EXPECTED_HEAD_SHA || pr.base.sha !== EXPECTED_BASE_SHA)
-                throw Error('PR changed before accessibility checkpoint publication.');
-              const eligible = findings.flatMap(candidate => {
-                  if (candidate.side !== 'RIGHT') return [];
-                  const matches = reviewed.filter(finding => finding.severity === candidate.severity &&
-                    ['remaining', 'blocked', 'advice'].includes(finding.disposition) &&
-                    finding.file === candidate.path && finding.line === candidate.line);
-                  return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].stable_id }] : [];
-              });
-              body = await publishReviewThreads({ github, core, workflow, body, findings: eligible, env: process.env,
-                actionable: reviewed.some(f => ['HIGH', 'MEDIUM'].includes(f.severity)),
-                target: { ...context.repo, pull_number: target.issue_number },
-                head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });
-              if (body === null) throw Error('PR changed before accessibility checkpoint publication.');
-              if (priorId) body += `\n\n[Previous Accessibility checkpoint](${context.serverUrl}/${repository}/pull/${target.issue_number}#issuecomment-${priorId}) (historical review).`;
-              if (sameSnapshot)
-                await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
-              else await github.rest.issues.createComment({ ...target, body });
-            };
-            await publish();
-
-  complete_accessibility_report:
-    name: complete_accessibility_report
-    needs:
-      - agent
-      - detection
-    if: >
-      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'complete_accessibility_report') &&
-      needs.detection.result == 'success'
-    runs-on: ubuntu-latest
-    # Permissions for the complete_accessibility_report job (workflow permissions default to none).
-    permissions: {}
-    env:
-      GH_AW_AGENT_AIC: ${{ needs.agent.outputs.aic }}
-      GH_AW_AIC: ${{ needs.agent.outputs.aic }}
-      GH_AW_AMBIENT_CONTEXT: ${{ needs.agent.outputs.ambient_context }}
-      GH_AW_CALLER_WORKFLOW_ID: "${{ github.repository }}/ghaw-pr-accessibility"
-      GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
-      GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
-      GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
-      GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
-      GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
-      GH_AW_ENGINE_ID: "copilot"
-      GH_AW_ENGINE_MODEL: "auto"
-      GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-      GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
-      GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
-      GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
-      GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
-      GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
-      GH_AW_WORKFLOW_ID: "ghaw-pr-accessibility"
-      GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
-      GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
-    steps:
-      - name: Download agent output artifact
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "{agent,agent-output-fallback}"
-          merge-multiple: true
-          path: ${{ runner.temp }}/gh-aw/safe-jobs/
-      - name: Require unambiguous Accessibility completion
-        run: |
-          set -euo pipefail
-          node <<'NODE'
-          try {
-            const { readFileSync } = require('node:fs');
-            const { isDeepStrictEqual } = require('node:util');
-            const { errors, items } = JSON.parse(readFileSync(process.env.GH_AW_AGENT_OUTPUT, 'utf8'));
-            if (!isDeepStrictEqual(errors, []) ||
-                !isDeepStrictEqual(items, [{ type: 'complete_accessibility_report' }])) process.exitCode = 1;
-          } catch {
-            process.exitCode = 1;
-          }
-          if (process.exitCode) console.error('Accessibility did not produce one unambiguous completion.');
-          NODE
-        env:
-          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
-          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-        shell: bash
-
   conclusion:
     name: conclusion
     needs:
       - activation
       - agent
-      - checkpoints
-      - complete_accessibility_report
       - detection
-      - publication-admission
-      - review-admission
-      - safe_outputs
+      - prepare
+      - publish_accessibility_review
+      - require_accessibility_publication
     if: >
       always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
       needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
@@ -1760,22 +1381,23 @@ jobs:
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
       checks: read # Read check runs for workflow context.
+      contents: read
       id-token: write # Request an OIDC token for authenticated services.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
     concurrency:
-      group: "gh-aw-conclusion-ghaw-pr-accessibility-${{ github.run_id }}"
+      group: "gh-aw-conclusion-ghaw-pr-accessibility"
       cancel-in-progress: false
       queue: max
     env:
-      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"checkpoints\":\"checkpoints\",\"complete_accessibility_report\":\"complete_accessibility_report\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"publication-admission\":\"publication-admission\",\"review-admission\":\"review-admission\",\"safe_outputs\":\"safe_outputs\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"checkpoints\":{\"result\":\"${{ needs.checkpoints.result }}\"},\"complete_accessibility_report\":{\"result\":\"${{ needs.complete_accessibility_report.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"publication-admission\":{\"result\":\"${{ needs.publication-admission.result }}\"},\"review-admission\":{\"result\":\"${{ needs.review-admission.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
-      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"checkpoints\":true,\"complete_accessibility_report\":true,\"conclusion\":true,\"detection\":true,\"publication-admission\":true,\"review-admission\":true,\"safe_outputs\":true}"
+      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"pre_activation\":\"pre_activation\",\"prepare\":\"prepare\",\"publish_accessibility_review\":\"publish_accessibility_review\",\"require_accessibility_publication\":\"require_accessibility_publication\"}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"prepare\":{\"result\":\"${{ needs.prepare.result }}\"},\"publish_accessibility_review\":{\"result\":\"${{ needs.publish_accessibility_review.result }}\"},\"require_accessibility_publication\":{\"result\":\"${{ needs.require_accessibility_publication.result }}\"}}"
+      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"detection\":true,\"pre_activation\":true,\"prepare\":true,\"publish_accessibility_review\":true,\"require_accessibility_publication\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
       noop_comment_body: ${{ steps.noop.outputs.noop_comment_body }}
       noop_message: ${{ steps.noop.outputs.noop_message }}
-      tools_reported: ${{ steps.missing_tool.outputs.tools_reported }}
-      total_count: ${{ steps.missing_tool.outputs.total_count }}
     steps:
       - name: Setup Scripts
         id: setup
@@ -1786,7 +1408,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -1797,7 +1419,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{agent,agent-output-fallback}"
+          pattern: "{${{ needs.activation.outputs.artifact_prefix }}agent,${{ needs.activation.outputs.artifact_prefix }}agent-output-fallback}"
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Setup agent output environment variable
@@ -1814,7 +1436,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: info
+          name: ${{ needs.activation.outputs.artifact_prefix }}info
           path: /tmp/gh-aw/
       - name: Restore runtime model metadata
         if: always()
@@ -1837,7 +1459,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: detection
+          name: ${{ needs.activation.outputs.artifact_prefix }}detection
           path: /tmp/gh-aw/threat-detection/
       - name: Download Safe Outputs Items Manifest
         id: download-safe-outputs-manifest
@@ -1845,7 +1467,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: safe-outputs-items
+          pattern: ${{ needs.activation.outputs.artifact_prefix }}safe-outputs-items
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Clear Azure token broker evidence directory
@@ -1862,10 +1484,10 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_NOOP_MAX: "2"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
           GH_AW_ENGINE_ID: "copilot"
-          GH_AW_ENGINE_MODEL: "auto"
+          GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
           GH_AW_NOOP_REPORT_AS_ISSUE: "false"
@@ -1882,37 +1504,18 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'handle_noop_message.cjs'));
             await main();
-      - name: Record missing tool
-        id: missing_tool
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-          GH_AW_MISSING_TOOL_CREATE_ISSUE: "false"
-          GH_AW_MISSING_TOOL_TITLE_PREFIX: "[missing tool]"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
-          GH_AW_ENGINE_ID: "copilot"
-          GH_AW_ENGINE_MODEL: "auto"
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'missing_tool.cjs'));
-            await main();
       - name: Record incomplete
         id: report_incomplete
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+          GH_AW_REPORT_INCOMPLETE_MAX: "1"
           GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "false"
           GH_AW_REPORT_INCOMPLETE_TITLE_PREFIX: "[incomplete]"
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
           GH_AW_ENGINE_ID: "copilot"
-          GH_AW_ENGINE_MODEL: "auto"
+          GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -1928,7 +1531,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
@@ -1948,7 +1551,7 @@ jobs:
           GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
           GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
           GH_AW_MAX_AI_CREDITS: "500"
-          GH_AW_DEFAULT_CHECKOUT_USES_TRIGGER_REF: "true"
+          GH_AW_DEFAULT_CHECKOUT_USES_TRIGGER_REF: "false"
           GH_AW_INFERENCE_ACCESS_ERROR: ${{ needs.agent.outputs.inference_access_error }}
           GH_AW_MCP_POLICY_ERROR: ${{ needs.agent.outputs.mcp_policy_error }}
           GH_AW_AGENTIC_ENGINE_TIMEOUT: ${{ needs.agent.outputs.agentic_engine_timeout }}
@@ -1974,7 +1577,7 @@ jobs:
           GH_AW_FAILURE_REPORT_AS_ISSUE: "false"
           GH_AW_MISSING_TOOL_REPORT_AS_FAILURE: "true"
           GH_AW_MISSING_DATA_REPORT_AS_FAILURE: "true"
-          GH_AW_TIMEOUT_MINUTES: "15"
+          GH_AW_TIMEOUT_MINUTES: "20"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -1995,8 +1598,8 @@ jobs:
         env:
           GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
           GH_AW_GRADER_MANIFEST_CHUNKS: '1'
-          GH_AW_SAFE_JOB_NAMES: "[\"complete_accessibility_report\"]"
-          GH_AW_SAFE_JOB_RESULTS: "{\"complete_accessibility_report\":{\"result\":${{ toJSON(needs.complete_accessibility_report.result) }},\"outputs\":{}}}"
+          GH_AW_SAFE_JOB_NAMES: "[\"publish_accessibility_review\"]"
+          GH_AW_SAFE_JOB_RESULTS: "{\"publish_accessibility_review\":{\"result\":${{ toJSON(needs.publish_accessibility_review.result) }},\"outputs\":{}}}"
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -2019,7 +1622,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: usage
+          name: ${{ needs.activation.outputs.artifact_prefix }}usage
           path: |
             /tmp/gh-aw/usage/aw_session.jsonl
             /tmp/gh-aw/usage/aw_info.json
@@ -2058,7 +1661,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: usage
+          name: ${{ needs.activation.outputs.artifact_prefix }}usage
           path: |
             /tmp/gh-aw/usage/aw_session.jsonl
             /tmp/gh-aw/usage/aw_info.json
@@ -2095,6 +1698,7 @@ jobs:
     needs:
       - activation
       - agent
+      - prepare
     if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
@@ -2123,7 +1727,7 @@ jobs:
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.0.115"
           GH_AW_INFO_AWF_VERSION: "v0.29.23"
@@ -2134,14 +1738,14 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: activation
+          name: ${{ needs.activation.outputs.artifact_prefix }}activation
           path: ${{ runner.temp }}/gh-aw-detection-activation
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{agent,agent-output-fallback}"
+          pattern: "{${{ needs.agent.outputs.artifact_prefix }}agent,${{ needs.agent.outputs.artifact_prefix }}agent-output-fallback}"
           merge-multiple: true
           path: /tmp/gh-aw/
       - name: Setup agent output environment variable
@@ -2211,8 +1815,16 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true'
         env:
           ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}
+          GH_AW_DEFERRED_0451CBB59CE21B68: ${{ needs.prepare.outputs.mode }}
+          GH_AW_DEFERRED_0AD5D979BF654ED5: ${{ needs.prepare.outputs.ci_run_attempt }}
+          GH_AW_DEFERRED_341BA421D3F0A3A3: ${{ needs.prepare.outputs.ci_run_id }}
+          GH_AW_DEFERRED_5ED7D77EE23185F6: ${{ needs.prepare.outputs.native_artifact_id }}
+          GH_AW_DEFERRED_84EF5451EE748036: ${{ needs.prepare.outputs.head }}
+          GH_AW_DEFERRED_8C1EBBCB624741EA: ${{ needs.prepare.outputs.comparison_base_sha }}
+          GH_AW_DEFERRED_A068C1AE078F8018: ${{ needs.prepare.outputs.review_base_sha }}
+          GH_AW_DEFERRED_E3B096180C462119: ${{ needs.prepare.outputs.pr_number }}
         run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
+          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0451CBB59CE21B68 GH_AW_DEFERRED_0AD5D979BF654ED5 GH_AW_DEFERRED_341BA421D3F0A3A3 GH_AW_DEFERRED_5ED7D77EE23185F6 GH_AW_DEFERRED_84EF5451EE748036 GH_AW_DEFERRED_8C1EBBCB624741EA GH_AW_DEFERRED_A068C1AE078F8018 GH_AW_DEFERRED_E3B096180C462119
       - name: Install AWF binary
         id: detection_awf_install
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless
@@ -2237,10 +1849,13 @@ jobs:
           COPILOT_AGENT_RUNNER_TYPE: STANDALONE
           COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_MODEL: auto
+          COPILOT_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}
           GH_AW_HARNESS_MAX_RETRIES: 0
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
+          GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}
+          GH_AW_OTLP_ALL_HEADERS: ${{ '' }}
+          GH_AW_OTLP_ENDPOINTS: ${{ '' }}
           GH_AW_PHASE: detection
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_TIMEOUT_MINUTES: 10
@@ -2258,13 +1873,14 @@ jobs:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ '' }}
           RUNNER_TEMP: ${{ runner.temp }}
           S2STOKENS: true
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
-          WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
-          WORKFLOW_DESCRIPTION: "Reviews native UI accessibility and reports source-backed advice, with original-head CI Axe evidence when available."
+          WORKFLOW_NAME: "gh-aw PR review: Accessibility"
+          WORKFLOW_DESCRIPTION: "Reviews native UI accessibility and reports source-backed advice, with exact-head CI Axe evidence when available."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
-          GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"
           GH_AW_DETECTION_INPUT_DIR: "/tmp/gh-aw/threat-detection-inputs"
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"
@@ -2396,7 +2012,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: detection
+          name: ${{ needs.agent.outputs.artifact_prefix }}detection
           path: |
             /tmp/gh-aw/threat-detection/detection_result.json
             /tmp/gh-aw/threat-detection/execution.json
@@ -2416,102 +2032,84 @@ jobs:
           DETECTION_VALIDATION_OUTCOME: ${{ steps.validate_detection_results.outcome }}
           DETECTION_RESET_OUTCOME: ${{ steps.detection_staging_reset.outcome }}
           AWF_INSTALL_OUTCOME: ${{ steps.detection_awf_install.outcome }}
-          GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh" /tmp/gh-aw/threat-detection/detection_result.json
       - name: Upload skipped detection execution evidence
         if: always() && steps.detection_guard.outputs.run_detection == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: detection
+          name: ${{ needs.agent.outputs.artifact_prefix }}detection
           path: /tmp/gh-aw/threat-detection/execution.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
 
-  publication-admission:
-    name: publication-admission
-    needs:
-      - agent
-      - detection
-      - review-admission
-    if: "${{ needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && (needs.agent.result == 'success' && !cancelled()) }}"
-    runs-on: ubuntu-latest
-    # Permissions for the publication-admission job (workflow permissions default to none).
-    permissions:
-      actions: read # Read workflow runs and artifacts for workflow context.
-      contents: read
-      pull-requests: read # Read pull requests and review comments for workflow context.
+  pre_activation:
+    name: pre_activation
+    if: >
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-accessibility-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
+    runs-on: ubuntu-slim
+    env:
+      GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
+    outputs:
+      activated: ${{ steps.check_membership.outputs.is_team_member == 'true' }}
+      matched_command: ''
+      setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
+      setup-span-id: ${{ steps.setup.outputs.span-id }}
+      setup-trace-id: ${{ steps.setup.outputs.trace-id }}
     steps:
-      - name: Configure GH_HOST for enterprise compatibility
-        id: ghes-host-config
-        shell: bash
-        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
-          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
-          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
-          GH_HOST="${GITHUB_SERVER_URL#https://}"
-          GH_HOST="${GH_HOST#http://}"
-          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Scripts
+        id: setup
+        uses: github/gh-aw-actions/setup@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          persist-credentials: false
-          ref: ${{ github.workflow_sha }}
-      - name: Read validated Accessibility report selection
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: accessibility-deep-${{ github.run_id }}
-          path: ${{ runner.temp }}/accessibility-publication
-      - name: Recheck CI freshness at publication boundary
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+        env:
+          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
+          GH_AW_INFO_VERSION: "1.0.115"
+          GH_AW_INFO_AWF_VERSION: "v0.29.23"
+          GH_AW_INFO_ENGINE_ID: "copilot"
+          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+      - name: Check team membership for workflow
+        id: check_membership
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CI_RUN_ATTEMPT: ${{ github.event.inputs.ci_run_attempt }}
-          CI_RUN_ID: ${{ github.event.inputs.ci_run_id }}
-          EXPECTED_BASE_SHA: ${{ fromJSON(github.event.inputs.pull_request).base.sha }}
-          EXPECTED_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-          EXPECTED_WORKFLOW_SHA: ${{ github.workflow_sha }}
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ fromJSON(github.event.inputs.pull_request).head.ref }}
-          NATIVE_ARTIFACT_ID: ${{ needs.review-admission.outputs.native_artifact_id }}
-          PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
+          GH_AW_REQUIRED_ROLES: "admin,maintainer,write"
         with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const { lstatSync, readFileSync } = require('node:fs');
-            const { pathToFileURL } = require('node:url');
-            const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/`);
-            const { admitSourceReview } = await import(new URL('.github/scripts/shared/pr-review-admission.mjs', root));
-            const pull = JSON.parse(context.payload.inputs.pull_request);
-            const source = { id: Number(process.env.CI_RUN_ID), run_attempt: Number(process.env.CI_RUN_ATTEMPT),
-              head_sha: pull.head.sha, head_branch: pull.head.ref };
-            if (!await admitSourceReview(github, context, process.env.EXPECTED_WORKFLOW_SHA, { pull, source }))
-              throw Error('Accessibility requires current exact-head PR CI to publish.');
-            const selectionPath = `${process.env.RUNNER_TEMP}/accessibility-publication/native-checks.md`;
-            const stat = lstatSync(selectionPath);
-            if (!stat.isFile() || stat.size > 16384) throw Error('Invalid accessibility report selection.');
-            const selection = /^# Native checks: (Axe\.Windows|None)\r?\n/.exec(readFileSync(selectionPath, 'utf8'))?.[1];
-            if (!selection) throw Error('Missing validated accessibility report selection.');
-            if (selection === 'Axe.Windows') {
-              if (!process.env.NATIVE_ARTIFACT_ID) throw Error('Missing selected native CI artifact identity.');
-              const { verifyCiSecurity } = await import(new URL('.github/skills/pr-security/scripts/security-review.mjs', root));
-              const verified = verifyCiSecurity({
-                producerJob: 'native / Native accessibility / Native Axe.Windows smoke',
-                artifactNames: (run, producer) => [`ci-accessibility-native-${run.id}-${producer.run_attempt}`]
-              });
-              if (String(verified.artifacts[0].id) !== process.env.NATIVE_ARTIFACT_ID)
-                throw Error('Accessibility CI artifact changed before publication.');
-            }
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'check_membership.cjs'));
+            await main();
 
-  review-admission:
-    name: review-admission
+  prepare:
+    name: prepare
+    if: >
+      github.workflow_ref == format('{0}/.github/workflows/ghaw-pr-accessibility-controller.yml@refs/heads/{1}', github.repository, github.event.repository.default_branch) &&
+      github.sha == github.workflow_sha && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
-    # Permissions for the review-admission job (workflow permissions default to none).
+    # Permissions for the prepare job (workflow permissions default to none).
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
       contents: read
       pull-requests: read # Read pull requests and review comments for workflow context.
+    timeout-minutes: 5
     outputs:
-      applicable: "${{ steps.admit.outputs.applicable }}"
+      admitted: "${{ steps.admit.outputs.admitted }}"
+      ci_run_attempt: "${{ steps.admit.outputs.ci_run_attempt }}"
+      ci_run_id: "${{ steps.admit.outputs.ci_run_id }}"
       comparison_base_sha: "${{ steps.admit.outputs.comparison_base_sha }}"
+      head: "${{ steps.admit.outputs.head }}"
       mode: "${{ steps.admit.outputs.mode }}"
       native_artifact_id: "${{ steps.admit.outputs.native_artifact_id }}"
+      pr_number: "${{ steps.admit.outputs.pr_number }}"
       prior_comment_id: "${{ steps.admit.outputs.prior_comment_id }}"
       review_base_sha: "${{ steps.admit.outputs.review_base_sha }}"
     steps:
@@ -2529,40 +2127,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
-      - name: Validate shared CI identity before model entry
+      - name: Admit exact-head CI and plan incremental Accessibility review
         id: admit
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CI_RUN_ATTEMPT: ${{ github.event.inputs.ci_run_attempt }}
-          CI_RUN_ID: ${{ github.event.inputs.ci_run_id }}
-          EXPECTED_BASE_SHA: ${{ fromJSON(github.event.inputs.pull_request).base.sha }}
-          EXPECTED_HEAD_SHA: ${{ fromJSON(github.event.inputs.pull_request).head.sha }}
-          EXPECTED_WORKFLOW_SHA: ${{ github.workflow_sha }}
           GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ fromJSON(github.event.inputs.pull_request).head.ref }}
-          PR_NUMBER: ${{ fromJSON(github.event.inputs.pull_request).number }}
-          REQUESTED_WORKFLOW_SHA: ${{ github.event.inputs.expected_workflow_sha }}
         with:
           script: |
+            const { execFileSync } = require('node:child_process');
+            const { writeFileSync } = require('node:fs');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/`);
             const { admitSourceReview } = await import(new URL('.github/scripts/shared/pr-review-admission.mjs', root));
-            const { verifyCiSecurity } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/skills/pr-security/scripts/security-review.mjs`));
-            const metadata = (await github.rest.repos.get(context.repo)).data;
-            if (context.ref !== `refs/heads/${metadata.default_branch}` ||
-                process.env.REQUESTED_WORKFLOW_SHA !== process.env.EXPECTED_WORKFLOW_SHA) throw Error('Untrusted worker revision.');
-            const pull = JSON.parse(context.payload.inputs.pull_request);
-            const source = { id: Number(process.env.CI_RUN_ID), run_attempt: Number(process.env.CI_RUN_ATTEMPT),
-              head_sha: pull.head.sha, head_branch: pull.head.ref };
-            const admitted = await admitSourceReview(github, context, process.env.EXPECTED_WORKFLOW_SHA, { pull, source });
-            if (!admitted) throw Error('Accessibility requires successful exact-head PR CI.');
-            const { pr } = admitted;
-            const aw = JSON.parse(context.payload.inputs.aw_context || '{}');
-            if (aw.item_type !== 'pull_request' || aw.item_number !== pr.number ||
-                aw.repo !== `${context.repo.owner}/${context.repo.repo}` ||
-                aw.head_sha !== pr.head.sha || aw.base_sha !== pr.base.sha)
-              throw Error('Dispatch publication context differs from admitted PR.');
+            const { verifyCiSecurity } = await import(new URL('.github/skills/pr-security/scripts/security-review.mjs', root));
+            const { accessibilityReviewPath } = await import(new URL('build/scripts/ci-accessibility-scope.mjs', root));
+            const { selectReviewComment, decideReview } = await import(new URL('.github/scripts/shared/incremental-review.mjs', root));
+            const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA);
+            if (!admitted) return;
+            const { pr, run } = admitted;
             const history = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!) {
               repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
                 timelineItems(first:1,itemTypes:[BASE_REF_CHANGED_EVENT,BASE_REF_FORCE_PUSHED_EVENT]) {
@@ -2573,14 +2155,9 @@ jobs:
             const events = history?.repository?.pullRequest?.timelineItems;
             if (!Array.isArray(events?.nodes) || events.nodes.length || events.pageInfo?.hasNextPage !== false)
               throw Error('Original default-target CI provenance changed or unavailable.');
-            const { accessibilityReviewPath } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/build/scripts/ci-accessibility-scope.mjs`));
-            const { execFileSync } = require('node:child_process');
             execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
               'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.head.sha, pr.base.sha],
               { timeout: 60000, stdio: 'pipe' });
-            const { selectReviewComment, decideReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/incremental-review.mjs`));
             const base = execFileSync('git', ['--no-replace-objects', 'merge-base', pr.base.sha, pr.head.sha],
               { encoding: 'utf8', timeout: 30000 }).trim();
             if (!/^[0-9a-f]{40}$/.test(base)) throw Error('Missing immutable comparison base.');
@@ -2589,7 +2166,7 @@ jobs:
               '--no-renames', '--name-only', '-z', base, pr.head.sha, '--'],
               { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 }).split('\0').filter(Boolean);
             const applicable = files.some(accessibilityReviewPath);
-            core.setOutput('applicable', String(applicable));
+            core.setOutput('admitted', String(applicable));
             if (!applicable) return;
             const workflow = 'ghaw-pr-accessibility';
             const comments = await github.paginate(github.rest.issues.listComments,
@@ -2598,37 +2175,64 @@ jobs:
             const plan = decideReview({ workflow, comment: previous, base, head: pr.head.sha,
               inScope: accessibilityReviewPath });
             for (const [key, value] of Object.entries(plan)) core.setOutput(key, value);
-            // A full fallback can still consult the last report as historical
-            // context. Only an eligible ancestor checkpoint defines a delta.
             if (previous?.body?.split(/\r?\n/, 4)[3] === '<!-- review-state: complete -->')
               core.setOutput('prior_comment_id', String(previous.id));
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('head', pr.head.sha);
+            core.setOutput('ci_run_id', String(run.id));
+            core.setOutput('ci_run_attempt', String(run.run_attempt));
             if (plan.mode === 'skip') return;
+            let nativeArtifactId = '';
             try {
               const verified = verifyCiSecurity({
+                environment: {
+                  ...process.env,
+                  CI_RUN_ID: String(run.id),
+                  CI_RUN_ATTEMPT: String(run.run_attempt),
+                  EXPECTED_HEAD_SHA: pr.head.sha,
+                  EXPECTED_BASE_SHA: pr.base.sha,
+                  HEAD_REF: pr.head.ref,
+                  PR_NUMBER: String(pr.number),
+                  EXPECTED_WORKFLOW_SHA: process.env.GITHUB_SHA,
+                },
                 producerJob: 'native / Native accessibility / Native Axe.Windows smoke',
-                artifactNames: (run, producer) => [`ci-accessibility-native-${run.id}-${producer.run_attempt}`]
+                artifactNames: (ciRun, producer) => [`ci-accessibility-native-${ciRun.id}-${producer.run_attempt}`],
               });
-              core.setOutput('native_artifact_id', String(verified.artifacts[0].id));
+              nativeArtifactId = String(verified.artifacts[0].id);
+              core.setOutput('native_artifact_id', nativeArtifactId);
             } catch {
               core.notice('Verified PR CI is available, but no verified Axe evidence; review source and report the gap.');
             }
+            const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
+            const pull = { number: pr.number, state: pr.state, draft: pr.draft,
+              head: snapshot(pr.head), base: snapshot(pr.base) };
+            writeFileSync(`${process.env.RUNNER_TEMP}/accessibility-admission.json`, JSON.stringify({
+              pull, comparisonBase: base, reviewMode: plan.mode, reviewBaseSha: plan.review_base_sha,
+              ciRunId: String(run.id), ciRunAttempt: String(run.run_attempt), nativeArtifactId,
+            }), { flag: 'wx' });
+      - name: Transfer trusted Accessibility publication admission
+        if: steps.admit.outputs.admitted == 'true' && steps.admit.outputs.mode != 'skip'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: accessibility-admission-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/accessibility-admission.json
+          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
 
-  safe_outputs:
-    name: safe_outputs
+  publish_accessibility_review:
+    name: publish_accessibility_review
     needs:
-      - activation
       - agent
-      - complete_accessibility_report
       - detection
-      - publication-admission
     if: >
-      ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') &&
-      (needs.agent.result == 'success' &&
-      needs.publication-admission.result == 'success' && needs.complete_accessibility_report.result == 'success')
-    runs-on: ubuntu-slim
-    # Permissions for the safe_outputs job (workflow permissions default to none).
-    permissions: {}
-    timeout-minutes: 15
+      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'publish_accessibility_review') &&
+      needs.detection.result == 'success'
+    runs-on: ubuntu-latest
+    # Permissions for the publish_accessibility_review job (workflow permissions default to none).
+    permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
+      contents: read
+      pull-requests: write # Create or update pull requests and review comments.
     env:
       GH_AW_AGENT_AIC: ${{ needs.agent.outputs.aic }}
       GH_AW_AIC: ${{ needs.agent.outputs.aic }}
@@ -2640,69 +2244,69 @@ jobs:
       GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
       GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
       GH_AW_ENGINE_ID: "copilot"
-      GH_AW_ENGINE_MODEL: "auto"
+      GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
       GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
       GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
       GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
       GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
-      GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
       GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
       GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
       GH_AW_WORKFLOW_ID: "ghaw-pr-accessibility"
-      GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
+      GH_AW_WORKFLOW_NAME: "gh-aw PR review: Accessibility"
       GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/ghaw-pr-accessibility.md"
-    outputs:
-      code_push_failure_count: ${{ steps.process_safe_outputs.outputs.code_push_failure_count }}
-      code_push_failure_errors: ${{ steps.process_safe_outputs.outputs.code_push_failure_errors }}
-      create_discussion_error_count: ${{ steps.process_safe_outputs.outputs.create_discussion_error_count }}
-      create_discussion_errors: ${{ steps.process_safe_outputs.outputs.create_discussion_errors }}
-      process_safe_outputs_items_applied: ${{ steps.process_safe_outputs.outputs.items_applied }}
-      process_safe_outputs_items_cancelled: ${{ steps.process_safe_outputs.outputs.items_cancelled }}
-      process_safe_outputs_items_deferred: ${{ steps.process_safe_outputs.outputs.items_deferred }}
-      process_safe_outputs_items_failed: ${{ steps.process_safe_outputs.outputs.items_failed }}
-      process_safe_outputs_items_skipped: ${{ steps.process_safe_outputs.outputs.items_skipped }}
-      process_safe_outputs_items_succeeded: ${{ steps.process_safe_outputs.outputs.items_succeeded }}
-      process_safe_outputs_items_warnings: ${{ steps.process_safe_outputs.outputs.items_warnings }}
-      process_safe_outputs_processed_count: ${{ steps.process_safe_outputs.outputs.processed_count }}
-      process_safe_outputs_status: ${{ steps.process_safe_outputs.outputs.status }}
-      upload_artifact_count: ${{ steps.process_safe_outputs.outputs.upload_artifact_count }}
-      upload_artifact_slot_0_tmp_id: ${{ steps.process_safe_outputs.outputs.slot_0_tmp_id }}
     steps:
-      - name: Setup Scripts
-        id: setup
-        uses: github/gh-aw-actions/setup@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
-          safe-output-artifact-client: 'true'
-        env:
-          GH_AW_SETUP_WORKFLOW_NAME: "gh-aw PR review: Accessibility (worker)"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/ghaw-pr-accessibility.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "1.0.115"
-          GH_AW_INFO_AWF_VERSION: "v0.29.23"
-          GH_AW_INFO_ENGINE_ID: "copilot"
-          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
-      - name: Mask OTLP telemetry headers
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Download agent output artifact
-        id: download-agent-output
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{agent,agent-output-fallback}"
+          pattern: "{${{ needs.agent.outputs.artifact_prefix }}agent,${{ needs.agent.outputs.artifact_prefix }}agent-output-fallback}"
           merge-multiple: true
-          path: /tmp/gh-aw/
-      - name: Setup agent output environment variable
-        id: setup-agent-output-env
-        if: steps.download-agent-output.outcome == 'success'
-        run: |
-          mkdir -p /tmp/gh-aw/
-          find "/tmp/gh-aw/" -type f -print
-          if [ -f "/tmp/gh-aw/agent_output.json" ]; then
-            echo "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json" >> "$GITHUB_OUTPUT"
-          fi
+          path: ${{ runner.temp }}/gh-aw/safe-jobs/
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+      - name: Load trusted Accessibility publication admission
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        env:
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          name: accessibility-admission-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/accessibility-admission
+      - name: Validate and publish Accessibility review
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ADMISSION_FILE: ${{ runner.temp }}/accessibility-admission/accessibility-admission.json
+          AGENT_RESULT: ${{ needs.agent.result }}
+          DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}
+          GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/safe-jobs/agent_output.json
+          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { publishAccessibilityReview } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/ghaw-pr-accessibility/publish-accessibility-review.mjs`));
+            await publishAccessibilityReview(github, context, core, process.env);
+
+  require_accessibility_publication:
+    name: require_accessibility_publication
+    needs:
+      - agent
+      - detection
+      - publish_accessibility_review
+    if: ${{ !cancelled() && needs.agent.result == 'success' && needs.publish_accessibility_review.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    # Permissions for the require_accessibility_publication job (workflow permissions default to none).
+    permissions: {}
+    timeout-minutes: 5
+    steps:
       - name: Configure GH_HOST for enterprise compatibility
         id: ghes-host-config
         shell: bash
@@ -2712,45 +2316,7 @@ jobs:
           GH_HOST="${GITHUB_SERVER_URL#https://}"
           GH_HOST="${GH_HOST#http://}"
           echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-      - name: Download upload-artifact staging
-        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'upload_artifact')
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: safe-outputs-upload-artifacts
-          path: ${{ runner.temp }}/gh-aw/safeoutputs/upload-artifacts/
-      - name: Process Safe Outputs
-        id: process_safe_outputs
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}
-          GH_AW_MENTIONS_GITHUB_TOKEN: ${{ github.token }}
-          GH_AW_ALLOWED_DOMAINS: "archive.ubuntu.com,azure.archive.ubuntu.com,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,learn.microsoft.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
-          GITHUB_SERVER_URL: ${{ github.server_url }}
-          GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUT_JOBS: "{\"complete_accessibility_report\":\"\"}"
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"upload_artifact\":{\"allowed-paths\":[\"/tmp/gh-aw/agent/deep-summary.md\"],\"max-size-bytes\":32768,\"max-uploads\":1,\"retention-days\":\"${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '14' }}\"}}"
-          GH_AW_GITHUB_TOKEN_SOURCE: "github_actions"
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);
-            const { main } = require(path.join(actionsDir, 'process_safe_outputs.cjs'));
-            await main();
-      - name: Upload Safe Outputs Items
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: safe-outputs-items
-          path: |
-            /tmp/gh-aw/safe-output-items.jsonl
-            /tmp/gh-aw/safe-output-executions.jsonl
-            /tmp/gh-aw/temporary-id-map.json
-            /tmp/gh-aw/safe-output-errors.json
-          if-no-files-found: ignore
-          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
+      - name: Fail an admitted review that did not publish
+        run: |
+          echo '::error::Accessibility review incomplete: no report was published. See the agent output artifact.'
+          exit 1

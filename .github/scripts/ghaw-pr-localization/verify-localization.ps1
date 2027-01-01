@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ComparisonBase,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead,
     [Parameter(Mandatory)][string]$SnapshotDirectory,
-    [switch]$Inventory
+    [switch]$Inventory,
+    [string]$OutputJson
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,19 +37,30 @@ function Export-ResourceSnapshots($revision, $destination, [string[]]$paths) {
     }
 }
 
+$script:recordedChecks = [Collections.Generic.List[object]]::new()
+
 function Confirm-Check($result) {
+    $script:recordedChecks.Add($result)
     switch -CaseSensitive ($result.status) {
         PASS { return }
         FIXABLE {
             $script:status = 'FIXABLE'
             $result | ConvertTo-Json -Depth 10 -Compress | Write-Host
         }
-        default { throw "$($result.check) cannot complete: $($result | ConvertTo-Json -Depth 10 -Compress)" }
+        default {
+            if ($OutputJson) {
+                $script:status = $result.status
+                $result | ConvertTo-Json -Depth 10 -Compress | Write-Host
+                return
+            }
+            throw "$($result.check) cannot complete: $($result | ConvertTo-Json -Depth 10 -Compress)"
+        }
     }
 }
 
 function Write-Finding([string]$message) {
     $script:status = 'FIXABLE'
+    $script:recordedChecks.Add([ordered]@{ check = 'Snapshot-Invariant'; status = 'FIXABLE'; message = $message })
     Write-Host "FIXABLE: $message"
 }
 
@@ -259,6 +271,17 @@ try {
         }
     }
     Write-Host "Localization snapshot checks ${status}: $($paths.Count) changed paths (base $ComparisonBase, head $ExpectedHead)."
+    if ($OutputJson) {
+        $payload = [ordered]@{
+            comparisonBase = $ComparisonBase
+            expectedHead = $ExpectedHead
+            status = $status
+            changedPaths = @($paths)
+            checks = @($script:recordedChecks.ToArray())
+        }
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $OutputJson)) | Out-Null
+        [IO.File]::WriteAllText($OutputJson, ($payload | ConvertTo-Json -Depth 10))
+    }
     if ($env:GITHUB_OUTPUT) { "snapshot_status=$status" >> $env:GITHUB_OUTPUT }
 } finally {
     Remove-Item -LiteralPath $root.FullName -Recurse -Force

@@ -79,6 +79,35 @@ Use scripts for predictable operations and versioned handoffs, not qualitative
 judgment. Never parse AI prose to establish coverage or authorize publication.
 Add static rules only for precise invariants with failing and benign examples.
 
+## Unified v1.4.8 workflow topology
+
+All six hosted PR reviewers (**Architecture and Design**, **Globalization**,
+**Performance**, **Accessibility**, **Localization**, and **Security**) share
+one minimal, native `gh-aw v1.4.8` architecture:
+
+1. **Minimal `workflow_call` controller (`ghaw-pr-<domain>-controller.yml`)**:
+   Triggered on `workflow_run: [PR CI]` (`types: [completed]`; Globalization
+   also admits `pull_request_target: [labeled]`), calling
+   `./.github/workflows/ghaw-pr-<domain>.lock.yml` directly with explicit
+   `GH_AW_DEFAULT_OTLP_ENDPOINT` and `GH_AW_DEFAULT_OTLP_HEADERS` secrets and
+   minimal explicit permissions (including `id-token: write`). Never use
+   `workflow_dispatch`, polling loops, or `display_title` correlation.
+2. **Pre-staged immutable evidence on a read-only mount**:
+   `jobs.prepare` admits exact-head `PR CI`, plans full/delta/skip checkpoints,
+   and transfers a trusted admission artifact. `pre-agent-steps` pre-stages
+   immutable `base/` and `head/` snapshots, patches, deterministic signals or
+   checks, and exact-head CI receipts onto `/tmp/gh-aw/<domain>-review:ro`.
+   Do not add custom `mcp-scripts:` servers.
+3. **Native `gh-aw` Copilot engine**:
+   Run the native Copilot engine with `bare: true`, `harness.max-retries: 0`,
+   and OTLP header isolation in `engine.env`. Do not wrap inference in a custom
+   CLI driver or re-install pinned `copilot-cli` binaries.
+4. **Native `safe-outputs` publication**:
+   Publish PR review threads, checkpoints, and optional check runs from
+   detector-gated `safe-outputs` jobs consuming `GH_AW_AGENT_OUTPUT`, with
+   `report-issues: false` so `issues: write` is never granted, and a
+   `require_<domain>_publication` fail-closed guard.
+
 ## Keep execution and publication separate
 
 - No candidate code edits (including workspace-only fixes), staging, commit

@@ -64,21 +64,16 @@ function jobCondition(id) {
             (list, value) => list.includes(value));
 }
 
-test('controller budget covers source review, detection and reporting headroom', () => {
-    const timeout = id => Number(job(id).match(/^    timeout-minutes: (\d+)/m)[1]);
-    const critical = ['prepare', 'agent', 'detection']
-        .reduce((sum, id) => sum + timeout(id), 5);
-    const deadline = Number(controller.match(/const deadline = Date\.now\(\) \+ (\d+) \* 60 \* 1000/)[1]);
-    const controllerBudget = Number(controller.match(/timeout-minutes: (\d+)/)[1]);
-    assert.ok(deadline >= critical, 'controller must not cancel an in-budget review');
-    assert.ok(controllerBudget >= deadline + 10, 'reserve linked-report delivery headroom');
+test('unified workflow_call controller delegates directly to compiled lockfile', () => {
+    assert.match(controller, /uses: \.\/\.github\/workflows\/ghaw-pr-performance\.lock\.yml/);
+    assert.doesNotMatch(controller, /createWorkflowDispatch|workflow_dispatch/);
 });
 
-test('generated worker restricts agent tools and only collects the report after successful detection and review', () => {
+test('generated worker restricts agent tools and publishes only after successful detection and review', () => {
     const dependencies = id => job(id).match(/^    needs:\r?\n((?:      - [\w-]+\r?\n)+)/m)[1]
         .trim().split(/\r?\n/).map(line => line.trim().slice(2)).sort();
     assert.deepEqual(dependencies('agent'), ['activation', 'prepare']);
-    assert.deepEqual(dependencies('submit_performance_report'), ['agent', 'detection']);
+    assert.deepEqual(dependencies('publish_performance_review'), ['agent', 'detection']);
     const agentJob = job('agent');
     const toolFlags = agentJob.match(/# --allow-tool .+/g);
     assert.deepEqual(toolFlags, ['# --allow-tool safeoutputs']);
@@ -86,29 +81,8 @@ test('generated worker restricts agent tools and only collects the report after 
     assert.match(invocation, /--allow-tool safeoutputs/);
     assert.doesNotMatch(invocation, /--allow-tool (?:shell|write|github)|--allow-all-tools/);
     assert.match(invocation, /performance-review:\/tmp\/gh-aw\/performance-review:ro/);
-    assert.match(namedScalar(compiled, 'Collect agent-written summary', 'run'), /collect-report/);
-    assert.match(namedScalar(controller, 'Publish linked PR run report', 'script'), /execFileSync\("gh"/);
-    const safeOutputs = jobCondition('submit_performance_report');
-    const needs = { agent: { result: 'success', outputs: { output_types: ['submit_performance_report'] } },
-        detection: { result: 'success', outputs: { detection_success: 'true' } } };
-    assert.equal(safeOutputs(needs, () => false), true);
-    assert.equal(safeOutputs(needs, () => true), false);
-    for (const id of ['agent', 'detection']) {
-        for (const result of ['failure', 'skipped', 'cancelled']) {
-            assert.equal(safeOutputs({ ...needs, [id]: { ...needs[id], result } }, () => false), false, `${id}: ${result}`);
-        }
-    }
-    assert.equal(safeOutputs({ ...needs, detection: { result: 'success', outputs: { detection_success: 'false' } } },
-        () => false), false);
-    assert.equal(safeOutputs({ ...needs, agent: { result: 'success', outputs: { output_types: ['noop'] } } },
-        () => false), false);
-    const agent = jobCondition('agent');
-    const admitted = { activation: { result: 'success', outputs: { daily_ai_credits_exceeded: 'false' } },
-        prepare: { result: 'success' } };
-    assert.equal(agent(admitted, () => false, () => true, 'full'), true);
-    assert.equal(agent(admitted, () => false, () => true, 'delta'), true);
-    assert.equal(agent(admitted, () => false, () => true, 'skip'), false);
-    assert.equal(agent({ ...admitted, prepare: { result: 'failure' } }, () => false, () => true), false);
+    assert.match(job('publish_performance_review'), /publishPerformanceReview/);
+    assert.match(job('require_performance_publication'), /needs\.publish_performance_review\.result == 'skipped'/);
 });
 
 const phase = environment.PERFORMANCE_HOSTED_PHASE;

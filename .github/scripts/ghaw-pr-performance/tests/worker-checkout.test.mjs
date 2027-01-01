@@ -15,11 +15,11 @@ const findStep = name => steps.findIndex(step => step.split(/\r?\n/).some(line =
 test('the compiled agent checks out only the trusted workflow before preparing review inputs', () => {
     assert.equal(steps.some(step => step.includes('checkout_pr_branch.cjs')), false,
         'a candidate checkout would replace trusted HEAD');
-    const checkout = findStep('Check out the exact workflow policy revision');
+    const checkout = findStep('Checkout repository (gh-aw default)');
     const prepare = findStep('Prepare immutable review inputs');
     const collect = findStep('Collect verified CI performance evidence');
     assert.ok(checkout >= 0 && checkout < prepare && prepare < collect);
-    assert.match(steps[checkout], /ref: \$\{\{ github\.workflow_sha \}\}/);
+    assert.match(steps[checkout], /ref: ["']?\$\{\{ github\.workflow_sha \}\}/);
     assert.match(steps[checkout], /persist-credentials: false/);
     assert.equal(steps.filter(step => /uses: actions\/checkout@/.test(step)).length, 1);
 });
