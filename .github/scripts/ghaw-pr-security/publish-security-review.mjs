@@ -26,7 +26,8 @@ function verifyWarningIdCoverage(dispositionsJson, verified, repoFull, env) {
                 '--name', artifact.name, '--dir', dir], { stdio: 'pipe', env, timeout: 30000 });
             const ciFindings = JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
             for (const item of Array.isArray(ciFindings?.findings) ? ciFindings.findings : []) {
-                if (item && ['high', 'medium'].includes(String(item.severity ?? '').toLowerCase()) &&
+                const level = String(item?.priority ?? item?.severity ?? '').toLowerCase();
+                if (item && ['high', 'medium'].includes(level) &&
                     item.suppressed !== true && typeof item.id === 'string' && item.id.trim()) {
                     expectedIds.add(item.id);
                 }

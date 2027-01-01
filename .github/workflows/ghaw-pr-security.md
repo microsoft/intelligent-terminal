@@ -39,6 +39,7 @@ skills:
 
 checkout:
   ref: ${{ github.workflow_sha }}
+  fetch-depth: 0
   pull-request: false
 
 tools:
