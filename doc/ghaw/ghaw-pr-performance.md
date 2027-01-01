@@ -30,39 +30,28 @@ capabilities for callers that explicitly authorize edits.
 
 ## Workflow
 
-1. The controller starts only after `PR CI` completes successfully for the
-   current head of a non-draft, same-repository PR targeting the default branch.
-   Failed, cancelled, pending, stale and foreign CI results cannot launch review.
-   Fork PRs are skipped and
-   do not dispatch a guidance worker or publish a performance report.
-   It loads its scripts from GitHub's automatic `github.workflow_sha` revision,
-   independently of the PR's age. For eligible PRs it fetches the immutable head,
-   resolves the merge base from the PR's recorded base and skips agent execution
-   when no performance-sensitive source changed. No commit ID is hardcoded.
-   Controller and worker use the default-branch workflow revision. Admission
-   reuses the security workflow's CI identity and unchanged-definition checks.
-   The native jobs are a same-repository reusable workflow so GitHub records
-   their immutable revision. Admission checks that revision and its helper
-   definitions, merge parents, successful native jobs and original default-target
-   context. Mutable PR associations alone do not prove which CI ran.
-   PRs changing CI implementation require manual review, not self-attested CI.
-   Documentation-only PRs excluded by PR CI do not start this review.
-2. The worker inspects source and callers using immutable source snapshots,
-   the admitted AI patch, and checked native evidence on a read-only mount.
-   The workflow checkout remains on its trusted revision; shell, GitHub and
-   edit tools are disabled for the agent.
-3. The worker uses `submit_performance_report` to submit the shared Markdown
-   template, including when there are no actionable findings. After successful
-   threat detection, a trusted job accepts exactly one bounded report with no
-   ingestion errors and uploads it with the admitted head. The job has no
-   repository write permission.
-4. The controller checks execution and the artifact's head, then delivers the
-   agent's findings with execution links. It does not create a new findings table
-   or insert per-finding validation claims.
-
-The controller dispatches only `ghaw-pr-performance.lock.yml`, passing ordinary
-pull-request context. The worker independently verifies the live PR identity,
-immutable revisions and same-repository status before preparing evidence.
+1. The minimal 30-line `workflow_call` controller
+   (`ghaw-pr-performance-controller.yml`) starts only after `PR CI` completes
+   successfully for a same-repository `pull_request` run and calls
+   `ghaw-pr-performance.lock.yml` directly with explicit OTLP secrets and
+   `id-token: write`. No `workflow_dispatch` or polling loop exists.
+2. `jobs.prepare` admits exact-head `PR CI`, verifies unchanged CI definitions,
+   resolves the immutable merge base, checks product-code scope, plans
+   full/delta/skip incremental checkpoints, and uploads a trusted admission
+   artifact.
+3. `pre-agent-steps` binds hosted read-only tools on `performance.agent.md` and
+   pre-stages immutable `base/` and `head/` snapshots, `ai-review.patch`,
+   `SKILL.md`, and exact-head C++ ClangTidy & Rust Clippy CI receipts
+   (`ci/identity.json`, `ci/pr-diagnostics.json`, `ci/{cpp,rust}/native-results.json`)
+   onto `/tmp/gh-aw/performance-review:ro`. Shell, GitHub, and edit tools are
+   disabled for the agent.
+4. The native `gh-aw` Copilot engine submits one bounded Markdown report via
+   `publish_performance_review`. After positive threat detection, the trusted
+   safe-output job (`publish-performance-review.mjs`) verifies live PR identity,
+   publishes inline review threads (`publishReviewThreads`), upserts the
+   `<!-- ghaw-pr-performance -->` checkpoint comment, and records the
+   `Performance review` check run. `require_performance_publication` fails
+   visibly if an admitted agent succeeds without publishing.
 
 ## CI performance evidence
 

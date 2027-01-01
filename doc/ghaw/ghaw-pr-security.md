@@ -9,21 +9,31 @@ There is no paired real-PR evidence that it detects more findings.
 
 ## Admission and evidence
 
-The [controller](../../.github/workflows/ghaw-pr-security-controller.yml)
-admits applicable, non-draft same-repository PRs in public repositories only after successful `PR CI` for the
-live head. It binds the CI run and attempt, PR base and head, comparison
-merge base, repository relation, and trusted workflow revision. The worker
-fetches immutable PR commit objects for bounded diff and source reads; it
-does not check out or execute PR code. A verified no-build CI result does
-not become a completed review. Automation changes that prevent trusted CI
-admission require manual review.
+The minimal 30-line `workflow_call`
+[controller](../../.github/workflows/ghaw-pr-security-controller.yml) invokes
+`ghaw-pr-security.lock.yml` directly after successful same-repository `PR CI`.
+No `workflow_dispatch`, polling loop, custom Copilot CLI driver, or
+`mcp-scripts` server exists.
 
-The controller loads its helpers from `github.workflow_sha`, not the PR's
-potentially older comparison base. The dispatched worker uses the recorded
-trusted revision. CI admission checks the workflow, build/test runners,
-collector, and baseline against trusted inputs; successful same-name jobs
-alone do not establish provenance. Each admitted controller updates only its
-own check ID on the reviewed PR head.
+`jobs.prepare` admits applicable, non-draft same-repository PRs in public
+repositories only after successful exact-head `PR CI`, verifies unchanged CI
+definitions, resolves the immutable comparison merge base and guide-mode scope,
+and uploads a trusted admission artifact. `pre-agent-steps` binds hosted
+read-only report tools on `security.agent.md` and pre-stages immutable `base/`
+and `head/` snapshots, `ai-review.patch`, `security-scope.json`,
+`security-findings-template.json`, and downloaded exact-head CI CodeQL
+`findings.json` (`ci/cpp/findings.json`, `ci/rust/findings.json`,
+`ci/identity.json`) onto `/tmp/gh-aw/security-review:ro`.
+
+The native `gh-aw` Copilot engine runs the `security` agent and `pr-security`
+skill in `guide` mode and submits `report_json`, `summary_markdown`, and
+`warning_dispositions_json` via `publish_security_review`. After positive
+threat detection, `publish-security-review.mjs` validates the structured report
+and CodeQL warning dispositions, rechecks live PR identity, publishes inline
+review threads (`publishReviewThreads`), upserts the `<!-- ghaw-pr-security -->`
+checkpoint comment, and records the `Intelligent Terminal security review`
+check run. `require_security_publication` fails visibly if an admitted agent
+succeeds without publishing.
 
 ## CodeQL warning decisions
 

@@ -1,41 +1,11 @@
 ---
-description: 'Agent-authored localization summary, uploaded unchanged for the controller to publish.'
-mcp-scripts:
-  submit-localization-report:
-    description: 'Write the bounded localization Markdown report, not any source or resource file.'
-    inputs:
-      markdown:
-        type: string
-        required: true
-    script: |
-      const { writeFileSync } = await import('node:fs');
-      if (!markdown?.trim() || Buffer.byteLength(markdown) > 65536) {
-        throw Error('Expected non-empty localization Markdown at most 64 KiB.');
-      }
-      writeFileSync('/tmp/gh-aw/agent/localization-summary.md', markdown, { flag: 'wx' });
-      return 'Localization report written.';
-pre-agent-steps:
-  - name: Prepare localization report directory
-    shell: pwsh
-    run: |
-      $ErrorActionPreference = 'Stop'
-      [IO.Directory]::CreateDirectory('/tmp/gh-aw/agent') | Out-Null
-post-steps:
-  - name: Upload incomplete localization draft for diagnostics
-    if: always()
-    uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-    with:
-      name: localization-draft-${{ github.run_attempt }}
-      path: /tmp/gh-aw/agent/localization-summary.md
-      if-no-files-found: ignore
-      retention-days: 7
+description: 'Agent-authored localization summary template delivered via native safe-outputs.'
 ---
 
 ## Human-readable summary
 
 After the checks and required review, author the report yourself using the
-template below. Deliver completed Markdown with `deliver-localization-report`.
-Use `submit-localization-report` only for incomplete diagnostic drafts.
+template below. Deliver completed Markdown with `publish_localization_review`.
 Do not generate the prose with a script, render it from checker JSON, or ask
 another agent to write it.
 The workflow publishes your Markdown without composing a summary; the

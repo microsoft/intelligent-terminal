@@ -1,64 +1,33 @@
 name: 'gh-aw PR review: Accessibility'
+run-name: 'Accessibility Review'
+
 on:
   workflow_run:
     workflows: ['PR CI']
     types: [completed]
+
 permissions: {}
+
 concurrency:
-  group: accessibility-ci-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: ghaw-pr-accessibility-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
+  queue: max
+
 jobs:
-  admit:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id
-    runs-on: ubuntu-latest
+  review:
+    if: >-
+      github.sha == github.workflow_sha &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
+    uses: ./.github/workflows/ghaw-pr-accessibility.lock.yml
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT }}
+      GH_AW_DEFAULT_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
     permissions:
-      actions: write
+      actions: read
+      checks: read
       contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - name: Admit and dispatch current relevant CI
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        env:
-          TRUSTED_SHA: ${{ github.workflow_sha }}
-        with:
-          script: |
-            const { pathToFileURL } = require('node:url');
-            const { admitSourceReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/scripts/shared/pr-review-admission.mjs`));
-            const { accessibilityReviewPath } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/build/scripts/ci-accessibility-scope.mjs`));
-            const admitted = await admitSourceReview(github, context, process.env.TRUSTED_SHA);
-            if (!admitted) return;
-            const { run, pr } = admitted;
-            const { id: repositoryId, full_name: repository, default_branch: defaultBranch } = context.payload.repository;
-            const files = await github.paginate(github.rest.pulls.listFiles,
-              { ...context.repo, pull_number: pr.number, per_page: 100 });
-            const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: pr.number });
-            if (live.state !== 'open' || live.draft || live.head.sha !== pr.head.sha || live.base.sha !== pr.base.sha) return;
-            if (files.length === live.changed_files && files.length < 3000 && files.every(f =>
-                ['added', 'removed', 'modified', 'renamed'].includes(f.status) &&
-                !accessibilityReviewPath(f.filename) &&
-                (f.status !== 'renamed' || (f.previous_filename && !accessibilityReviewPath(f.previous_filename))))) return;
-            // Only immutable routing identity crosses into the default-branch worker.
-            const pull = { number: pr.number,
-              head: { sha: pr.head.sha, ref: pr.head.ref, repo: { id: repositoryId, full_name: repository } },
-              base: { sha: pr.base.sha, ref: pr.base.ref, repo: { id: repositoryId, full_name: repository } } };
-            const reviews = await github.paginate(github.rest.actions.listWorkflowRuns,
-              { ...context.repo, workflow_id: 'ghaw-pr-accessibility.lock.yml',
-                event: 'workflow_dispatch', per_page: 100 });
-            if (reviews.some(review => review.display_title === `Accessibility CI ${run.id}-${run.run_attempt}`)) return;
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'ghaw-pr-accessibility.lock.yml',
-              ref: defaultBranch,
-              inputs: {
-                pull_request: JSON.stringify(pull),
-                ci_run_id: String(run.id), ci_run_attempt: String(run.run_attempt),
-                expected_workflow_sha: process.env.TRUSTED_SHA,
-                aw_context: JSON.stringify({ item_type: 'pull_request', item_number: pr.number,
-                  repo: repository, event_type: 'pull_request', head_sha: pr.head.sha, base_sha: pr.base.sha }),
-              },
-            });
+      copilot-requests: write
+      id-token: write # Activation and conclusion only in the callee.
+      issues: read
+      pull-requests: write

@@ -187,45 +187,18 @@ test('matching native detector discovers the exact staged report without replaci
     assert.equal(readFileSync(outputPath, 'utf8'), normalized);
   });
 
-test('normalized Security completion rejects missing, malformed, duplicate and mixed outcomes', t => {
-  const lock = readFileSync(new URL('../../../workflows/ghaw-pr-security.lock.yml', import.meta.url), 'utf8');
-  const gate = lock.split(/\r?\n  complete_security_report:\r?\n/)[1].split(/\r?\n  [a-z_]+:\r?\n/)[0];
-  assert.match(gate, /permissions: \{\}/);
-  assert.match(gate, /needs\.detection\.result == 'success'/);
-  assert.doesNotMatch(gate, /if: ["']?false\b/);
-  assert.doesNotMatch(lock, /\bcreate_check_run\b/);
-  const script = gate.split("node <<'NODE'")[1].split(/\r?\n\s*NODE/)[0];
-  const root = mkdtempSync(resolve('security-normalized-test-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = join(root, 'normalized.json');
-  const marker = { type: 'complete_security_report' };
-  const noop = { type: 'noop', message: SECURITY_NOOP_MESSAGE };
-  const incomplete = { type: 'report_incomplete' };
-  for (const [data, accepted] of [
-    [undefined, false], ['invalid', false], [JSON.stringify({ items: [marker, noop] }), false],
-    ...[[[marker, noop], [], true], [[marker], [], false], [[noop], [], false],
-      [[marker, marker, noop], [], false], [[marker, noop, noop], [], false],
-      [[marker, incomplete, noop], [], false], [[incomplete, marker, noop], [], false],
-      [[marker, { type: 'noop', message: 'not canonical' }], [], false],
-      [[marker, noop], ['ingestion error'], false]].map(([items, errors, expected]) =>
-      [JSON.stringify({ items, errors }), expected]),
-  ]) {
-    if (data !== undefined) writeFileSync(path, data);
-    const outcome = spawnSync(process.execPath, ['-'], { input: script,
-      env: { ...process.env, GH_AW_AGENT_OUTPUT: path }, encoding: 'utf8' });
-    assert.equal(outcome.status === 0, accepted, outcome.stderr || data);
-  }
-});
-
-test('hosted Security workflow retains report publication but wires no source mutation', () => {
+test('unified Security workflow publishes via publish_security_review after detection and wires no source mutation', () => {
   const read = path => readFileSync(new URL(`../../../workflows/${path}`, import.meta.url), 'utf8');
-  for (const path of ['ghaw-pr-security.md', 'ghaw-pr-security.lock.yml', 'ghaw-pr-security-controller.yml',
-    'shared/ghaw-pr-security-tools.md']) {
-    assert.doesNotMatch(read(path), /contents:\s*write|write[-_]security[-_]repair|stage-repair|git apply|commit-repairs|push --force-with-lease|security-repair\.patch/);
+  for (const path of ['ghaw-pr-security.md', 'ghaw-pr-security.lock.yml', 'ghaw-pr-security-controller.yml']) {
+    assert.doesNotMatch(read(path), /contents:\s*write|write[-_]security[-_]repair|stage-repair|git apply|commit-repairs|push --force-with-lease|security-repair\.patch|mcpscripts|install_copilot_cli\.sh\s+1\.0\.90|security-review-driver\.mjs/);
   }
-  const controller = read('ghaw-pr-security-controller.yml');
-  assert.match(controller, /<!-- ghaw-pr-security -->/);
-  assert.match(controller, /<!-- review-state: complete -->/);
-  assert.match(controller, /publishReviewThreads/);
-  assert.match(controller, /issues\.updateComment/);
+  const lock = read('ghaw-pr-security.lock.yml');
+  assert.match(lock, /\n  publish_security_review:\r?\n/);
+  assert.match(lock, /\n  require_security_publication:\r?\n/);
+  assert.match(lock, /security-review:\/tmp\/gh-aw\/security-review:ro/);
+  const publisher = readFileSync(new URL('../publish-security-review.mjs', import.meta.url), 'utf8');
+  assert.match(publisher, /ghaw-pr-security/);
+  assert.match(publisher, /review-state: complete/);
+  assert.match(publisher, /publishReviewThreads/);
+  assert.match(publisher, /issues\.updateComment/);
 });

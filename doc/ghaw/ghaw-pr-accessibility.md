@@ -79,32 +79,29 @@ See [TestHost instructions](../../src/cascadia/LocalTests_TerminalApp/TestHostAp
 
 ## Admission, handoffs and publication
 
-Only successful exact-head `pull_request` PR CI for an open, non-draft,
-same-repository PR targeting the default branch can start model work. Fork,
-push/manual CI, stale head/attempt, changed CI implementation, changed target
-history, and newer same-head PR CI fail closed. Shared CI identity checks run at
-model admission and publication, not in every reusable stage. GitHub's shared
-`PR CI-PR_NUMBER` queue cancels superseded work; there is no independent cancel
-engine. Freshness checks are not atomic compare-and-swap publication.
-CI/harness changes require manual review until installed on the default branch.
+The minimal 30-line `workflow_call` controller
+(`ghaw-pr-accessibility-controller.yml`) invokes `ghaw-pr-accessibility.lock.yml`
+directly after successful same-repository `PR CI`. No `workflow_dispatch`,
+polling loop, or `mcp-scripts` server exists.
 
-Only a proven unrelated comparison skips review; uncertainty goes to the same
-source reviewer as a relevant change. The full/delta/skip plan uses the existing
-completed Accessibility checkpoint and both rename sides. A skip retains the
-checkpoint without advancing it; missing Axe never causes a skip. The reviewer
-writes `final.json`, `deep-summary.md` and `native-checks.md`; its job displays
-the delivered Markdown verbatim without a second model or report renderer.
-Stage artifacts have stable per-run names for retained successful producers.
-Missing/empty/invalid files or failed/crashed required producers are **No result**,
-not fabricated Pass. The Actions job/step outcomes and existing diagnostics
-distinguish missing delivery from a proven unrelated scope. Complete handoffs
-remain evidence if later validation or publication fails. Original-head PR CI
-and the safe-output job remain authoritative for native checks and publication,
-respectively. Native framework session logs need no custom receipts.
-The detector-gated `complete_accessibility_report` job requires exactly one
-normalized completion marker and no collector errors. The marker cannot replace
-the separately validated native report. Missing, duplicate, or mixed normalized
-outcomes cannot advance the checkpoint.
+`jobs.prepare` admits exact-head `PR CI`, checks default-target provenance,
+computes the full/delta/skip incremental plan, locates any exact-head CI Axe
+artifact (`ci-accessibility-native-<run>-<attempt>`), and uploads a trusted
+admission artifact. `pre-agent-steps` pre-stages `accessibility_review.py`
+signals (`prepared.json`), `diff.txt`, `base/` and `head/` snapshots,
+`prior-reviews.json`, and downloaded CI Axe evidence (`native/native-summary.md`,
+`native/native-ci.json`) directly onto `/tmp/gh-aw/accessibility-review:ro`.
+
+The native `gh-aw` Copilot engine delivers one report via
+`publish_accessibility_review` (`findings_json`, `summary_markdown`, and
+`native_checks_markdown`). After positive threat detection,
+`publish-accessibility-review.mjs` validates the structured output, enforces
+that when exact-head CI Axe evidence is present the report selects
+`# Native checks: Axe.Windows` and cites the CI Axe run, rechecks live PR
+identity, publishes review threads (`publishReviewThreads`), and upserts the
+`<!-- ghaw-pr-accessibility -->` checkpoint comment.
+`require_accessibility_publication` fails visibly if an admitted agent succeeds
+without publishing.
 
 The PR comment starts with **Accessibility · Review**,
 then a bold outcome, Full or Delta coverage and the workflow run link. Expand

@@ -272,7 +272,7 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(controller, /workflow_run:\s+workflows: \['PR CI'\]\s+types: \[completed\]/);
     assert.doesNotMatch(controller, /^  pull_request:/m);
     assert.match(controller, /workflow_run\.conclusion == 'success'/);
-    assert.match(worker, /Verify successful CI admission/);
+    assert.match(worker, /Admit exact-head CI and plan incremental Performance review/);
     assert.match(worker, /Collect verified CI performance evidence/);
     assert.ok(worker.indexOf('name: Prepare immutable review inputs') <
         worker.indexOf('name: Collect verified CI performance evidence'));

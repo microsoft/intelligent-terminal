@@ -43,14 +43,23 @@ def prior_reviews(repository, number):
     return result
 
 
-def native(text, no_axe=False):
+def native(text, no_axe=False, require_axe=False):
     match = re.fullmatch(r"# Native checks: (Axe\.Windows|None)\n\n\S[\s\S]*", text)
     if not match:
         raise ValueError("invalid native-check selection")
     if no_axe and match.group(1) == "Axe.Windows":
         raise ValueError("cannot select Axe.Windows without downloaded CI evidence")
+    if require_axe and match.group(1) != "Axe.Windows":
+        raise ValueError("must select Axe.Windows when exact-head CI Axe evidence is present")
     if len(text.encode("utf-8")) > 16384:
         raise ValueError("native selection exceeds 16 KiB")
+
+
+def validate_axe_citation(summary_markdown, ci_run_id=None):
+    if not re.search(r"\bAxe(?:\.Windows)?\b", summary_markdown, re.IGNORECASE):
+        raise ValueError("summary must cite CI Axe.Windows evidence when available")
+    if ci_run_id and str(ci_run_id) not in summary_markdown:
+        raise ValueError(f"summary must cite CI run {ci_run_id} when CI Axe evidence is present")
 
 
 def read_output(path, limit):
