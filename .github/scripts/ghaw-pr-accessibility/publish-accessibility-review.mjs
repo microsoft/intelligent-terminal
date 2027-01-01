@@ -38,8 +38,9 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
         throw new Error('Accessibility findings JSON version, source_sha, or runtime_checks mismatch.');
     }
     if (!Array.isArray(report.patch_files) || report.patch_files.length !== 0 || !Array.isArray(report.findings) ||
-        report.findings.some(f => !f || typeof f !== 'object' || f.disposition === 'fixed' || 'repair_recipe' in f)) {
-        throw new Error('Accessibility review may report findings, not source repairs.');
+        report.findings.some(f => !f || typeof f !== 'object' || f.disposition === 'fixed' || 'repair_recipe' in f ||
+            (f.severity === 'HIGH' && !['remaining', 'blocked'].includes(f.disposition)))) {
+        throw new Error('Accessibility review may report valid findings (HIGH must be remaining/blocked), not source repairs.');
     }
     if (preparedRuntimeChecks.length) {
         const byId = new Map(report.runtime_checks.map(c => [c?.id, c]));
