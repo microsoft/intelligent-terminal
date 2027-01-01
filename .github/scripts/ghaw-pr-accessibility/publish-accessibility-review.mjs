@@ -20,7 +20,9 @@ function validateNativeChecks(text, { hasAxe }) {
     return match[1];
 }
 
-function validateSummaryAndFindings(findingsJson, summaryMarkdown, { hasAxe, ciRunId, head }) {
+function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
+    hasAxe, ciRunId, head, preparedSignals = [], preparedRuntimeChecks = [],
+}) {
     if (typeof findingsJson !== 'string' || !findingsJson.trim() || Buffer.byteLength(findingsJson, 'utf8') > 1048576) {
         throw new Error('Invalid findings_json.');
     }
@@ -38,6 +40,25 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, { hasAxe, ciR
     if (!Array.isArray(report.patch_files) || report.patch_files.length !== 0 || !Array.isArray(report.findings) ||
         report.findings.some(f => !f || typeof f !== 'object' || f.disposition === 'fixed' || 'repair_recipe' in f)) {
         throw new Error('Accessibility review may report findings, not source repairs.');
+    }
+    if (preparedRuntimeChecks.length) {
+        const byId = new Map(report.runtime_checks.map(c => [c?.id, c]));
+        for (const req of preparedRuntimeChecks) {
+            const actual = byId.get(req.id);
+            if (!actual || actual.status !== req.status || (req.reason && actual.reason !== req.reason)) {
+                throw new Error(`Accessibility report omitted or altered required runtime check '${req.id}'.`);
+            }
+        }
+    }
+    if (preparedSignals.length) {
+        const covered = new Set([
+            ...report.findings.map(f => f?.stable_id),
+            ...(Array.isArray(report.dismissed_signals) ? report.dismissed_signals.map(d => d?.stable_id) : []),
+        ].filter(Boolean));
+        const missing = preparedSignals.filter(id => !covered.has(id));
+        if (missing.length) {
+            throw new Error(`Accessibility report omitted prepared signal(s): ${missing.join(', ')}.`);
+        }
     }
     if (hasAxe) {
         if (!/\bAxe(?:\.Windows)?\b/i.test(summaryMarkdown)) {
@@ -104,14 +125,15 @@ export async function publishAccessibilityReview(github, context, core, env = pr
     }
     const item = output.items[0];
     const admission = JSON.parse(readFileSync(env.ADMISSION_FILE, 'utf8'));
-    const { pull: expected, comparisonBase, reviewMode: mode, ciRunId, ciRunAttempt, nativeArtifactId } = admission;
+    const { pull: expected, comparisonBase, reviewMode: mode, ciRunId, ciRunAttempt, nativeArtifactId,
+        preparedSignals = [], preparedRuntimeChecks = [] } = admission;
     if (!/^[0-9a-f]{40}$/.test(comparisonBase ?? '') || !['full', 'delta'].includes(mode)) {
         throw new Error('Invalid Accessibility admission metadata.');
     }
     const hasAxe = Boolean(nativeArtifactId);
     validateNativeChecks(item.native_checks_markdown, { hasAxe });
     const parsed = validateSummaryAndFindings(item.findings_json, item.summary_markdown, {
-        hasAxe, ciRunId, head: expected.head.sha,
+        hasAxe, ciRunId, head: expected.head.sha, preparedSignals, preparedRuntimeChecks,
     });
     await verifyCi({ expected, ciRunId, ciRunAttempt, nativeArtifactId });
 

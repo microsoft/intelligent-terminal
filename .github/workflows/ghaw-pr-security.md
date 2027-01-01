@@ -340,6 +340,7 @@ safe-outputs:
         - name: Validate and publish Security review
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
           env:
+            GH_TOKEN: ${{ github.token }}
             AGENT_RESULT: ${{ needs.agent.result }}
             DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}
             ADMISSION_FILE: ${{ runner.temp }}/security-admission/security-admission.json

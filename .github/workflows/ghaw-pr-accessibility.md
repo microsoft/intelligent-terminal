@@ -162,12 +162,22 @@ jobs:
             } catch {
               core.notice('Verified PR CI is available, but no verified Axe evidence; review source and report the gap.');
             }
+            const preparedPath = `${process.env.RUNNER_TEMP}/accessibility-prepared.json`;
+            execFileSync('python3', [
+              '.github/skills/accessibility-review/scripts/accessibility_review.py', 'prepare',
+              '--root', process.env.GITHUB_WORKSPACE, '--hosted',
+              '--base', plan.review_base_sha, '--trusted-sha', process.env.GITHUB_SHA,
+              '--head', pr.head.sha, '--output', preparedPath,
+            ], { stdio: 'pipe', timeout: 60000 });
+            const prepared = JSON.parse(require('node:fs').readFileSync(preparedPath, 'utf8'));
             const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
             const pull = { number: pr.number, state: pr.state, draft: pr.draft,
               head: snapshot(pr.head), base: snapshot(pr.base) };
             writeFileSync(`${process.env.RUNNER_TEMP}/accessibility-admission.json`, JSON.stringify({
               pull, comparisonBase: base, reviewMode: plan.mode, reviewBaseSha: plan.review_base_sha,
               ciRunId: String(run.id), ciRunAttempt: String(run.run_attempt), nativeArtifactId,
+              preparedSignals: (prepared.signals ?? []).map(s => s.stable_id).filter(Boolean),
+              preparedRuntimeChecks: (prepared.runtime_checks ?? []).map(({ id, status, reason }) => ({ id, status, reason })),
             }), { flag: 'wx' });
       - name: Transfer trusted Accessibility publication admission
         if: steps.admit.outputs.admitted == 'true' && steps.admit.outputs.mode != 'skip'
@@ -338,6 +348,7 @@ safe-outputs:
         - name: Validate and publish Accessibility review
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
           env:
+            GH_TOKEN: ${{ github.token }}
             AGENT_RESULT: ${{ needs.agent.result }}
             DETECTION_SUCCESS: ${{ needs.detection.outputs.detection_success }}
             ADMISSION_FILE: ${{ runner.temp }}/accessibility-admission/accessibility-admission.json

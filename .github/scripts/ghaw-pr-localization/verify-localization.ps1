@@ -44,7 +44,7 @@ function Confirm-Check($result) {
     switch -CaseSensitive ($result.status) {
         PASS { return }
         FIXABLE {
-            $script:status = 'FIXABLE'
+            if ($script:status -ceq 'PASS') { $script:status = 'FIXABLE' }
             $result | ConvertTo-Json -Depth 10 -Compress | Write-Host
         }
         default {
@@ -59,7 +59,7 @@ function Confirm-Check($result) {
 }
 
 function Write-Finding([string]$message) {
-    $script:status = 'FIXABLE'
+    if ($script:status -ceq 'PASS') { $script:status = 'FIXABLE' }
     $script:recordedChecks.Add([ordered]@{ check = 'Snapshot-Invariant'; status = 'FIXABLE'; message = $message })
     Write-Host "FIXABLE: $message"
 }
@@ -304,6 +304,9 @@ try {
         }
         [IO.Directory]::CreateDirectory((Split-Path -Parent $OutputJson)) | Out-Null
         [IO.File]::WriteAllText($OutputJson, ($payload | ConvertTo-Json -Depth 10))
+        if ($status -cnotin @('PASS', 'FIXABLE')) {
+            throw "Localization snapshot checks incomplete ($status); see $OutputJson."
+        }
     }
     if ($env:GITHUB_OUTPUT) { "snapshot_status=$status" >> $env:GITHUB_OUTPUT }
 } finally {

@@ -1,10 +1,46 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { verifySnapshot } from '../shared/review-snapshot.mjs';
 import { selectReviewComment } from '../shared/incremental-review.mjs';
 import { splitReviewReport, publishReviewThreads } from '../shared/review-threads.mjs';
 import { validateHostedReport } from './hosted-security-report.mjs';
 import { validateCiWarningProposals, verifyCiSecurity } from './security-review.mjs';
+
+function verifyWarningIdCoverage(dispositionsJson, verified, repoFull, env) {
+    const parsed = JSON.parse(dispositionsJson);
+    const submittedIds = new Set(
+        (Array.isArray(parsed?.findings) ? parsed.findings : [])
+            .map(entry => entry?.id)
+            .filter(id => typeof id === 'string' && id.trim()),
+    );
+    const expectedIds = new Set();
+    const root = mkdtempSync(join(tmpdir(), 'sec-ci-verify-'));
+    try {
+        for (const artifact of verified.artifacts ?? []) {
+            const dir = join(root, artifact.language);
+            mkdirSync(dir, { recursive: true });
+            execFileSync('gh', ['run', 'download', String(verified.identity.runId), '--repo', repoFull,
+                '--name', artifact.name, '--dir', dir], { stdio: 'pipe', env, timeout: 30000 });
+            const ciFindings = JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8'));
+            for (const item of Array.isArray(ciFindings?.findings) ? ciFindings.findings : []) {
+                if (item && ['high', 'medium'].includes(String(item.severity ?? '').toLowerCase()) &&
+                    item.suppressed !== true && typeof item.id === 'string' && item.id.trim()) {
+                    expectedIds.add(item.id);
+                }
+            }
+        }
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+    const missing = [...expectedIds].filter(id => !submittedIds.has(id));
+    const unknown = [...submittedIds].filter(id => !expectedIds.has(id));
+    if (missing.length || unknown.length) {
+        throw new Error(`Security CI warning dispositions mismatch (missing=${missing.length}, unknown=${unknown.length}).`);
+    }
+}
 
 export async function publishSecurityReview(github, context, core, env = process.env, deps = {}) {
     if (env.AGENT_RESULT !== 'success' || env.DETECTION_SUCCESS !== 'true') {
@@ -39,7 +75,7 @@ export async function publishSecurityReview(github, context, core, env = process
         CI_RUN_ATTEMPT: String(ciRunAttempt),
     };
     const checkCi = deps.verifyCi ?? (() => verifyCiSecurity({ environment: ciEnv, requirePublic: true }));
-    checkCi();
+    const verifiedCi = checkCi();
 
     const reportInput = JSON.parse(item.report_json);
     if (typeof item.summary_markdown === 'string' && item.summary_markdown.trim()) {
@@ -51,6 +87,10 @@ export async function publishSecurityReview(github, context, core, env = process
 
     const { report, summary, blocking } = validateHostedReport(reportInput, scope);
     validateCiWarningProposals(dispositionsBytes, report, scope, ciEnv);
+    const checkCoverage = deps.verifyWarningCoverage ?? verifyWarningIdCoverage;
+    if (verifiedCi?.artifacts) {
+        checkCoverage(dispositionsBytes, verifiedCi, context.payload.repository.full_name, ciEnv);
+    }
 
     const { summary: cleanSummary, findings: rawNominations } = splitReviewReport(summary);
     if (!cleanSummary.trim()) throw new Error('Security summary is empty.');
@@ -60,7 +100,8 @@ export async function publishSecurityReview(github, context, core, env = process
         const matches = report.findings.filter(f =>
             f.severity.toUpperCase() === candidate.severity &&
             f.file === candidate.path &&
-            f.line === candidate.line);
+            Number.isInteger(f.startLine) && Number.isInteger(f.endLine) &&
+            candidate.line >= f.startLine && candidate.line <= f.endLine);
         return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].id }] : [];
     });
 
