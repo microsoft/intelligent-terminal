@@ -51,12 +51,25 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
         }
     }
     if (preparedSignals.length) {
-        const preparedSet = new Set(preparedSignals);
+        const preparedById = new Map(preparedSignals.map(entry =>
+            typeof entry === 'string' ? [entry, { stable_id: entry }] : [entry.stable_id, entry]));
         const reportedIds = new Set();
         for (const f of report.findings) {
             if (!f?.stable_id) continue;
             if (reportedIds.has(f.stable_id)) {
                 throw new Error(`Accessibility report contains duplicate finding stable_id '${f.stable_id}'.`);
+            }
+            const expectedSignal = preparedById.get(f.stable_id);
+            if (expectedSignal) {
+                if (expectedSignal.severity && f.severity !== expectedSignal.severity) {
+                    throw new Error(`Accessibility finding '${f.stable_id}' altered prepared severity '${expectedSignal.severity}'.`);
+                }
+                if (expectedSignal.file && f.file !== expectedSignal.file) {
+                    throw new Error(`Accessibility finding '${f.stable_id}' altered prepared file '${expectedSignal.file}'.`);
+                }
+                if (Number.isInteger(expectedSignal.line) && f.line !== expectedSignal.line) {
+                    throw new Error(`Accessibility finding '${f.stable_id}' altered prepared line ${expectedSignal.line}.`);
+                }
             }
             reportedIds.add(f.stable_id);
         }
@@ -65,7 +78,7 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
             if (!d || typeof d.stable_id !== 'string' || !d.stable_id.trim()) {
                 throw new Error('Accessibility dismissed_signals entry missing stable_id.');
             }
-            if (!preparedSet.has(d.stable_id)) {
+            if (!preparedById.has(d.stable_id)) {
                 throw new Error(`Accessibility dismissed_signals references unknown stable_id '${d.stable_id}'.`);
             }
             if (dismissedIds.has(d.stable_id) || reportedIds.has(d.stable_id)) {
@@ -76,7 +89,7 @@ function validateSummaryAndFindings(findingsJson, summaryMarkdown, {
             }
             dismissedIds.add(d.stable_id);
         }
-        const missing = preparedSignals.filter(id => !reportedIds.has(id) && !dismissedIds.has(id));
+        const missing = [...preparedById.keys()].filter(id => !reportedIds.has(id) && !dismissedIds.has(id));
         if (missing.length) {
             throw new Error(`Accessibility report omitted prepared signal(s): ${missing.join(', ')}.`);
         }

@@ -176,7 +176,9 @@ jobs:
             writeFileSync(`${process.env.RUNNER_TEMP}/accessibility-admission.json`, JSON.stringify({
               pull, comparisonBase: base, reviewMode: plan.mode, reviewBaseSha: plan.review_base_sha,
               ciRunId: String(run.id), ciRunAttempt: String(run.run_attempt), nativeArtifactId,
-              preparedSignals: (prepared.static_findings ?? prepared.signals ?? []).map(s => s.stable_id).filter(Boolean),
+              preparedSignals: (prepared.static_findings ?? prepared.signals ?? [])
+                .filter(s => s?.stable_id)
+                .map(({ stable_id, severity, file, line }) => ({ stable_id, severity, file, line })),
               preparedRuntimeChecks: (prepared.runtime_checks ?? []).map(({ id, status, reason }) => ({ id, status, reason })),
             }), { flag: 'wx' });
       - name: Transfer trusted Accessibility publication admission
